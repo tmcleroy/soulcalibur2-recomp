@@ -63,6 +63,15 @@ const std::vector<recomp::FeatureInfo> &Features()
             "for a 4K screen.",
             recomp::kFeatureEnhanced, {"Original (640x480)", "2x (1280x960)", "3x (1920x1440)", "4x (2560x1920)",
                 "5x (3200x2400)", "6x (3840x2880)", "8x (5120x3840)"}},
+#ifdef _WIN32
+        /* (Windows alone: elsewhere SDL_GPU draws with the system's one API, Metal or Vulkan; the runner hands the
+           choice to the runtime as RECOMP_D3D_RENDERER, d3d_presenter_dual.cpp) */
+        {"renderer", "Graphics", "Renderer",
+            "How the game is drawn. Vulkan: the usual one. Direct3D 11: for a graphics card or driver that has "
+            "trouble with Vulkan. If Direct3D 11 cannot start, the game is drawn with Vulkan. The Shader feature "
+            "draws with Vulkan only. Takes effect when the game starts.",
+            0, {"Vulkan", "Direct3D 11"}},
+#endif
         {"shader", "Graphics", "Shader",
             "The picture drawn through one of RetroArch's shaders, at the Xbox's 480 lines whatever the resolution. "
             "CRT: a curved monitor. CRT Lottes and CRT Guest: flat monitors, sharp and bright. CRT Royale: the closest "
@@ -203,6 +212,7 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "no_damage_p1") settings.no_damage[0] = values[i] != 0;
         else if (features[i].name == "no_damage_p2") settings.no_damage[1] = values[i] != 0;
         else if (features[i].name == "shader") settings.shader = values[i];
+        else if (features[i].name == "renderer") settings.renderer = values[i] == 1 ? 1 : 0;
         else if (features[i].name == "language" && values[i] >= 0 && values[i] < 5) settings.language = values[i];
         else if (features[i].name == "one_hit") settings.one_hit = values[i] != 0;
         else if (features[i].name == "online_ping") settings.online_ping = values[i] != 0;
