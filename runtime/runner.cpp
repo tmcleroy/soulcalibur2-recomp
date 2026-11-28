@@ -1401,6 +1401,8 @@ int main(int argc, char **argv)
         /* (kernel_config.c: XC_LANGUAGE; the European program's alone, the US disc having English only) */
         if (SC2_PAL && std::getenv("RECOMP_XBOX_LANGUAGE") == nullptr)
             setenv("RECOMP_XBOX_LANGUAGE", std::to_string(sc2::XboxLanguage(settings.language)).c_str(), 1);
+        /* (kernel_config.c: XC_AUDIO, read once as the game starts, and the output's 6 channels) */
+        if (settings.surround && std::getenv("RECOMP_AUDIO_SURROUND") == nullptr) setenv("RECOMP_AUDIO_SURROUND", "1", 1);
         if (settings.scale > 1u && std::getenv("RECOMP_D3D_SCALE") == nullptr)
             setenv("RECOMP_D3D_SCALE", std::to_string(settings.scale).c_str(), 1);
         sc2::ApplyBindings(settingsPath);

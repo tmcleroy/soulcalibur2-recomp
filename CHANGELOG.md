@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Surround sound**: a new Surround sound feature on the launcher's Game page gives the game 5.1 sound, as the Xbox
+  did with its dashboard set to surround and Dolby Digital, each sound placed front or back by where it is. It was
+  always stereo before.
 - **Select screens and galleries in their right shape**: in widescreen the character select's icons and portraits
   and the Museum's pictures came out a fifth too narrow, laid out for a 16:9 television but shown 4:3. They are now
   laid out as the game does in 4:3. In 4:3 the menus, select screens and the fights' writing came out a ninth too
