@@ -7,6 +7,11 @@
   Cheats, Capture), changed with Q and E or LB and RB, and X (or Delete) puts an option back as the Enhanced preset
   has it. The launcher has tabs along its top, and shows only what is set before the game starts (the resolution
   and the European disc's language) on its Settings page; every other option is in the in-game menu.
+- **Hotkeys for the menu's options**: H (or Y on a gamepad) on an option's row asks for a key or button; while
+  playing, it steps that option to its next choice (Shift with the key: the one before) and says what it is now at
+  the bottom, so the shader, say, can be changed through its list without opening the menu. Not online. Keys and buttons
+  that play the game, or the menu uses, can't be one. Kept in settings.ini.
+- **The tabbed menu on a narrow picture** fits its command row (recomp-common).
 
 - **Select screens and galleries in their right shape**: in widescreen the character select's icons and portraits
   and the Museum's pictures came out a fifth too narrow, laid out for a 16:9 television but shown 4:3. They are now

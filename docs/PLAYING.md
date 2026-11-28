@@ -66,7 +66,8 @@ back, the wheel moves). On it, as in the other ports:
 - **Tabs**, changed with Q and E (or LB and RB): **Game** (the **Speed**, from 1/8 up to 8x, **Mute**, **Reset all
   options**: every option back to the launcher's Enhanced preset, the speed to full), **Display** (the shader, HD
   textures, the FPS counter), **Sound**, **Online**, **Training** (below), **Modes** (the endless battle), **Cheats**
-  and **Capture** (**Pictures**, below). X (or Delete) puts an option back as the Enhanced preset has it.
+  and **Capture** (**Pictures**, below). X (or Delete) puts an option back as the Enhanced preset has it, and H (or Y) gives an option a hotkey: a key or
+  button that steps it while playing (Shift with the key: back), not online.
 
 While playing (not online):
 
