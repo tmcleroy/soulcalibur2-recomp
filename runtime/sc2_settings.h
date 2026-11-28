@@ -32,6 +32,7 @@ struct Settings {
     bool input_display = false, combo_readout = false, hit_boxes = false, frame_data = false;
     bool no_damage[2] = {false, false}, one_hit = false;   /* the cheats */
     bool fps_counter = false;
+    bool surround = false;   /* the dashboard's surround with Dolby Digital (5.1): RECOMP_AUDIO_SURROUND */
     bool full_height = false;   /* (d3d8_adapter.c, sc2_full_height) */
     bool hd_textures = false, texture_dump = false;   /* textures/ and textures-dump/ beside settings.ini */
     bool online_ping = true, online_delay = false, online_hide_names = false;   /* (sc2_online.h) */
