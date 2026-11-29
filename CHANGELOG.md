@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Renderer on Windows** (Graphics): the game can now be drawn with Direct3D 11 instead of Vulkan, for a graphics
+  card or driver that has trouble with Vulkan. Vulkan stays the default, and the game falls back to it if
+  Direct3D 11 can't start. The Shader feature still draws with Vulkan only. Takes effect when the game starts.
 - **Surround sound**: a new Surround sound feature on the launcher's Game page gives the game 5.1 sound, as the Xbox
   did with its dashboard set to surround and Dolby Digital, each sound placed front or back by where it is. It was
   always stereo before.

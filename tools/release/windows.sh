@@ -5,6 +5,8 @@
 # path, with llvm-mingw for the container's system extracted in private/toolchains and shaderc fetched
 # (tools/release/fetch_shaderc_windows.sh, on the Mac):
 #   docker run --rm -v "$PWD":"$PWD" -w "$PWD" cps2recomp-build-arm64 tools/release/windows.sh
+# The game draws with the SDL_GPU presenter (Vulkan) and carries Direct3D 11's beside it (RECOMP_WINDOWS_D3D11, on
+# by default): the Renderer feature picks one.
 set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
 export LLVM_MINGW=$(ls -d "$root"/private/toolchains/llvm-mingw-*-"$(uname -m)" | head -1)
