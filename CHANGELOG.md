@@ -5,14 +5,20 @@
 - **The in-game menu in tabs, and the launcher to match**: Back, Save state, Load state, Slot, Reset game, Quit game
   and Resume stay in a row at the top; every option is under a tab (Game, Display, Sound, Online, Training, Modes,
   Cheats, Capture), changed with Q and E or LB and RB, and X (or Delete) puts an option back as the Enhanced preset
-  has it. The launcher has tabs along its top, and shows only what is set before the game starts (the resolution
-  and the European disc's language) on its Settings page; every other option is in the in-game menu.
+  has it. The launcher has tabs along its top, and shows only what is set before the game starts (the resolution,
+  surround sound, the European disc's language and, on Windows, the renderer) on its Settings page; every other
+  option is in the in-game menu.
 - **Hotkeys for the menu's options**: H (or Y on a gamepad) on an option's row asks for a key or button; while
   playing, it steps that option to its next choice (Shift with the key: the one before) and says what it is now at
   the bottom, so the shader, say, can be changed through its list without opening the menu. Not online. Keys and buttons
   that play the game, or the menu uses, can't be one. Kept in settings.ini.
 - **The tabbed menu on a narrow picture** fits its command row (recomp-common).
-
+- **Renderer on Windows** (the launcher's Settings page): the game can now be drawn with Direct3D 11 instead of
+  Vulkan, for a graphics card or driver that has trouble with Vulkan. Vulkan stays the default, and the game falls
+  back to it if Direct3D 11 can't start. The Shader feature still draws with Vulkan only. Takes effect when the game starts.
+- **Surround sound**: a new Surround sound feature on the launcher's Settings page gives the game 5.1 sound, as the Xbox
+  did with its dashboard set to surround and Dolby Digital, each sound placed front or back by where it is. It was
+  always stereo before.
 - **Select screens and galleries in their right shape**: in widescreen the character select's icons and portraits
   and the Museum's pictures came out a fifth too narrow, laid out for a 16:9 television but shown 4:3. They are now
   laid out as the game does in 4:3. In 4:3 the menus, select screens and the fights' writing came out a ninth too

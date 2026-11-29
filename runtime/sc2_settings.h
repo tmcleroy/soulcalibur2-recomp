@@ -27,11 +27,13 @@ struct Settings {
     unsigned scale = 1;   /* internal resolution: N times 640x480 */
     int shader = 0;       /* the Shader feature's choice (ShaderPreset) */
     int language = 0;     /* English, Deutsch, Francais, Espanol, Italiano (XboxLanguage) */
+    int renderer = 0;     /* Windows: 0 Vulkan, 1 Direct3D 11 (RECOMP_D3D_RENDERER) */
     bool health_refill = false;
     bool infinite_time = false;
     bool input_display = false, combo_readout = false, hit_boxes = false, frame_data = false;
     bool no_damage[2] = {false, false}, one_hit = false;   /* the cheats */
     bool fps_counter = false;
+    bool surround = false;   /* the dashboard's surround with Dolby Digital (5.1): RECOMP_AUDIO_SURROUND */
     bool full_height = false;   /* (d3d8_adapter.c, sc2_full_height) */
     bool hd_textures = false, texture_dump = false;   /* textures/ and textures-dump/ beside settings.ini */
     bool online_ping = true, online_delay = false, online_hide_names = false;   /* (sc2_online.h) */
