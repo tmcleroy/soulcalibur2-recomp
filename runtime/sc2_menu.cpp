@@ -37,6 +37,8 @@ extern "C" {
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cctype>
+#include "../recomp-common/hotkey.h"
 #include <atomic>
 #include <filesystem>
 #include <chrono>
@@ -138,6 +140,15 @@ struct Shot {
     std::string keys, path;
 } shot;
 
+/* Hotkeys (recomp-common/hotkey.h): a key or gamepad button given to a menu option, which steps it while playing. Kept
+   in settings.ini's [menu] hotkeys. The key and button presses come from an event watch (WatchEvents), queued, and are
+   handled on the game's thread: in OnPresent while the menu is closed, in the menu's loop while it asks for one. */
+recomp::Hotkeys hotkeys;
+std::vector<std::string> hotkey_ids;   /* (each menu feature's id, as menu_features lists them) */
+bool hotkeys_loaded = false;
+std::mutex hotkey_lock;
+std::vector<SDL_Event> hotkey_events;
+
 /* The page a feature is on in the menu: the standard pages' names for this port's categories (the launcher keeps
    its own headings: Graphics, Training, Modes) */
 std::string MenuCategory(const std::string &category)
@@ -220,15 +231,41 @@ void Configure()
                               "starts it again; O goes on by one frame; - and = change the speed.";
     config.muted = [] { return recomp_audio_output_muted() != 0; };
     config.setMuted = [](bool muted) { recomp_audio_output_set_muted(muted ? 1 : 0); };
+    /* (each option's hotkey, shown on its row: H or Y there gives it one) */
+    hotkey_ids.clear();
+    for (size_t index : menu_features) hotkey_ids.push_back(features[index].name);
+    config.hotkey = [](size_t feature) { return feature < hotkey_ids.size() ? hotkeys.Of(hotkey_ids[feature]).Name() : std::string(); };
+    config.hotkeyName = recomp::sdl::kHotkeyName;
     config.confirmName = recomp::sdl::kConfirmName;
     config.closeName = recomp::sdl::kCloseName;
     layout::Rows rows;
     rows.resetDescription = "Starts the game again, as if switched off and on: the window closes and opens again, "
                             "and the game reads your save as it last saved it.";
-    layout::Standard(config, rows);
-    /* (under Game, after Cheats, as satrecomp has it) */
-    config.pages.push_back({"Pictures", layout::kGame,
+    layout::Tabbed(config, rows);
+    /* (the Capture tab's: pictures taken out of the game) */
+    config.pages.push_back({"Pictures", "",
         "Export the Art Gallery's pictures as JPEG files, and show the folder they go to.", false});
+    for (recomp::MenuTab &tab : config.tabs) {
+        if (tab.name == layout::kTabCapture) tab.pages.push_back("Pictures");
+        /* (Tabbed, not knowing the page, made a row of it on the Game tab) */
+        if (tab.name == layout::kTabGame)
+            tab.rows.erase(std::remove_if(tab.rows.begin(), tab.rows.end(),
+                [](const recomp::MenuRow &row) { return row.kind == recomp::MenuRow::Page && row.title == "Pictures"; }),
+                tab.rows.end());
+    }
+    /* (an option's default, which X puts back and against which a row shows as changed: as the launcher's Enhanced
+       preset has it, as Reset all options puts it) */
+    {
+        recomp::Ini preset("");
+        recomp::SetPreset(preset, features, "enhanced");
+        std::vector<int> defaults = recomp::FeatureValues(preset, features);
+        config.defaultValue = [defaults = std::move(defaults)](size_t feature) {
+            const size_t index = menu_features[feature];
+            return index < defaults.size() ? defaults[index] : 0;
+        };
+    }
+    config.tabsName = recomp::sdl::kTabsName;
+    config.backName = recomp::sdl::kBackName;
     menu.Configure(std::move(config));
 }
 
@@ -285,6 +322,7 @@ unsigned Held(uint64_t pad)
         key(SDL_SCANCODE_KP_ENTER) || button(SDL_GAMEPAD_BUTTON_SOUTH))
         held |= recomp::kMenuConfirm;
     if (key(SDL_SCANCODE_BACKSPACE) || button(SDL_GAMEPAD_BUTTON_EAST)) held |= recomp::kMenuBack;
+    if (key(SDL_SCANCODE_H) || button(SDL_GAMEPAD_BUTTON_NORTH)) held |= recomp::kMenuHotkey;
     return held;
 }
 
@@ -329,6 +367,11 @@ std::atomic<bool> mouse_wanted{false};
 
 bool SDLCALL MouseWatch(void *, SDL_Event *event)
 {
+    if ((event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) || event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+        event->type == SDL_EVENT_KEY_UP || event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        std::lock_guard<std::mutex> hold(hotkey_lock);
+        if (hotkey_events.size() < 64u) hotkey_events.push_back(*event);
+    }
     if (!mouse_wanted) return true;
     switch (event->type) {
     case SDL_EVENT_MOUSE_MOTION:
@@ -457,6 +500,47 @@ int TypedKey()
     return typed;
 }
 
+void LoadHotkeys()
+{
+    hotkeys_loaded = true;
+    if (settings_path.empty()) return;
+    recomp::Ini ini(settings_path);
+    ini.load();
+    hotkeys.Load(ini.get("menu", "hotkeys"));
+}
+
+std::vector<SDL_Event> TakeHotkeyEvents()
+{
+    std::vector<SDL_Event> events;
+    std::lock_guard<std::mutex> hold(hotkey_lock);
+    events.swap(hotkey_events);
+    return events;
+}
+
+/* Why a key or button cannot be a hotkey: it plays the game */
+std::string HotkeyTaken(recomp::Hotkey hotkey)
+{
+    const recomp::BindTable &table = BindingTable();
+    for (int player = 0; player < table.players; ++player)
+        for (int action = 0; action < table.count; ++action) {
+            if (hotkey.key != SDL_SCANCODE_UNKNOWN && bindings.key[player][action] == hotkey.key) return "That key plays the game.";
+            if (hotkey.button != SDL_GAMEPAD_BUTTON_INVALID && bindings.pad[player][action].button == hotkey.button)
+                return "That button plays the game.";
+        }
+    return "";
+}
+
+/* In the game (the menu closed, not online): a hotkey's event steps its option, and says what it is now */
+std::string HotkeyPressed(const SDL_Event &event)
+{
+    if (!hotkeys_loaded) LoadHotkeys();
+    if (OnlineInMatch() || hotkeys.Find(recomp::sdl::HotkeyOf(event)).empty()) return "";
+    if (menu_features.empty()) Configure(); /* (the menu's options, for Step, before it is first opened) */
+    std::string said = recomp::sdl::HotkeyPress(event, menu, hotkeys, hotkey_ids);
+    for (char &c : said) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return said;
+}
+
 void Run(bool scripted)
 {
     RecompD3dPresenter *presenter = recomp_d3d8_presenter();
@@ -473,6 +557,8 @@ void Run(bool scripted)
     recomp_audio_output_set_paused(1);
     if (OnlineCanHost()) OnlineLobbyFetch();
     typing_code = false;
+    if (!hotkeys_loaded) LoadHotkeys();
+    TakeHotkeyEvents();
     Configure();
     menu.SetSpeed(speed);
     menu.Open();
@@ -560,6 +646,17 @@ void Run(bool scripted)
                 case 'l': pressed = recomp::kMenuLeft; break;
                 case 'r': pressed = recomp::kMenuRight; break;
                 case 'c': pressed = recomp::kMenuConfirm; break;
+                case 'h': pressed = recomp::kMenuHotkey; break;
+                case 'k': { /* (F3 given as the hotkey, as if pressed) */
+                    SDL_Event f3{};
+                    f3.type = SDL_EVENT_KEY_DOWN;
+                    f3.key.scancode = SDL_SCANCODE_F3;
+                    std::lock_guard<std::mutex> hold(hotkey_lock);
+                    hotkey_events.push_back(f3);
+                    break;
+                }
+                case 'q': pressed = recomp::kMenuTabPrev; break;
+                case 'e': pressed = recomp::kMenuTabNext; break;
                 case 'b': pressed = recomp::kMenuBack; break;
                 default: break;
                 }
@@ -567,8 +664,25 @@ void Run(bool scripted)
         } else {
             pressed = repeat.Step(Held(pad));
         }
+        /* (asked for a hotkey: the next key or button is the answer, Esc cancelling; none of them is a menu press) */
+        bool listening = menu.Listening() >= 0;
+        for (const SDL_Event &event : TakeHotkeyEvents()) {
+            bool changed = false;
+            if (!menu.IsOpen() || menu.Listening() < 0) continue;
+            recomp::sdl::HotkeyListen(event, menu, hotkeys, hotkey_ids, HotkeyTaken, changed);
+            if (changed && !settings_path.empty()) {
+                recomp::Ini ini(settings_path);
+                ini.load();
+                ini.set("menu", "hotkeys", hotkeys.Save());
+                ini.save();
+            }
+        }
+        if (listening) {
+            pressed = 0u;
+            repeat.Step(0u);
+        }
         /* (Esc, F1, Guide... close it from any page; not while typing a code, where Esc goes back to the menu) */
-        const unsigned close_held = scripted ? 0u : CloseHeld(pad);
+        const unsigned close_held = scripted || listening || menu.Listening() >= 0 ? 0u : CloseHeld(pad);
         const unsigned close_pressed = close_held & ~close_before;
         close_before = close_held;
         if (close_pressed != 0u && !typing_code) {
@@ -782,6 +896,11 @@ void OnPresent(uint32_t swap_counter)
     SkipOpening();
     ApplyTraining(swap_counter);
     PlayKeys();
+    /* Hotkeys: a key or button given to an option steps it, and the note says what it is now */
+    for (const SDL_Event &event : TakeHotkeyEvents()) {
+        const std::string said = HotkeyPressed(event);
+        if (!said.empty()) TrainingNote(said.c_str());
+    }
     /* (tests: SC2_TEST_KEYS=SWAP:WHAT,... does at those Swaps what a key or the menu would: save, load (slot 1),
        over (start over), record, replay, slow, fast (2x), turbo (8x), full (speed), pause, unlock, endless, skip: a press, hud: the HUD hidden or shown,
        start: Start held on controller 1 for six reads, hd: HD textures on or off) */
@@ -810,6 +929,12 @@ void OnPresent(uint32_t swap_counter)
                 else if (action == "skip") test_skip = true;
                 else if (action == "start") test_start_reads = 6;
                 else if (action == "hud") recomp_scene_freeze_set_overlay_hidden(!recomp_scene_freeze_overlay_hidden());
+                else if (action == "hotkey") { /* (F3 pressed in the game) */
+                    SDL_Event f3{};
+                    f3.type = SDL_EVENT_KEY_DOWN;
+                    f3.key.scancode = SDL_SCANCODE_F3;
+                    std::fprintf(stderr, "recomp sc2: hotkey F3: %s\n", HotkeyPressed(f3).c_str());
+                }
                 else if (action == "hd") ApplyTextures(settings_path, !TexturesHd(), TexturesDump());
             }
             p = next ? next + 1 : end + std::strlen(end);

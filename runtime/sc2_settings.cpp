@@ -61,7 +61,7 @@ const std::vector<recomp::FeatureInfo> &Features()
     static const std::vector<recomp::FeatureInfo> features = {
         {"resolution", "Graphics", "Resolution", "Draws the game at a multiple of the Xbox's 640x480. Above 4x needs a fast graphics card: 6x and 8x are "
             "for a 4K screen.",
-            recomp::kFeatureEnhanced, {"Original (640x480)", "2x (1280x960)", "3x (1920x1440)", "4x (2560x1920)",
+            recomp::kFeatureEnhanced | recomp::kFeatureLauncher, {"Original (640x480)", "2x (1280x960)", "3x (1920x1440)", "4x (2560x1920)",
                 "5x (3200x2400)", "6x (3840x2880)", "8x (5120x3840)"}},
 #ifdef _WIN32
         /* (Windows alone: elsewhere SDL_GPU draws with the system's one API, Metal or Vulkan; the runner hands the
@@ -70,7 +70,7 @@ const std::vector<recomp::FeatureInfo> &Features()
             "How the game is drawn. Vulkan: the usual one. Direct3D 11: for a graphics card or driver that has "
             "trouble with Vulkan. If Direct3D 11 cannot start, the game is drawn with Vulkan. The Shader feature "
             "draws with Vulkan only. Takes effect when the game starts.",
-            0, {"Vulkan", "Direct3D 11"}},
+            recomp::kFeatureLauncher, {"Vulkan", "Direct3D 11"}},
 #endif
         {"shader", "Graphics", "Shader",
             "The picture drawn through one of RetroArch's shaders, at the Xbox's 480 lines whatever the resolution. "
@@ -93,13 +93,13 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"language", "Game", "Language",
             "The language of the game's text: menus, profiles and messages. Only the European disc (Europe, Australia) "
             "has other languages, so this is offered only with it. Takes effect when the game starts.",
-            0, {"English", "Deutsch", "Fran\u00e7ais", "Espa\u00f1ol", "Italiano"}},
-        {"surround", "Game", "Surround sound",
+            recomp::kFeatureLauncher, {"English", "Deutsch", "Fran\u00e7ais", "Espa\u00f1ol", "Italiano"}},
+        {"surround", "Sound", "Surround sound",
             "5.1 sound, as the Xbox gave it with its dashboard set to surround and Dolby Digital: the game puts each "
             "fighter's and stage's sounds front or back by where they are. Off: stereo, as with the dashboard's "
             "stereo setting. Needs 5.1 speakers (with stereo ones the system folds it back down). Takes effect when "
             "the game starts.",
-            0, {}},
+            recomp::kFeatureLauncher, {}},
         {"full_height", "Graphics", "Fill the screen's height",
             "The picture without the Xbox's black bars at its top and bottom, its 448 lines over the whole height as "
             "the GameCube and PS2 versions show them (a little taller). Off: as the Xbox shows it.", 0, {}},
