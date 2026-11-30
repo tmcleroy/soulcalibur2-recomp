@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 The first release out of beta. New in it: the in-game menu in tabs, 5.1 surround sound, Direct3D 11 on Windows,
 the picture filling the screen's height, the select screens and the versus screen in their right shape in
