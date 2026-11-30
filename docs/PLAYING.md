@@ -120,6 +120,7 @@ Practice mode's own options (the dummy's guard and actions, its attack data) are
 | Health refills, Infinite time, Input display, Combo readout, Hit boxes, Frame data | Training, as in the menu |
 | No damage (each player), One-hit knockouts | Cheats, as in the menu |
 | Ping, Input delay, Hide names | What an online match shows |
+| CRT output, CRT screen | A TV or arcade monitor of 15 kHz at the Xbox's own 640x480, interlaced (below); takes effect when the game starts. Not on Android |
 
 Only the Resolution and the European disc's Language are on the launcher's Settings page, as they are set before the
 game starts; the rest are in the in-game menu.
@@ -138,6 +139,40 @@ preset (`.slangp`) in a `shaders` folder beside your settings (below), with the 
 screenshots and the runtime's text are without the shader. A preset that cannot be made leaves the picture as it was.
 
 ![CRT: Talim and Xianghua on a curved monitor](screenshots/shader-crt.jpg)
+
+## Arcade monitor
+
+For a CRT of 15 kHz: a TV (through RGB, component or an adapter) or an arcade monitor. On Windows that's
+[CRT Emudriver](http://geedorah.com/eiusdemmodi/forum/viewtopic.php?id=295) with EDID emulation on the CRT's output,
+and nothing else: no modes to install with VMMaker. Elsewhere, a desktop of 15 kHz on that screen. Set on the
+launcher's Settings page, under **Arcade monitor**, as in CPS-2 Recomp; the in-game menu only has the CRT picture.
+
+- **CRT output**: *TV* or *Arcade monitor* (the ranges the mode is made within: Switchres's `generic_15` for a TV,
+  `arcade_15` for a standard-resolution arcade monitor). The game goes full screen on the CRT, even with full screen
+  off, at the Xbox's own picture: 640 x 480, interlaced, at 59.94 Hz, as the Xbox sent it to a TV.
+  - On Windows, [Switchres](https://github.com/antonioginer/switchres) (GroovyMAME's) makes that mode at exactly
+    59.94 Hz when the game starts, adds it to the driver's modes and switches the CRT to it; at the end the desktop's
+    mode comes back. 640 columns, the Xbox's own, not a super resolution: a card makes 640 evenly, and the game keeps
+    its 4:3 shape on it. 480 lines interlaced, not 240: the game draws 480 (its menus' letters, its fighters), and a
+    240-line mode would lose half of them.
+  - Where Switchres can't (another system, or a driver that won't take new modes), a 640 x 480 mode the system lists
+    within 5 Hz of 59.94; else the CRT's desktop as it is, the picture scaled into it.
+  - The picture is drawn at 640 x 480 whatever the Resolution (the CRT shows no more).
+  - In such a mode the game is synced to the screen: one frame for each of its refreshes, so at the Xbox's own 59.94
+    frames a second, with a frame delay on Windows: each frame's controls read and its picture made as late before
+    the refresh as it can be (the log's "synced to the screen" line says the delay and the rate measured). On macOS
+    the display phase keeps the frames on the screen's refreshes; on Linux the game's clock follows the mode's rate.
+    Online, always the game's own clock.
+  - The in-game menu is drawn compact on it. Widescreen gives the Xbox's 16:9 picture letterboxed in the 4:3 one;
+    leave it off on a 4:3 CRT.
+- **CRT picture** (in the in-game menu, Display > Arcade monitor; Windows, with the CRT output on): the picture's size
+  and place on the CRT, set on the CRT itself. A test grid takes the game's place, its very edges marked: the d-pad
+  (or the arrows) moves the picture, the shoulders (or Q and E) make it narrower or wider, X (or Delete) puts it back
+  to 0, A (or Return) keeps it and B (or Esc) puts back what it was. It changes the mode's own timings, as
+  GroovyMAME's geometry does, so the picture is never scaled. Kept for every recomp port on the computer (`crt.ini`
+  in recomp's own folder).
+- **CRT screen**: *Auto* finds the CRT: the screen whose desktop has 576 lines or fewer, else the main one. Or the
+  main screen, or the second, third or fourth in the order the system lists them.
 
 ## HD textures
 

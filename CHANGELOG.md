@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A real CRT** (the launcher's Settings page, under Arcade monitor, as in CPS-2 Recomp): CRT output *TV* or *Arcade
+  monitor* puts the game full screen on a TV or arcade monitor of 15 kHz at the Xbox's own picture, 640 x 480
+  interlaced at 59.94 Hz. On Windows the mode is made as the game starts (Switchres, with CRT Emudriver: nothing to
+  install beforehand) and taken away at the end; elsewhere a mode the system lists. The game is synced to the CRT's
+  refreshes, with a frame delay on Windows, drawn at 640 x 480 whatever the resolution, and the in-game menu is
+  compact on it. CRT screen chooses which screen is the CRT (Auto finds it). CRT picture (in the in-game menu,
+  Display > Arcade monitor) moves the picture and sets its width on the CRT itself, kept for every recomp port on
+  the computer.
 - **The in-game menu in tabs, and the launcher to match**: Back, Save state, Load state, Slot, Reset game, Quit game
   and Resume stay in a row at the top; every option is under a tab (Game, Display, Sound, Online, Training, Modes,
   Cheats, Capture), changed with Q and E or LB and RB, and X (or Delete) puts an option back as the Enhanced preset

@@ -12,3 +12,12 @@ if(ANDROID)
     add_compile_options(-fno-semantic-interposition)
     add_link_options(-Wl,-Bsymbolic)
 endif()
+# Switchres (GPL-2.0-or-later; recomp-common's switchres.cmake, downloaded and linked in statically on Windows only): the
+# arcade monitor's modes made at the Xbox's exact rate (runtime/sc2_crt.cpp, recomp-common's arcade_screen.h). Linked
+# into the game's program once the runtime's CMakeLists has made it, at the end of its folder (the project at the top
+# only, not those it fetches)
+if(SC2_SOURCE_ROOT AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR AND NOT SC2_SWITCHRES)
+    set(SC2_SWITCHRES ON)
+    include("${SC2_SOURCE_ROOT}/recomp-common/switchres.cmake")
+    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL recomp_switchres recomp_program_runner)
+endif()

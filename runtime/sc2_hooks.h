@@ -43,6 +43,11 @@ extern void (*sc2_net_frame)(void);
 /* Frames not shown and not paced (d3d8_adapter.c): online, those played again after a rollback; offline, those
    above full speed */
 extern int sc2_fast_forward;
+/* An arcade monitor (sc2_crt.cpp), at each Swap at full speed (d3d8_adapter.c): the frame's picture made, before the
+   Swap waits for its refresh; and handed to the presenter (the window put on the CRT at the first, the game's clock
+   steered to the CRT's refreshes after, with the frame delay) */
+void sc2_crt_arrived(void);
+void sc2_crt_swapped(void);
 /* The game's main thread (recomp_kernel_current_thread_id), the one whose frames those are: only its waits for the
    display are let through then */
 extern uint32_t sc2_frame_thread;

@@ -763,7 +763,10 @@ static void swap(void)
     if (result.error != RECOMP_D3D_FRAME_OK) recomp_stop(2, "d3d8:swap:%u", (unsigned)result.error);
     for (uint32_t i = 0; i < 2u; ++i) load(&device_state.color[i], color_header(i), sizeof device_state.color[i]);
     if (recomp_d3d_device_swap_buffers(&device_state) != RECOMP_D3D_DEVICE_OK) recomp_stop(2, "d3d8:swap-headers");
-    if (!sc2_fast_forward) recomp_d3d_wait_present();
+    if (!sc2_fast_forward) {
+        sc2_crt_arrived(); /* (the arcade monitor's frame delay measures the frame's work to here: sc2_crt.cpp) */
+        recomp_d3d_wait_present();
+    }
     /* (clean view, the HUD hidden: a match's letterbox left off, the picture filling the window) */
     recomp_d3d_present_crop = recomp_scene_freeze_overlay_hidden() ? letterbox_share : 0.0f;
     recomp_d3d_present_fill = sc2_full_height && recomp_d3d_present_crop == 0.0f ? 16.0f / 480.0f : 0.0f;
@@ -774,6 +777,8 @@ static void swap(void)
             *recomp_memory_u32(0x00398700u));
     }
     recomp_d3d8_submit(&result.command);
+    /* (on an arcade monitor: the window full screen on it at the first, then synced to its refreshes) */
+    if (!sc2_fast_forward) sc2_crt_swapped();
     frame_wide = scene_wide();
     follow_frame_shape();
     back_buffer_displayed = true;
