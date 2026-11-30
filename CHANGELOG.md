@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Weapon Master with Link in his fourth outfit**: choosing Character Select from the map's Command Menu while
+  playing as Link in his fourth outfit stopped the game (code 2, memory:0x206050d0). The select now opens on him.
 - **The in-game menu in tabs, and the launcher to match**: Back, Save state, Load state, Slot, Reset game, Quit game
   and Resume stay in a row at the top; every option is under a tab (Game, Display, Sound, Online, Training, Modes,
   Cheats, Capture), changed with Q and E or LB and RB, and X (or Delete) puts an option back as the Enhanced preset
