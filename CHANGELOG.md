@@ -10,6 +10,11 @@
   compact on it. CRT screen chooses which screen is the CRT (Auto finds it). CRT picture (in the in-game menu,
   Display > Arcade monitor) moves the picture and sets its width on the CRT itself, kept for every recomp port on
   the computer.
+The first release out of beta. New in it: the in-game menu in tabs, 5.1 surround sound, Direct3D 11 on Windows,
+the picture filling the screen's height, the select screens and the versus screen in their right shape in
+widescreen, Link and Heihachi in the Records, Team Battle and Weapon Master's shops, Link's own Zelda theme, and an
+icon. Build the guests again after updating (the launcher asks).
+
 - **An icon**: a steel II with a hero's sword laid across it, on a dark tile. On macOS, Windows (the launcher's
   program), Linux and Android, on the game's window, beside the name in the launcher and at the left of the in-game
   menu's top row.
@@ -69,6 +74,9 @@
 - **Link and Heihachi in Team Battle**: the computer's teams in Team Battle and Extra Team Battle never had a guest.
   The rows that have Spawn are the rows where the GameCube's teams have Link and the PS2's have Heihachi; with the
   guests built, Spawn's place in those teams is now Link, Heihachi or Spawn.
+- **Touch controls on Android**: Guard (G) and A+G could stay held after their finger came up, or when fingers
+  crossed over the buttons; they now let go, and every button lets go when the menu opens or the app goes to the
+  background. Quitting from the menu no longer shows the "stopped" message (EkoSaputro14, #152).
 - **The bonus fighters locked in the Museum's selects**: Lizardman, Assassin and Berserker have no profile and no
   ending; Character Profiles' and Character Ending's selects left their cells empty. They now show the metal locked
   box there, as in the Exhibition Theater and on the other consoles.
