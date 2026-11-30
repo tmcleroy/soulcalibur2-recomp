@@ -4,6 +4,7 @@
 // be chosen (runtime/sc2_settings.cpp, which the game reads too).
 
 #include "launcher.h"
+#include "../../assets/icon/icon_png.h"
 
 #include "guest_page.h"
 #include "textures_page.h"
@@ -238,6 +239,8 @@ const launcher::Description &launcher::describe() {
     static const Description about = [] {
         Description d;
         d.original = "on the Xbox";
+        d.icon_png = kIconPng; // (assets/icon: the launcher's window, and beside the name in the top bar)
+        d.icon_png_size = kIconPngSize;
         // (the launcher shows only what is set before the game starts, the Resolution, Surround sound, Language and
         // the Renderer on Windows, marked kFeatureLauncher in runtime/sc2_settings.cpp; everything else is the
         // in-game menu's)

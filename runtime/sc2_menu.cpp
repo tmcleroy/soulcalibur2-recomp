@@ -18,6 +18,8 @@
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
+#include "../recomp-common/icon.h"
+#include "../assets/icon/icon_png.h"
 
 #include "audio_output.h"
 #include "d3d8_adapter.h"
@@ -271,6 +273,9 @@ void Configure()
         config.hotkey = [](size_t feature) { return feature < hotkey_ids.size() ? hotkeys.Of(hotkey_ids[feature]).Name() : std::string(); };
         config.hotkeyName = recomp::sdl::kHotkeyName;
     }
+    /* (the icon at the command row's left: assets/icon) */
+    static const recomp::MenuIcon icon = recomp::sdl::MenuIconOf(kIconPng, kIconPngSize);
+    config.icon = icon;
     config.confirmName = recomp::sdl::kConfirmName;
     config.closeName = recomp::sdl::kCloseName;
     layout::Rows rows;
@@ -925,8 +930,26 @@ void SkipOpening()
     logos_skipped = false;
 }
 
+/* The game's window is made by the shared runtime (third_party/doa2u-re), which sets no icon: this gives each window
+   the app's (assets/icon) the first time it is seen (the task bar's, the dock's while it runs, a Linux desktop's) */
+void SetWindowIcons(uint32_t swap_counter)
+{
+    static std::vector<SDL_WindowID> done;
+    if (!done.empty() && swap_counter % 60u != 0u) return;
+    int count = 0;
+    SDL_Window **windows = SDL_GetWindows(&count);
+    for (int i = 0; windows != nullptr && i < count; ++i) {
+        const SDL_WindowID id = SDL_GetWindowID(windows[i]);
+        if (std::find(done.begin(), done.end(), id) != done.end()) continue;
+        recomp::sdl::SetWindowIcon(windows[i], kIconPng, kIconPngSize);
+        done.push_back(id);
+    }
+    SDL_free(windows);
+}
+
 void OnPresent(uint32_t swap_counter)
 {
+    SetWindowIcons(swap_counter);
     WatchEvents();
     DumpRam(swap_counter);
     SkipOpening();
