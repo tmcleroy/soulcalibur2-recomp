@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **A real CRT** (the launcher's Settings page, under Arcade monitor, as in CPS-2 Recomp): CRT output *TV* or *Arcade
+  monitor* puts the game full screen on a TV or arcade monitor of 15 kHz at the Xbox's own picture, 640 x 480
+  interlaced at 59.94 Hz. On Windows the mode is made as the game starts (Switchres, with CRT Emudriver: nothing to
+  install beforehand) and taken away at the end; elsewhere a mode the system lists. The game is synced to the CRT's
+  refreshes, with a frame delay on Windows, drawn at 640 x 480 whatever the resolution, and the in-game menu is
+  compact on it. CRT screen chooses which screen is the CRT (Auto finds it). CRT picture (in the in-game menu,
+  Display > Arcade monitor) moves the picture and sets its width on the CRT itself, kept for every recomp port on
+  the computer.
+
 ## 1.0.0
 
 The first release out of beta. New in it: the in-game menu in tabs, 5.1 surround sound, Direct3D 11 on Windows,

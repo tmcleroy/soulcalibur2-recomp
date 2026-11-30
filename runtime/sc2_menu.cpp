@@ -10,6 +10,7 @@
 #include "sc2_touch.h"
 
 #include "sc2_settings.h"
+#include "sc2_crt.h"
 #include "sc2_online.h"
 #include "sc2_pictures.h"
 #include "sc2_state.h"
@@ -18,6 +19,7 @@
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
+#include "../recomp-common/crt_picture.h"
 #include "../recomp-common/icon.h"
 #include "../assets/icon/icon_png.h"
 
@@ -122,8 +124,12 @@ constexpr int kFullSpeed = recomp::layout::kFull;
 constexpr int kSpeedCount = recomp::layout::kSpeedCount;
 int speed = kFullSpeed;
 
-/* The menu's commands, by their place in MenuConfig::commands */
-enum Command { kHost, kStartOver, kUnlock, kExportPictures, kShowPictures, kJoinCode, kJoinListed };
+/* The menu's commands, by their place in MenuConfig::commands (the CRT picture's not on Android: no CRT there) */
+#ifdef __ANDROID__
+enum Command { kHost, kStartOver, kUnlock, kExportPictures, kShowPictures, kJoinCode, kJoinListed, kCrtPicture = -1 };
+#else
+enum Command { kHost, kStartOver, kUnlock, kExportPictures, kShowPictures, kCrtPicture, kJoinCode, kJoinListed };
+#endif
 
 /* Joining from the Online page: the lobby's matches shown (by their place after kJoinListed), and the code being
    typed for "Join with a code" (shown in the menu's note) */
@@ -241,6 +247,16 @@ void Configure()
             "written over."});
     config.commands.push_back({"Pictures", "Show pictures folder",
         "Opens " + pictures + " (where Export pictures writes) in your file manager."});
+#ifndef __ANDROID__
+    /* (the Arcade monitor page: its two settings are the launcher's, so a mode the monitor can't take is never chosen
+       while playing; here only the CRT picture, where Switchres made the mode: RunCrtPicture) */
+    config.commands.push_back({"Arcade monitor", "CRT picture",
+        "The picture's size and place on the CRT, set on the CRT itself: a test grid in place of the game, the d-pad "
+        "or the arrows moving it, the shoulders or Q and E making it narrower or wider (the mode's own timings, never "
+        "scaled). Kept for every game on this computer. Only with the CRT output on, on Windows."});
+    config.pages.push_back({"Arcade monitor", layout::kDisplay,
+        "A TV or arcade monitor of 15 kHz at the Xbox's own 640 x 480, interlaced: set on the launcher."});
+#endif
     if (kJoinInMenu && OnlineCanHost()) {
         config.commands.push_back({layout::kOnline, "Join with a code",
             "Type the code the host's game shows (or the host's address) and press Return: the game starts again and "
@@ -582,6 +598,64 @@ std::string HotkeyPressed(const SDL_Event &event)
     return said;
 }
 
+/* The CRT picture (the Arcade monitor page's command; recomp-common's crt_picture.h): its test grid at the menu's
+   picture size in place of the game, which doesn't run meanwhile; the d-pad or the arrows move the picture, the
+   shoulders or Q and E make it narrower or wider, X or Delete put it back to 0, A or Return keep it, B or Esc put
+   back what it was. Each change is Switchres's mode made again once the presses stop (sc2_crt.h). */
+void RunCrtPicture(RecompD3dPresenter *presenter, uint32_t width, uint32_t height)
+{
+    using recomp::sdl::CrtAction;
+    using Result = recomp::sdl::CrtPictureAdjust::Result;
+    recomp::sdl::CrtPictureAdjust adjust;
+    adjust.Start(CrtGeometryNow());
+    std::vector<uint32_t> grid(static_cast<size_t>(width) * height);
+    /* (each action's keys and buttons, a press when one of them goes down) */
+    struct Way { CrtAction action; SDL_Scancode keys[2]; SDL_GamepadButton button; };
+    static const Way ways[] = {
+        {CrtAction::Left, {SDL_SCANCODE_LEFT, SDL_SCANCODE_UNKNOWN}, SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+        {CrtAction::Right, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_UNKNOWN}, SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+        {CrtAction::Up, {SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN}, SDL_GAMEPAD_BUTTON_DPAD_UP},
+        {CrtAction::Down, {SDL_SCANCODE_DOWN, SDL_SCANCODE_UNKNOWN}, SDL_GAMEPAD_BUTTON_DPAD_DOWN},
+        {CrtAction::Narrower, {SDL_SCANCODE_Q, SDL_SCANCODE_UNKNOWN}, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+        {CrtAction::Wider, {SDL_SCANCODE_E, SDL_SCANCODE_UNKNOWN}, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+        {CrtAction::Reset, {SDL_SCANCODE_DELETE, SDL_SCANCODE_BACKSPACE}, SDL_GAMEPAD_BUTTON_WEST},
+        {CrtAction::Keep, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, SDL_GAMEPAD_BUTTON_SOUTH},
+        {CrtAction::Cancel, {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN}, SDL_GAMEPAD_BUTTON_EAST},
+    };
+    constexpr size_t kWays = sizeof ways / sizeof *ways;
+    const auto held = [](const Way &way, uint64_t pad) {
+        for (SDL_Scancode key : way.keys)
+            if (key != SDL_SCANCODE_UNKNOWN && KeyHeld(key)) return true;
+        return (pad >> way.button & 1u) != 0u;
+    };
+    bool before[kWays];
+    SampleMenuKeys();
+    for (size_t i = 0; i < kWays; ++i) before[i] = held(ways[i], recomp_input_host_pad_buttons()); /* (the press that chose it) */
+    while (adjust.IsOpen()) {
+        SampleMenuKeys();
+        const uint64_t pad = recomp_input_host_pad_buttons();
+        for (size_t i = 0; i < kWays && adjust.IsOpen(); ++i) {
+            const bool now = held(ways[i], pad);
+            if (now && !before[i]) {
+                const Result result = adjust.Press(ways[i].action, SDL_GetTicksNS());
+                if (result == Result::Kept) {
+                    recomp::sdl::SaveCrtGeometry(adjust.Now());
+                    if (adjust.Applied() != adjust.Now()) CrtSetGeometry(adjust.Now());
+                } else if (result == Result::Cancelled && adjust.Applied() != adjust.Was()) {
+                    CrtSetGeometry(adjust.Was());
+                }
+            }
+            before[i] = now;
+        }
+        recomp::sdl::CrtGeometry due;
+        if (adjust.Due(SDL_GetTicksNS(), due)) CrtSetGeometry(due);
+        adjust.Draw(grid.data(), static_cast<int>(width), static_cast<int>(height));
+        if (recomp_d3d_presenter_show_image(presenter, grid.data(), width, height) == RECOMP_D3D_PRESENTER_CLOSED)
+            recomp_stop(0, "host-window-closed");
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+}
+
 void Run(bool scripted)
 {
     RecompD3dPresenter *presenter = recomp_d3d8_presenter();
@@ -601,8 +675,11 @@ void Run(bool scripted)
     if (!hotkeys_loaded) LoadHotkeys();
     TakeHotkeyEvents();
     Configure();
+    /* (compact on the CRT: a page's rows all shown at once on its 480 lines, as every port's menu there) */
+    menu.SetCompact(CrtShown());
     menu.SetSpeed(speed);
     menu.Open();
+    bool crt_picture = false;
     sc2_touch_set_menu(true);
     {
         std::lock_guard<std::mutex> hold(mouse_lock);
@@ -656,6 +733,14 @@ void Run(bool scripted)
             std::error_code fault;
             std::filesystem::create_directories(std::filesystem::u8path(folder), fault);
             OpenFolder(folder);
+        }
+        if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == kCrtPicture) {
+            if (recomp::sdl::SwitchresActive()) {
+                crt_picture = true;
+                menu.Close();
+            } else {
+                menu.Note("Only with the CRT output on, in full screen on the CRT, on Windows.");
+            }
         }
         if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == kUnlock) {
             TrainingUnlockAll();
@@ -803,6 +888,7 @@ void Run(bool scripted)
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
     mouse_wanted = false;
+    if (crt_picture) RunCrtPicture(presenter, width, height);
     sc2_touch_set_menu(false);
     speed = menu.Speed() < 0 ? kFullSpeed : menu.Speed();
     /* The press that closed it does not reach the game (nor Start, of Start and Back). */
@@ -817,6 +903,7 @@ void Run(bool scripted)
         SampleMenuKeys();
     }
     menu_sampling = false;
+    CrtMenu(); /* (the menu's time not the game's: the CRT's steering starts again) */
     recomp_audio_output_set_paused(0);
 }
 

@@ -36,6 +36,7 @@
 #include "runner_load.h"
 #include "save_transaction.h"
 #include "sc2_settings.h"
+#include "sc2_crt.h"
 #include "sc2_menu.h"
 #include "sc2_training.h"
 #include "sc2_guest.h"
@@ -1406,7 +1407,10 @@ int main(int argc, char **argv)
         /* (Windows: the Renderer feature; d3d_presenter_dual.cpp draws with Direct3D 11 for it, Vulkan without) */
         if (settings.renderer == 1 && std::getenv("RECOMP_D3D_RENDERER") == nullptr)
             setenv("RECOMP_D3D_RENDERER", "d3d11", 1);
-        if (settings.scale > 1u && std::getenv("RECOMP_D3D_SCALE") == nullptr)
+        /* (an arcade monitor: full screen on it at the Xbox's own 640x480, interlaced, the picture drawn at that size:
+           the Resolution left at 1x; sc2_crt.cpp) */
+        sc2::CrtChoose(settings.crt_output, settings.crt_display);
+        if (settings.scale > 1u && !sc2::CrtChosen() && std::getenv("RECOMP_D3D_SCALE") == nullptr)
             setenv("RECOMP_D3D_SCALE", std::to_string(settings.scale).c_str(), 1);
         sc2::ApplyBindings(settingsPath);
         sc2::ApplyTextures(settingsPath, settings.hd_textures, settings.texture_dump);
