@@ -55,7 +55,8 @@ bool SwitchresBuilt() {
     return true;
 }
 
-bool SwitchresMake(int screen, const char *monitor, int width, int height, double rate, MadeMode &made, std::string &error) {
+bool SwitchresMake(int screen, const char *monitor, int width, int height, double rate, MadeMode &made, std::string &error,
+                   bool interlaced) {
     SwitchresRestore();
     sr_init();
     switchresUp = true;
@@ -65,8 +66,9 @@ bool SwitchresMake(int screen, const char *monitor, int width, int height, doubl
     sr_set_log_callback_debug(reinterpret_cast<void *>(&SwitchresSays));
     sr_set_disp(-1); // (the settings every screen it adds starts from)
     sr_set_monitor(monitor);
-    // (the board's picture is never interlaced or doubled: a mode of its own lines, or none)
-    sr_set_option("interlace", "0");
+    // (the board's picture is never doubled, nor interlaced unless it is sent so (480i, more lines than 15 kHz has
+    // room for at once): a mode of its own lines, or none)
+    sr_set_option("interlace", interlaced ? "1" : "0");
     sr_set_option("doublescan", "0");
     // (the mode added to the driver's list when the game starts and taken out at the end, as GroovyMAME can: no modes
     // installed beforehand with VMMaker; CRT Emudriver, or a stock AMD driver for 31 kHz)
@@ -273,7 +275,7 @@ bool RefreshClock::Next(uint64_t when, uint64_t &next, double &period) const {
 bool SwitchresBuilt() {
     return false;
 }
-bool SwitchresMake(int, const char *, int, int, double, MadeMode &, std::string &error) {
+bool SwitchresMake(int, const char *, int, int, double, MadeMode &, std::string &error, bool) {
     error = "this build has no Switchres (Windows only)";
     return false;
 }
@@ -379,12 +381,12 @@ void ArcadeScreen::SetFullscreen(SDL_Window *window, const ArcadeChoices &choice
         std::string error;
         // (a super resolution; where the card can't make one, the board's own columns)
         SwitchresGeometry(m_geometry, columns, m_board.width);
-        bool madeIt = SwitchresMake(choices.screen, monitor, columns, m_board.lines, m_board.rate, made, error);
+        bool madeIt = SwitchresMake(choices.screen, monitor, columns, m_board.lines, m_board.rate, made, error, m_board.interlaced);
         m_columns = columns;
         if (!madeIt && columns != m_board.width) {
             fprintf(stderr, "full screen: switchres: %s at %dx%d; %dx%d instead\n", error.c_str(), columns, m_board.lines, m_board.width, m_board.lines);
             SwitchresGeometry(m_geometry, m_board.width, m_board.width);
-            madeIt = SwitchresMake(choices.screen, monitor, m_board.width, m_board.lines, m_board.rate, made, error);
+            madeIt = SwitchresMake(choices.screen, monitor, m_board.width, m_board.lines, m_board.rate, made, error, m_board.interlaced);
             m_columns = m_board.width;
         }
         if (madeIt) {

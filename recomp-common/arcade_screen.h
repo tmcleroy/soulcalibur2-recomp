@@ -53,8 +53,9 @@ struct MadeMode {
 bool SwitchresBuilt();
 // The desktop of the screen `screen` (0 the main one, then the order the system lists them) switched to a mode of
 // `width` x `height` at `rate` hertz, made by Switchres for the monitor `monitor` (one of kMonitorPresets); false and
-// `error` if it could not be
-bool SwitchresMake(int screen, const char *monitor, int width, int height, double rate, MadeMode &made, std::string &error);
+// `error` if it could not be. Never interlaced, unless `interlaced` (a board that sends its picture so: ArcadeBoard)
+bool SwitchresMake(int screen, const char *monitor, int width, int height, double rate, MadeMode &made, std::string &error,
+                   bool interlaced = false);
 // The picture's size and place on a CRT, in steps either way of kCrtGeometrySteps: Switchres's geometry, the mode's own
 // timings (the picture is never scaled): `width` 2% a step (h_size), `across` 2 of the board's columns a step to the
 // right (h_shift), `down` a line a step (v_shift). A monitor's, so the machine's: one for every port and game
