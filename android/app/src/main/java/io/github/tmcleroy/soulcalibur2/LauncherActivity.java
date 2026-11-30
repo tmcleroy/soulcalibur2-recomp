@@ -34,6 +34,7 @@ public class LauncherActivity extends SDLActivity {
 
     private int nextSlot = 0;
     private volatile int result = 0;
+    private volatile String lastGameLog = null;
     private volatile String imported = "";
     private volatile long importCopiedBytes = 0;
     private volatile long importTotalBytes = 0;
@@ -148,6 +149,7 @@ public class LauncherActivity extends SDLActivity {
         intent.putExtra(GameActivity.EXTRA_ARGUMENTS, arguments);
         intent.putExtra(GameActivity.EXTRA_FOLDER, folder);
         intent.putExtra(GameActivity.EXTRA_LOG, log);
+        lastGameLog = log;
         result = STILL_RUNNING;
         runOnUiThread(() -> startActivityForResult(intent, REQUEST_GAME));
         return true;
@@ -255,7 +257,12 @@ public class LauncherActivity extends SDLActivity {
                 openInstaller(new File(path));
             }
         } else if (requestCode == REQUEST_GAME) {
-            result = resultCode >= RESULT_FIRST_USER ? resultCode - RESULT_FIRST_USER : -1;
+            int exit = resultCode >= RESULT_FIRST_USER ? resultCode - RESULT_FIRST_USER : -1;
+            if (exit == -1) {
+                // (ended through exit(): the runtime's stop line has the code, a crash leaves none)
+                exit = stopLineExitCode(lastGameLog, -1);
+            }
+            result = exit;
         } else if (requestCode == REQUEST_IMPORT) {
             final List<Uri> chosen = new ArrayList<>();
             if (resultCode == RESULT_OK && data != null) {
@@ -335,5 +342,40 @@ public class LauncherActivity extends SDLActivity {
             return null;
         }
         return to.getPath();
+    }
+
+    // The exit_code=N of the log's last "recomp stop: " line (stop_report.c), or fallback when there is none
+    private static int stopLineExitCode(String logPath, int fallback) {
+        if (logPath == null || logPath.isEmpty()) {
+            return fallback;
+        }
+        File file = new File(logPath);
+        if (!file.isFile()) {
+            return fallback;
+        }
+        int code = fallback;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new java.io.FileInputStream(file), java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.contains("recomp stop: ")) {
+                    continue;
+                }
+                int at = line.lastIndexOf(" exit_code=");
+                if (at < 0) {
+                    continue;
+                }
+                String digits = line.substring(at + " exit_code=".length()).trim().split("\\s+")[0];
+                try {
+                    code = Integer.parseInt(digits);
+                } catch (NumberFormatException e) {
+                    code = fallback;
+                }
+            }
+        } catch (Exception e) {
+            Log.w("soulcalibur2", "could not read game log " + logPath + ": " + e);
+            return fallback;
+        }
+        return code;
     }
 }
