@@ -8,10 +8,11 @@
   has it. The launcher has tabs along its top, and shows only what is set before the game starts (the resolution,
   surround sound, the European disc's language and, on Windows, the renderer) on its Settings page; every other
   option is in the in-game menu.
-- **Hotkeys for the menu's options**: H (or Y on a gamepad) on an option's row asks for a key or button; while
-  playing, it steps that option to its next choice (Shift with the key: the one before) and says what it is now at
-  the bottom, so the shader, say, can be changed through its list without opening the menu. Not online. Keys and buttons
-  that play the game, or the menu uses, can't be one. Kept in settings.ini.
+- **The in-game menu keeps what you change while playing**: the shader, the picture's height and the FPS counter on
+  Display, the Training readouts and Dummy, Endless battle, the cheats, Host a match on Online, most often changed
+  first. HD textures, Dump textures and the online display options (Ping, Input delay, Hide names) are set once and
+  are on the launcher's Settings page now; joining a match is on the launcher's Online page. Hotkeys for the menu's
+  options are off for now (the code is kept), as in CPS-2 Recomp.
 - **The tabbed menu on a narrow picture** fits its command row (recomp-common).
 - **Renderer on Windows** (the launcher's Settings page): the game can now be drawn with Direct3D 11 instead of
   Vulkan, for a graphics card or driver that has trouble with Vulkan. Vulkan stays the default, and the game falls

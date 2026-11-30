@@ -149,6 +149,35 @@ bool hotkeys_loaded = false;
 std::mutex hotkey_lock;
 std::vector<SDL_Event> hotkey_events;
 
+/* Menu-option hotkeys are off for now, as cps2recomp's (its kHotkeys): the code stays, the rows show no hotkey and H or Y
+   gives none. Joining a match from the menu's Online tab is off too: the tab holds Host a match alone, and the launcher's
+   Online page joins (cps2recomp's menu has the same). */
+constexpr bool kHotkeys = false;
+constexpr bool kJoinInMenu = false;
+
+/* What the in-game menu leaves to the launcher, to keep it to what a player changes while playing (as cps2recomp's
+   InGameMenu): the set-once settings (the textures' pack and dump; the online match's display options, which the
+   launcher's Online page has) */
+bool InGameMenu(const std::string &name)
+{
+    for (const char *one : {"hd_textures", "texture_dump", "online_ping", "online_delay", "online_hide_names"})
+        if (name == one) return false;
+    return true;
+}
+
+/* The order a page's rows come in, those most often changed first (as cps2recomp's MenuRank) */
+int MenuRank(const std::string &name)
+{
+    static const char *const order[] = {
+        "shader", "full_height", "fps_counter",                                               /* Display */
+        "health_refill", "infinite_time", "input_display", "hit_boxes", "frame_data", "combo_readout", "dummy", /* Training */
+        "endless",                                                                           /* Modes */
+    };
+    for (size_t i = 0; i < sizeof order / sizeof *order; ++i)
+        if (name == order[i]) return static_cast<int>(i);
+    return static_cast<int>(sizeof order / sizeof *order);
+}
+
 /* The page a feature is on in the menu: the standard pages' names for this port's categories (the launcher keeps
    its own headings: Graphics, Training, Modes) */
 std::string MenuCategory(const std::string &category)
@@ -166,8 +195,12 @@ void Configure()
     const auto &features = Features();
     menu_features.clear();
     for (size_t i = 0; i < features.size(); ++i) {
-        if (FeatureValue(features[i].name) < 0) continue;
+        if (FeatureValue(features[i].name) < 0 || !InGameMenu(features[i].name)) continue;
         menu_features.push_back(i);
+    }
+    std::stable_sort(menu_features.begin(), menu_features.end(),
+        [&features](size_t a, size_t b) { return MenuRank(features[a].name) < MenuRank(features[b].name); });
+    for (size_t i : menu_features) {
         config.features.push_back({MenuCategory(features[i].category), features[i].title, features[i].description,
             features[i].choices});
     }
@@ -206,7 +239,7 @@ void Configure()
             "written over."});
     config.commands.push_back({"Pictures", "Show pictures folder",
         "Opens " + pictures + " (where Export pictures writes) in your file manager."});
-    if (OnlineCanHost()) {
+    if (kJoinInMenu && OnlineCanHost()) {
         config.commands.push_back({layout::kOnline, "Join with a code",
             "Type the code the host's game shows (or the host's address) and press Return: the game starts again and "
             "joins their match."});
@@ -234,8 +267,10 @@ void Configure()
     /* (each option's hotkey, shown on its row: H or Y there gives it one) */
     hotkey_ids.clear();
     for (size_t index : menu_features) hotkey_ids.push_back(features[index].name);
-    config.hotkey = [](size_t feature) { return feature < hotkey_ids.size() ? hotkeys.Of(hotkey_ids[feature]).Name() : std::string(); };
-    config.hotkeyName = recomp::sdl::kHotkeyName;
+    if (kHotkeys) {
+        config.hotkey = [](size_t feature) { return feature < hotkey_ids.size() ? hotkeys.Of(hotkey_ids[feature]).Name() : std::string(); };
+        config.hotkeyName = recomp::sdl::kHotkeyName;
+    }
     config.confirmName = recomp::sdl::kConfirmName;
     config.closeName = recomp::sdl::kCloseName;
     layout::Rows rows;
@@ -322,7 +357,7 @@ unsigned Held(uint64_t pad)
         key(SDL_SCANCODE_KP_ENTER) || button(SDL_GAMEPAD_BUTTON_SOUTH))
         held |= recomp::kMenuConfirm;
     if (key(SDL_SCANCODE_BACKSPACE) || button(SDL_GAMEPAD_BUTTON_EAST)) held |= recomp::kMenuBack;
-    if (key(SDL_SCANCODE_H) || button(SDL_GAMEPAD_BUTTON_NORTH)) held |= recomp::kMenuHotkey;
+    if (kHotkeys && (key(SDL_SCANCODE_H) || button(SDL_GAMEPAD_BUTTON_NORTH))) held |= recomp::kMenuHotkey;
     return held;
 }
 
@@ -533,6 +568,7 @@ std::string HotkeyTaken(recomp::Hotkey hotkey)
 /* In the game (the menu closed, not online): a hotkey's event steps its option, and says what it is now */
 std::string HotkeyPressed(const SDL_Event &event)
 {
+    if (!kHotkeys) return "";
     if (!hotkeys_loaded) LoadHotkeys();
     if (OnlineInMatch() || hotkeys.Find(recomp::sdl::HotkeyOf(event)).empty()) return "";
     if (menu_features.empty()) Configure(); /* (the menu's options, for Step, before it is first opened) */
@@ -555,7 +591,7 @@ void Run(bool scripted)
         return;
     }
     recomp_audio_output_set_paused(1);
-    if (OnlineCanHost()) OnlineLobbyFetch();
+    if (kJoinInMenu && OnlineCanHost()) OnlineLobbyFetch();
     typing_code = false;
     if (!hotkeys_loaded) LoadHotkeys();
     TakeHotkeyEvents();
@@ -705,7 +741,7 @@ void Run(bool scripted)
         }
         /* (the lobby's matches, once they have come) */
         std::vector<OpenMatch> now;
-        if (!typing_code && !lobby_shown && OnlineCanHost() && ++frames_open % 15u == 0u && OnlineLobby(now)) {
+        if (!typing_code && !lobby_shown && kJoinInMenu && OnlineCanHost() && ++frames_open % 15u == 0u && OnlineLobby(now)) {
             lobby_shown = true;
             Configure();
         }

@@ -84,12 +84,12 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"hd_textures", "Graphics", "HD textures",
             "The textures in the textures folder beside the game's settings drawn in place of the game's own: an HD "
             "pack imported on the launcher's Textures page, or your own (named as Dump textures names them).",
-            recomp::kFeatureEnhanced, {}},
+            recomp::kFeatureEnhanced | recomp::kFeatureLauncher, {}},
         {"texture_dump", "Graphics", "Dump textures",
             "Each texture the game draws written once to textures-dump beside the game's settings, named by its "
             "pixels, for making a pack: an image of the same name (a DDS, any size) in the textures folder takes its "
             "place.",
-            0, {}},
+            recomp::kFeatureLauncher, {}},
         {"language", "Game", "Language",
             "The language of the game's text: menus, profiles and messages. Only the European disc (Europe, Australia) "
             "has other languages, so this is offered only with it. Takes effect when the game starts.",
@@ -140,15 +140,15 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"online_ping", "Online", "Ping",
             "During an online match, the time a packet takes to the other player and back, at the bottom of the picture "
             "(\"PING 42 ms\").",
-            recomp::kFeatureEnhanced, {}},
+            recomp::kFeatureEnhanced | recomp::kFeatureLauncher, {}},
         {"online_delay", "Online", "Input delay",
             "During an online match, how many frames each player's own controls are held back, at the bottom of the "
             "picture (\"DELAY 2\").",
-            0, {}},
+            recomp::kFeatureLauncher, {}},
         {"online_hide_names", "Online", "Hide names",
             "During an online match, the two players' names (each gave theirs on the launcher's Online page) are at the "
             "bottom of the picture: this hides them.",
-            0, {}},
+            recomp::kFeatureLauncher, {}},
     };
     return features;
 }

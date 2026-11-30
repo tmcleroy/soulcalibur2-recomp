@@ -64,10 +64,11 @@ back, the wheel moves). On it, as in the other ports:
   state loads in the scene it was saved in), **Reset game** (the game started again as if switched off and on: the
   window closes and opens again), **Quit game** and **Resume**.
 - **Tabs**, changed with Q and E (or LB and RB): **Game** (the **Speed**, from 1/8 up to 8x, **Mute**, **Reset all
-  options**: every option back to the launcher's Enhanced preset, the speed to full), **Display** (the shader, HD
-  textures, the FPS counter), **Sound**, **Online**, **Training** (below), **Modes** (the endless battle), **Cheats**
-  and **Capture** (**Pictures**, below). X (or Delete) puts an option back as the Enhanced preset has it, and H (or Y) gives an option a hotkey: a key or
-  button that steps it while playing (Shift with the key: back), not online.
+  options**: every option back to the launcher's Enhanced preset, the speed to full), **Display** (the shader, the
+  picture's height, the FPS counter), **Online** (**Host a match**), **Training** (below), **Modes** (the endless
+  battle), **Cheats** and **Capture** (**Pictures**, below), the options changed most often first. X (or Delete) puts
+  an option back as the Enhanced preset has it. What is set once, not while playing, is on the launcher: HD textures,
+  Dump textures and the online display options.
 
 While playing (not online):
 
@@ -141,7 +142,7 @@ screenshots and the runtime's text are without the shader. A preset that cannot 
 ## HD textures
 
 The game draws textures from a `textures` folder beside your settings (below) in place of its own, while **HD
-textures** is on (the in-game menu's Display tab: it switches while playing).
+textures** is on (the launcher's Settings page).
 
 - **The GameCube's HD pack**: *Soulcalibur 2 Complete HD Textures*, an AI upscale (ESRGAN, 4x) made for Dolphin and
   the GameCube disc (GRSEAF), shared on the
@@ -229,12 +230,11 @@ Two players, each on their own machine with the game (and, if the guests are use
 discs on both). Both games skip their opening and the match goes straight to VS Battle's character select, with the
 host's save (its options and unlocks).
 
-- **Hosting**: the launcher's Online page (*Host*), or the in-game menu's Online page (*Host a match*) while you play
+- **Hosting**: the launcher's Online page (*Host*), or the in-game menu's Online tab (*Host a match*) while you play
   on. The match's code is on the screen to give the other player; with a name on the launcher's Online page the
   match is in the lobby too. Your game is yours while you wait; when someone joins, it starts over for the match.
 - **Joining**: the launcher's Online page, with the code (or from the lobby, or by address on the same network); or
-  the in-game menu's Online page: *Join with a code* (type it, Return), or a match from the lobby. The game starts
-  again to join.
+  a match from the lobby. The game starts again to join.
 - **The waiting room**: with your name set, while the launcher's Online page is open you're in the waiting room, with
   the other players there. **Invite** one: your game starts hosting, and the invitation waits in
   their launcher until they **Accept** (which joins your match), **Decline** or **Block**. Your game says whether
