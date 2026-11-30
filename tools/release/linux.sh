@@ -32,6 +32,8 @@ cp "$root/build/linux-launcher/soulcalibur2-launcher" "$pkg/"
 cp -L "$root/build/linux-runner/_deps/sdl3-build/libSDL3.so.0" "$pkg/libSDL3.so.0"
 # shaderc, found the same way: the renderer can't start without it, and not every distribution has it (#30, #40)
 cp "$root/private/toolchains/shaderc-linux/libshaderc_shared.so.1" "$pkg/"
+# (the icon, for a .desktop file's Icon=; the windows set theirs)
+cp "$root/assets/icon/png/icon-256.png" "$pkg/icon.png"
 cp "$root/LICENSE" "$root/README.md" "$root/THIRD_PARTY_NOTICES.md" "$pkg/"
 cp -R "$root/docs/licenses" "$pkg/licenses"
 # (the Shader feature's presets, beside the game: tools/shaders.sh)

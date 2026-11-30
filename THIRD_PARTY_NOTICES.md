@@ -17,6 +17,7 @@ the player downloaded themselves.
 | musl's math (sin, cos, atan2, log2, expm1) | MIT ([docs/licenses/musl.txt](docs/licenses/musl.txt)) | `runtime/x87_math/`, so the game's x87 arithmetic gives the same results on every system |
 | The online service | GPL-3.0-or-later | `online/`, from cps2recomp's `online/` (the same author) |
 | [xxHash](https://github.com/Cyan4973/xxHash) 0.8.2 (Yann Collet) | BSD-2-Clause ([xxHash.txt](docs/licenses/xxHash.txt)) | `third_party/doa2u-re/recomp-runtime/xxhash.h`: texture packs' names (the game) |
+| [Cinzel](https://github.com/NDISCOVER/Cinzel) Black (Copyright 2020 The Cinzel Project Authors) | SIL Open Font License 1.1 ([assets/icon/fonts/Cinzel-OFL.txt](assets/icon/fonts/Cinzel-OFL.txt)) | `assets/icon/fonts/`: `assets/icon/icon.py` draws the icon's "II" from the font's outlines (the sword is drawn from scratch there). The font is used only to draw the icon: no program loads it, and no release carries it |
 
 ## Submodules
 

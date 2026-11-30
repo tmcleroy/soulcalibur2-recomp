@@ -10,6 +10,11 @@
   compact on it. CRT screen chooses which screen is the CRT (Auto finds it). CRT picture (in the in-game menu,
   Display > Arcade monitor) moves the picture and sets its width on the CRT itself, kept for every recomp port on
   the computer.
+- **An icon**: a steel II with a hero's sword laid across it, on a dark tile. On macOS, Windows (the launcher's
+  program), Linux and Android, on the game's window, beside the name in the launcher and at the left of the in-game
+  menu's top row.
+- **Weapon Master with Link in his fourth outfit**: choosing Character Select from the map's Command Menu while
+  playing as Link in his fourth outfit stopped the game (code 2, memory:0x206050d0). The select now opens on him.
 - **The in-game menu in tabs, and the launcher to match**: Back, Save state, Load state, Slot, Reset game, Quit game
   and Resume stay in a row at the top; every option is under a tab (Game, Display, Sound, Online, Training, Modes,
   Cheats, Capture), changed with Q and E or LB and RB, and X (or Delete) puts an option back as the Enhanced preset

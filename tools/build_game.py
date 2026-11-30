@@ -121,6 +121,7 @@ def bound_addresses():
 
 
 def manual_list():
+    PROGRAM.mkdir(parents=True, exist_ok=True)
     path = PROGRAM / "manual_functions.json"
     entries = ["0x%08X" % a for a in bound_addresses()]
     path.write_text(json.dumps(entries, indent=0) + "\n")
@@ -130,7 +131,13 @@ def manual_list():
 def lift():
     if sha256(XBE) != XBE_SHA256:
         sys.exit("%s is not the supported Soulcalibur II %s executable" % (XBE, "(Europe, Australia)" if PAL else "(USA)"))
+    PROGRAM.mkdir(parents=True, exist_ok=True)
     logs = PRIVATE / ("logs-pal" if PAL else "logs")
+    logs.mkdir(parents=True, exist_ok=True)
+    (PROGRAM / "disasm").mkdir(parents=True, exist_ok=True)
+    (PROGRAM / "generated").mkdir(parents=True, exist_ok=True)
+    (PROGRAM / "metadata").mkdir(parents=True, exist_ok=True)
+    (PROGRAM / "none").mkdir(parents=True, exist_ok=True)
     seeds = SEEDS
     run([PYTHON, "-u", "-m", "tools.xbe_parser", XBE, "--json", PROGRAM / "analysis.json"],
         logs / "xbe-parser.log", LIFTER)
@@ -188,6 +195,7 @@ def merge():
         (ROOT / "VERSION").read_text().strip(), int(PAL)))
     os.symlink(SHARED / "xbe", src / "xbe")
     os.symlink(ROOT / "recomp-common", src / "recomp-common")
+    os.symlink(ROOT / "assets", src / "assets")  # (the icon, assets/icon/icon_png.h: sc2_menu.cpp)
     os.symlink(SHARED / "tools", src / "tools")
     os.symlink(PRIVATE, src / "private")
     return runtime
@@ -250,6 +258,7 @@ def app():
     # (the Shader feature's presets, sc2_settings.h ShaderPreset: tools/shaders.sh)
     shaders = subprocess.check_output([str(ROOT / "tools/shaders.sh")], text=True).strip()
     shutil.copytree(shaders, bundle / "Contents/Resources/shaders")
+    shutil.copy2(ROOT / "assets/icon/icon.icns", bundle / "Contents/Resources/icon.icns")  # (Info.plist's CFBundleIconFile)
     version = (ROOT / "VERSION").read_text().strip()
     plist = (ROOT / "tools/release/Info.plist").read_text()
     for key, value in (("@VERSION@", version), ("@NAME@", APP_NAME), ("@APP_ID@", APP_ID),
