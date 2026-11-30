@@ -28,6 +28,8 @@ struct Settings {
     int shader = 0;       /* the Shader feature's choice (ShaderPreset) */
     int language = 0;     /* English, Deutsch, Francais, Espanol, Italiano (XboxLanguage) */
     int renderer = 0;     /* Windows: 0 Vulkan, 1 Direct3D 11 (RECOMP_D3D_RENDERER) */
+    int crt_output = 0;   /* the Arcade monitor page's: 0 off, 1 TV, 2 arcade monitor (sc2_crt.h) */
+    int crt_display = 0;  /* ... and its CRT screen: 0 Auto, 1 the main one, 2-4 the others */
     bool health_refill = false;
     bool infinite_time = false;
     bool input_display = false, combo_readout = false, hit_boxes = false, frame_data = false;

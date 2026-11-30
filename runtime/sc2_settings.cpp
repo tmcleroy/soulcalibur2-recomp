@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "sc2_settings.h"
+#include "../recomp-common/arcade_sdl.h"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
 
 namespace sc2 {
 
@@ -100,6 +102,20 @@ const std::vector<recomp::FeatureInfo> &Features()
             "stereo setting. Needs 5.1 speakers (with stereo ones the system folds it back down). Takes effect when "
             "the game starts.",
             recomp::kFeatureLauncher, {}},
+#ifndef __ANDROID__
+        /* (an arcade monitor or a TV of 15 kHz, as every port has it: sc2_crt.cpp, recomp-common's arcade_screen.h. Set
+           on the launcher, so a mode the monitor can't take is never chosen while playing) */
+        {"crt_output", "Arcade monitor", "CRT output",
+            "For a TV or an arcade monitor of 15 kHz (CRT Emudriver on Windows, or a desktop at 15 kHz). The game goes "
+            "full screen on the CRT at the Xbox's own 640 x 480, interlaced, at 59.94 Hz, as the Xbox sent it to a TV: "
+            "on Windows the mode is made as the game starts, as GroovyMAME does, with nothing to install beforehand; "
+            "elsewhere a mode the system lists, or the desktop's own. The game is synced to the CRT and drawn at 640 x "
+            "480 whatever the Resolution. TV: the ranges of a consumer TV. Arcade monitor: of a standard-resolution "
+            "arcade monitor. Takes effect when the game starts.",
+            recomp::kFeatureLauncher, {std::begin(recomp::sdl::kCrtOutputNames), std::end(recomp::sdl::kCrtOutputNames)}},
+        {"crt_display", "Arcade monitor", "CRT screen", recomp::sdl::kCrtScreenDescription, recomp::kFeatureLauncher,
+            {std::begin(recomp::sdl::kCrtScreenNames), std::end(recomp::sdl::kCrtScreenNames)}},
+#endif
         {"full_height", "Graphics", "Fill the screen's height",
             "The picture without the Xbox's black bars at its top and bottom, its 448 lines over the whole height as "
             "the GameCube and PS2 versions show them (a little taller). Off: as the Xbox shows it.", 0, {}},
@@ -215,6 +231,8 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "renderer") settings.renderer = values[i] == 1 ? 1 : 0;
         else if (features[i].name == "language" && values[i] >= 0 && values[i] < 5) settings.language = values[i];
         else if (features[i].name == "one_hit") settings.one_hit = values[i] != 0;
+        else if (features[i].name == "crt_output") settings.crt_output = std::clamp(values[i], 0, 2);
+        else if (features[i].name == "crt_display") settings.crt_display = std::clamp(values[i], 0, 4);
         else if (features[i].name == "online_ping") settings.online_ping = values[i] != 0;
         else if (features[i].name == "online_delay") settings.online_delay = values[i] != 0;
         else if (features[i].name == "online_hide_names") settings.online_hide_names = values[i] != 0;

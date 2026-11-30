@@ -77,6 +77,8 @@ steps a frame; H (or Black) hides the life bars and timer; F12 saves a screensho
   textures when you import it; or dump the game's textures and make your own.
 - **Shaders**: RetroArch's CRT and scanline shaders (CRT Royale, CRT Guest, CRT Lottes and more) at the Xbox's 480
   lines, or your own preset.
+- **A real CRT**: a TV or arcade monitor of 15 kHz at the Xbox's own 640x480 interlaced, the mode made at 59.94 Hz
+  on Windows (Switchres) and the game synced to it.
 - **An endless battle**: in any fight, the game plays both fighters for as long as you like (touch the controls to
   take one over).
 - **An in-game menu** (Esc, F1, a gamepad's Guide or Back), in tabs, as the other ports': a row of save states,
