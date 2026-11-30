@@ -188,6 +188,7 @@ def merge():
         (ROOT / "VERSION").read_text().strip(), int(PAL)))
     os.symlink(SHARED / "xbe", src / "xbe")
     os.symlink(ROOT / "recomp-common", src / "recomp-common")
+    os.symlink(ROOT / "assets", src / "assets")  # (the icon, assets/icon/icon_png.h: sc2_menu.cpp)
     os.symlink(SHARED / "tools", src / "tools")
     os.symlink(PRIVATE, src / "private")
     return runtime
@@ -250,6 +251,7 @@ def app():
     # (the Shader feature's presets, sc2_settings.h ShaderPreset: tools/shaders.sh)
     shaders = subprocess.check_output([str(ROOT / "tools/shaders.sh")], text=True).strip()
     shutil.copytree(shaders, bundle / "Contents/Resources/shaders")
+    shutil.copy2(ROOT / "assets/icon/icon.icns", bundle / "Contents/Resources/icon.icns")  # (Info.plist's CFBundleIconFile)
     version = (ROOT / "VERSION").read_text().strip()
     plist = (ROOT / "tools/release/Info.plist").read_text()
     for key, value in (("@VERSION@", version), ("@NAME@", APP_NAME), ("@APP_ID@", APP_ID),

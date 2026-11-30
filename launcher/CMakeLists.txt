@@ -23,6 +23,14 @@ set(LAUNCHER_PORT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/description.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guest_page.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/textures_page.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/sc2_settings.cpp)
+# (Windows: the icon in the .exe, assets/icon/icon.ico; the window's is set at run time from icon_png.h)
+if(WIN32)
+    enable_language(RC)
+    get_filename_component(SC2_ICON_ICO "${CMAKE_CURRENT_SOURCE_DIR}/../assets/icon/icon.ico" ABSOLUTE)
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/windows/icon.rc.in ${CMAKE_CURRENT_BINARY_DIR}/icon.rc @ONLY)
+    set_property(SOURCE ${CMAKE_CURRENT_BINARY_DIR}/icon.rc PROPERTY OBJECT_DEPENDS ${SC2_ICON_ICO})
+    list(APPEND LAUNCHER_PORT_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/icon.rc)
+endif()
 # (the launcher updates itself from the releases: each system's manifest and archive, tools/release/)
 set(LAUNCHER_UPDATE_REPO tmcleroy/soulcalibur2-recomp)
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION LAUNCHER_VERSION LIMIT_COUNT 1)

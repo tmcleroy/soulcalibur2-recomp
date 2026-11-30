@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Tommy McLeroy. Part of Soulcalibur II Recomp: https://github.com/tmcleroy/soulcalibur2-recomp
+// The launcher's icon on Windows (assets/icon/icon.ico: Explorer's and the task bar's); launcher/CMakeLists.txt
+// makes the .rc from this, with the icon's full path
+1 ICON "@SC2_ICON_ICO@"
