@@ -216,6 +216,9 @@ run. Two runner options avoid that:
   30 s after boot with `--skip-intro` and no input) these fighters, costumes
   and stage: the demo's fight setup `0x3BED0` is called from `0x4E8DF` with
   its own picks, which a hook replaces.
+- Weapon Master: name entry takes Start ("Register as PLAYER?"), then `up` and A. The story pages and the map are
+  scene 28. The map's Command Menu (Start) drops its first move: two `down`s 100 polls apart, then A, open
+  Character Select.
 
 `SC2_TEST_KEYS=SWAP:WHAT,...` does at those Swaps what a key or the menu would:
 `save`, `load` (slot 1), `over` (start over), `record`, `replay`, `slow`, `turbo` (8x, for long menu walks; the save prompts at boot want `full` speed), `full`, `pause`

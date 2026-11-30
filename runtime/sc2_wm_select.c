@@ -187,7 +187,13 @@ static void build(void)
     const float shift = wide ? constant(STEP_X) * 0.5f : 0.0f;
     *recomp_memory_u32(CELL_X) = bits(cell_x - shift);
     *recomp_memory_u32(CURSOR_X) = bits(cursor_x - shift);
+    /* 0xFA1EE gives the cell it opens on the state's outfit. A guest's opens on the first cell, whose character
+       may not have that outfit (Link's fourth: no icon, 0x6E030 gives -1, and its sprite crashed, issue #158), so
+       the first cell has its own first outfit while the select is built and the state its outfit back after. */
+    const bool guest_chosen = sc2_guest_loaded(chosen);
+    if (guest_chosen) *recomp_memory(state + 0x20Du, 1u) = 0u;
     sub_000FA030();
+    if (guest_chosen) *recomp_memory(state + 0x20Du, 1u) = (uint8_t)look;
     build_column();
     if (opening_on_guest) {
         memcpy(recomp_memory(TABLE, 2u), kept, 2u);
