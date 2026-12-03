@@ -28,6 +28,8 @@
 0x000344d0 0x00034d30 exact            # sc2_hooks.c:46
 0x00036a40 0x000372e0 exact            # sc2_hooks.c:35
 0x00036a70 0x00037310 exact            # sc2_hooks.c:34
+0x00036ba0 0x00037440 call             # sc2_hooks.c:24
+0x00036c50 0x000374f0 manual           # sc2_hooks.c:25
 0x0003bed0 0x0003c900 exact            # sc2_hooks.c:23
 0x00040000 keep constant         # d3d8_draw_adapter.c:309
 0x000401b0 keep constant         # dsound_buffer_adapter.c:585
@@ -59,6 +61,7 @@
 0x00047080 0x00047ec0 exact            # sc2_hooks.c:916
 0x00047a0e 0x0004884e manual           # sc2_hooks.c:112
 0x0004a090 0x0004af30 manual           # sc2_hooks.c:76
+0x0004b420 0x0004c300 manual           # sc2_hooks.c:23
 0x0004e8e4 0x0004f7f4 exact+inside     # sc2_hooks.c:154
 0x0004fef0 0x00050f10 manual           # sc2_menu.cpp:1001
 0x00050000 keep constant         # d3d8_draw_adapter.c:309
@@ -405,6 +408,7 @@
 0x00398a08 0x003aa648 data             # sc2_hooks.c:183
 0x00398ada 0x003aa71a data             # sc2_guest_items.c:49
 0x00398aec 0x003aa72c data             # sc2_wm_select.c:38
+0x00398b28 0x003aa768 data             # sc2_hooks.c:127
 0x00398b30 0x003aa770 data             # sc2_hooks.c:802
 0x00398b8c 0x003aa7cc data             # sc2_hooks.c:566
 0x00398bf0 0x003aa830 data             # runner.cpp:218
