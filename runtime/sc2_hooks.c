@@ -55,6 +55,7 @@ extern void sub_00056250(void);
 extern void sub_000523A0(void);
 extern void sub_00053B40(void);
 extern void sub_000594D0(void);
+extern void sub_00052B40(void);
 /* memmove (0x146610; memcpy calls it too): the C library's, copied natively. Its last bytes go through small jump
    tables, and on the European disc (0x14B810) the lift lost the arm for none left (the table at 0x14BAA8 reads from
    -7 to 0 and slot 0 was not found), so a copy ending on a whole dword stopped the game ("unresolved indirect call
@@ -934,9 +935,33 @@ static void loading_picture(void)
     sub_000594D0();
 }
 
+/* 0x52B40(scene): starts one of the scenes round the last fight from the pack loaded for it. Scene 4 is the winner's in
+   the chapel after Inferno, and its camera is one of two tracks of the pack (/4/41): part 4 ends on the place where the
+   sword lies, part 5 goes past the winner and up to the windows, for those who take no sword. The Xbox has part 5 for
+   Taki (3), 11 and Talim (22); the GameCube's program adds Link (27, its table at 0x8027BE40) and the PS2's Heihachi
+   (28, 0x160730), the rest of the scene being the same. For those two part 4's place in the pack is part 5's while the
+   scene starts (not in mode 14, which has no such choice on any of them). */
+static void final_scene(void)
+{
+    const uint32_t scene = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    uint32_t *track = NULL, kept = 0u;
+    if (scene == 4u && *(const uint16_t *)recomp_memory(0x0039895Eu, 2u) != 14u) {
+        const uint16_t winner = *(const uint16_t *)recomp_memory(*recomp_memory_u32(0x00398A08u) + 0x58u, 2u);
+        const uint32_t pack = *recomp_memory_u32(0x003984CCu) + 0x31000u;   /* its count of parts, then their places */
+        if ((winner == 27u || winner == 28u) && *recomp_memory_u32(pack) > 5u) {
+            track = recomp_memory_u32(pack + 4u + 4u * 4u);
+            kept = *track;
+            *track = *recomp_memory_u32(pack + 4u + 4u * 5u);
+        }
+    }
+    sub_00052B40();
+    if (track != NULL) *track = kept;
+}
+
 RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
 {
     switch (address) {
+    case 0x00052b40u: return final_scene;
     case 0x00053b40u: return team_member_set;
     case 0x000594d0u: return loading_picture;
     case 0x00056250u: return next_opponent;
