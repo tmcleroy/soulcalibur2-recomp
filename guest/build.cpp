@@ -3,6 +3,7 @@
 #include "build.h"
 
 #include "motion.h"
+#include "profiles.h"
 #include "ps2tex.h"
 #include "sound.h"
 #include "textures.h"
@@ -23,6 +24,7 @@ namespace guest {
 namespace {
 
 constexpr uint32_t GUEST_BLOCK = 46 + 39 * 23;
+constexpr uint32_t PROFILES = 503; /* /2: the profile viewer's pack, on the US Xbox disc, the GameCube's and the PS2's */
 
 /* The Xbox disc's /2 (menus, their pictures and text), as the US disc numbers it, or the European one (Europe,
    Australia: 585 entries to the US disc's 516). The European disc has the same entries up to 87, then the Arcade
@@ -37,6 +39,11 @@ struct Layout {
     }
     uint32_t ui(uint32_t us) const { return european && us >= 88 ? us - 1 : us; }      /* a /2 entry */
     uint32_t large(uint32_t us) const { return european ? us + 6 : us; }              /* a /2/10 part 0 icon */
+    /* the profile viewer's pack (profiles.h): one, or one for each of the European disc's languages */
+    std::vector<uint32_t> profiles() const
+    {
+        return european ? std::vector<uint32_t>{516, 517, 518, 519, 520} : std::vector<uint32_t>{PROFILES};
+    }
 };
 
 struct UiEntry {
@@ -644,6 +651,8 @@ void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const Dis
         std::vector<Bytes> ui = e2;
         guest_ui_entries(x2, g2, ui, layout);
         for (const auto &pair : LINK_OWN_UI) e2.at(layout.ui(pair[1])) = ui.at(layout.ui(pair[0]));
+        for (uint32_t entry : layout.profiles())
+            e2.at(entry) = profiles_with(e2.at(entry), g2.bytes(PROFILES), true, ROSTER_LINK);
         extras.at(0) = ui.at(layout.ui(344));
         for (uint32_t k = 1; k < 3; ++k) extras.at(k) = keep_flags(convert_rgba8_bank(g2.bytes(344 + k)), x2.bytes(layout.ui(344)));
         const Bytes gicons = parts_of(g2.bytes(5), true).at(2), g9 = g2.bytes(9), g10 = parts_of(g2.bytes(10), true).at(0);
@@ -681,6 +690,8 @@ void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const Dis
         std::vector<Bytes> ui = e2;
         heihachi_ui_entries(x2, p2, ui, layout);
         for (const auto &pair : HEIHACHI_OWN_UI) e2.at(layout.ui(pair[1])) = ui.at(layout.ui(pair[0]));
+        for (uint32_t entry : layout.profiles())
+            e2.at(entry) = profiles_with(e2.at(entry), p2.bytes(PROFILES), false, ROSTER_HEIHACHI);
         extras.at(3) = ui.at(layout.ui(344));
         /* (the banks keep a reference to their bytes) */
         const Bytes picons_data = parts_of(p2.bytes(5), false).at(2), p9_data = p2.bytes(9),

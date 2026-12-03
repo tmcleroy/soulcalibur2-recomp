@@ -465,6 +465,27 @@ before has no picture there, and the game would wait for it for ever, so the ite
 has them. The Museum's profile viewer asks for the same item: a guest's profile is unlocked by clearing Arcade
 with them, as everyone's is (with the Xbox's -1 it was always open).
 
+## Their cameras and voices in the profile viewer (2026-12-03)
+
+The viewer (0x80FA0) reads one numbered pack of 96 parts, `/2/503` on all three discs (the European Xbox disc has one for
+each language, 516-520), loaded at [0x39845C] + 0x1EE000:
+
+| Part | What |
+| --- | --- |
+| 0 | the profiles' and stages' text (the same on the Xbox and the PS2) |
+| 1-31 | a character's three cameras: the menu's, the profile's and the voices', six floats each |
+| 32-63 | a character's voices with the Japanese voices: u32 count, count x {u16 kind, u16 which}, u16 count, the order (u16 each) |
+| 64-95 | the same with the English voices |
+
+Each disc has its own guest's parts and leaves the other two's empty, and an empty part's offset is the next one's: on the
+Xbox 27 and 28 both read 29's, so Link and Heihachi had Spawn's cameras and his list of lines, each played from their own
+bank. `guest/profiles.cpp` puts in 27, 59 and 91 from the GameCube (cameras and counts 32-bit swapped, the rest of a list
+16-bit; checked against the characters the discs share) and 28, 60 and 92 from the PS2 (the Xbox's bytes as they are).
+
+The pack has 0x12000 bytes of memory at the end of its region, and the largest European one is 0x11A00, so the parts are
+written without their padding to 128 bytes (on 16 instead): with both guests every pack is smaller than the disc's. The
+Python builder (`roster.py`) leaves the pack as it is.
+
 
 ## The file's version (2026-11-02)
 
