@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
+  answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
+  again after someone joined but couldn't connect.
 - **Unlock Weapon Master** (the in-game menu's Cheats): opens every chapter and stage of Weapon Master, with the
   stages' second missions, and leaves the characters, weapons and Museum as they are. Choose it before
   going in or on the map itself; Save Data there keeps it.
