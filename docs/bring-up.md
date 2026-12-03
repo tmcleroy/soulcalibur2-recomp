@@ -296,17 +296,18 @@ ear, a person playing.
   keep their narrowed shape and stay at the edge they touch.
   Only the fights are shown so: outside scene 7 (fights, the attract mode's
   too, but not their versus screen: the match's opening step [0x398942] 2,
-  and the first 60 frames of step 1, its crossfade into the stage), 9 (the attract mode's fighter profiles) and 13 (the Arcade ending)
-  a frame is drawn as the 4:3 game draws it (no narrowing, the cameras put
-  back to 0.77) and shown 4:3, black at the sides (the presenter's
+  and the first 60 frames of step 1, its crossfade into the stage) and 9 (the
+  attract mode's fighter profiles) a frame is drawn as the 4:3 game draws it
+  and shown 4:3, black at the sides (the presenter's
   `recomp_d3d_present_narrow`; `recomp_d3d8_frame_wide`, decided at each
-  Swap). The select screens' portraits and models had no 16:9 layout to
-  narrow into: their pieces came out squashed or out of place. Outside the
-  fights the 16:9 mode does narrow the game's own sprites (0x2ABC0 and the
-  others that ask 0x20250: x about 320 by [0x176D74]) by the 2D layer's
-  widescreen byte, [0x38E570] + 0x4C, copied at boot from the display's
-  0x38F908: in a frame shown 4:3 that byte is cleared (`follow_frame_shape`
-  in d3d8_adapter.c), so those frames get the game's 4:3 layout.
+  Swap). The endings (13) are pictures on black, shown 4:3 too: their picture
+  spans the 640, so `widescreen_2d` would leave it stretched.
+  The game's 16:9 mode narrows its own sprites (0x2ABC0 and the others that
+  ask 0x20250: x about 320 by [0x176D74], 0.806) by the 2D layer's widescreen
+  byte, [0x38E570] + 0x4C, copied at boot from the display's 0x38F908. The
+  byte is kept cleared (`follow_frame_shape` in d3d8_adapter.c): a frame shown
+  4:3 wants the 4:3 layout, and in a fight `widescreen_2d` narrows the sprites
+  already (with both, faces and round spheres were a fifth too thin).
   In the fights a plain-colour piece at an edge (the ends of the subtitles'
   bar) stretches with the band it ends; a textured one keeps its shape.
 - `SetBackBufferScale(x, y)`: the 480-line 4:3 mode (display +0x44B = 2) sets
@@ -316,10 +317,13 @@ ear, a person playing.
   size, so orthographic SetModelView draws are stretched back alone
   (`back_buffer_unscale`): before, the 4:3 menus' 2D stopped at 89% of the
   height with black under it. The 16:9 mode (720 lines, +0x44B = 1) has 1.
-  Its cameras narrow their horizontal scale from 0.77 of the vertical to
-  0.612 where 16:9 needs 0.5775 (0.77 x 3/4), so the 3D was 6% too wide
-  as well: `widescreen_projection` narrows perspective projections with
-  that ratio.
+  Its cameras (made every frame by 0x29100, scales 0.854957 at 0x177110 and
+  1.397421) narrow their horizontal scale from 0.77 of the vertical to 0.612,
+  where 16:9 needs 0.5775 (0.77 x 3/4). `follow_frame_shape` writes 0x177110
+  for the frame's shape, 0.77 or 0.5775: correcting the device's projection at
+  the draw instead missed the fighters, drawn through the game's own
+  composites (SetModelView), which stayed at 0.612: a fifth too thin in the
+  select and versus screens, 6% too wide in the fights.
 
 Next: the launcher and in-game menu, then a training mode.
 
