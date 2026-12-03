@@ -6,6 +6,7 @@
 #ifndef SC2_GUEST_H
 #define SC2_GUEST_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -43,6 +44,8 @@ extern "C" {
    object at `fighter`), where its own program sets them differently from the
    guest slot's (Spawn's): called by the hook in sc2_hooks.c. */
 void sc2_guest_weapon_bones(uint32_t player, uint32_t fighter);
+void sc2_guest_item_weapons(uint32_t player, uint32_t matrices);
+void sc2_guest_replay_stance(uint32_t player, uint32_t frame, bool record);
 
 /* Nonzero when the guests' file has this guest (Link 27, Heihachi 28). */
 int sc2_guest_loaded(uint32_t character);

@@ -19,10 +19,11 @@
    The guest's ID here is 0x1d, which takes the default (9, 0xe, then 0): Link
    then wore his shield at a fixed point in the stage and his quiver and arrow
    at his feet. The GameCube's case for Link (ID 27) sets 0xd, 9, 3, 9, 9, 9,
-   0xd, 0xd (he is left-handed); it also loads an item model for three of his
-   weapons (0x800a1cc4), which is not done here. The PS2 has no case for
+   0xd, 0xd (he is left-handed); its other call there (0x800a1cc4) fills a holder nothing
+   reads. Which of his items show is sc2_guest_item_weapons' work. The PS2 has no case for
    Heihachi: the default is his. */
 #include "sc2_guest.h"
+#include "sc2_fighter.h"
 #include "sc2_version.h"
 
 extern "C" {
@@ -603,4 +604,49 @@ extern "C" void sc2_guest_weapon_bones(uint32_t player, uint32_t fighter)
     /* As himself (27, his own profile), the GameCube's own case. */
     static const uint8_t own[9] = {0x0d, 0x09, 0x03, 0x09, 0x09, 0x09, 0x0d, 0x0d, 0};
     std::memcpy(recomp_memory(fighter + 0xb54u, 9), id == 27 ? own : link, 9);
+}
+
+/* Link's bomb, bow, arrow and boomerang are parts of every weapon of his, at its bones 26-30. His motions keep those he
+   isn't using one unit under him, which is in the ground until he jumps, and throw them about between two motions; the
+   GameCube's program hides them (0x800AACC0, for both players once a frame's pose is made). It goes by his stance
+   (+0x250), which stays what it is until a thrown one has come down: 0x68 shows the bomb (bone 26), 0x6a the bow and
+   arrow (27-29), 0x69 the boomerang (30), and the rest have their matrices zeroed, as all have in any other stance or
+   while his weapon is not shown (+0xd2). matrices: the pose's, the weapon's parts in it from +0x27cc on, bone 23 first. */
+static bool is_link(uint32_t character)
+{
+    return (sc2::g_roster_link && character == 27u) || (sc2::g_guest == sc2::Guest::Link && character == 0x1du);
+}
+
+static uint16_t player_half(uint32_t player, uint32_t at)
+{
+    uint16_t value;
+    std::memcpy(&value, recomp_memory(player + at, 2), 2);
+    return value;
+}
+
+extern "C" void sc2_guest_item_weapons(uint32_t player, uint32_t matrices)
+{
+    if (!is_link(player_half(player, 0x5cu))) return;
+    const bool hidden = *static_cast<const uint8_t *>(recomp_memory(player + 0xd2u, 1)) != 0u;
+    const uint32_t stance = hidden ? 0u : player_half(player, 0x250u);
+    const uint32_t weapon = matrices + *recomp_memory_u32(player + SC2_FIGHTER_FIELD(0x27ccu)) * 64u;
+    for (uint32_t bone = 26u; bone <= 30u; ++bone) {
+        const uint32_t shown_in = bone == 26u ? 0x68u : bone == 30u ? 0x69u : 0x6au;
+        if (stance != shown_in) std::memset(recomp_memory(weapon + (bone - 23u) * 64u, 64), 0, 64);
+    }
+}
+
+/* A replay's frame has a word of each player's state, its bits 16-22 Link's stance on the GameCube (0x8009191C puts it
+   there, 0x80092110 takes it back), without which a replay could not tell which of his items to show. */
+extern "C" void sc2_guest_replay_stance(uint32_t player, uint32_t frame, bool record)
+{
+    if (!is_link(player_half(player, 0x58u))) return;
+    const uint32_t side = *static_cast<const uint8_t *>(recomp_memory(player, 1));
+    uint32_t *state = recomp_memory_u32(frame + 0x10u + side * 4u);
+    if (record) {
+        *state |= (player_half(player, 0x250u) & 0x7fu) << 16;
+    } else {
+        const uint16_t stance = (*state >> 16) & 0x7fu;
+        std::memcpy(recomp_memory(player + 0x250u, 2), &stance, 2);
+    }
 }
