@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
+  answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
+  again after someone joined but couldn't connect.
 - **Squished pictures and fighters in widescreen**: the fighters on the character select and versus screens, the team's
   faces, the round spheres, Survival's weapons and results and the character endings' pictures came out a fifth too
   thin, and the fighters in a fight 6% too wide for their stage. All are now in their right shape. The endings are
