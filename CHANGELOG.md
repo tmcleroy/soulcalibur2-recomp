@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Unlock Weapon Master** (the in-game menu's Cheats): opens every chapter and stage of Weapon Master, with the
+  stages' second missions, and leaves the characters, weapons and Museum as they are. Choose it before
+  going in or on the map itself; Save Data there keeps it.
 - **Squished pictures and fighters in widescreen**: the fighters on the character select and versus screens, the team's
   faces, the round spheres, Survival's weapons and results and the character endings' pictures came out a fifth too
   thin, and the fighters in a fight 6% too wide for their stage. All are now in their right shape. The endings are

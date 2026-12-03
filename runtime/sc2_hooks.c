@@ -759,6 +759,8 @@ static void leave_for_dashboard(void)
 
 /* Weapon Master's character select with the guests' row (sc2_wm_select.c) */
 RecompFunction sc2_wm_select_lookup(uint32_t address);
+/* Weapon Master's map opened whole, the cheat (sc2_wm_unlock.c) */
+RecompFunction sc2_wm_unlock_lookup(uint32_t address);
 /* The guests' weapons as items of their own (sc2_guest_items.c) */
 RecompFunction sc2_guest_items_lookup(uint32_t address);
 RecompFunction sc2_records_lookup(uint32_t address);
@@ -989,5 +991,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     const RecompFunction music = sc2_guest_music_lookup(address);
     if (music) return music;
     const RecompFunction gallery = sc2_guest_gallery_lookup(address);
-    return gallery ? gallery : sc2_wm_select_lookup(address);
+    if (gallery) return gallery;
+    const RecompFunction unlock = sc2_wm_unlock_lookup(address);
+    return unlock ? unlock : sc2_wm_select_lookup(address);
 }

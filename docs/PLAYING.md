@@ -204,8 +204,10 @@ let go, the game has it again. It stays on the fight's stage, and is off when th
 ## Cheats
 
 On the menu's Cheats page, under Game (off in an online match): *Player 1 takes no damage*, *Player 2 takes no damage*,
-*One-hit knockouts*, and *Unlock everything* (every character, stage, mode, weapon and Museum page; the game keeps
-them in your save the next time it saves).
+*One-hit knockouts*, *Unlock everything* (every character, stage, mode, weapon and Museum page; the game keeps
+them in your save the next time it saves), and *Unlock Weapon Master* (every chapter and stage of Weapon Master, with
+the stages' second missions, and nothing else). Choose that one before going into Weapon Master, or on its map (which
+opens again). Save Data on the map keeps it.
 
 ## Pictures
 
