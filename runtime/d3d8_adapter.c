@@ -698,11 +698,12 @@ static void clear(void)
     recomp_runtime.registers.esp = entry + 28u;
 }
 
-/* SC2's 16:9 mode in its fights only. The game lays its menus and screens out on 640x480 (its 16:9 mode narrows its
-   cameras and its sprites, follow_frame_shape), so outside a fight (scene [0x398700] 7, its versus screen aside), the attract mode's fighter profiles
-   between its demonstration fights (9) and the Arcade ending (13), which are 3D across the picture, a frame is drawn as the 4:3 game draws it and shown 4:3, black at the sides: the select
-   screens' portraits and models keep their shape as on a 4:3 television (a player's report, 2026-11-26). Decided
-   at each Swap for the frame drawn after it; the presenter takes it with the frame it is drawn into. */
+/* SC2's 16:9 mode in its fights only. The game lays its menus and screens out on 640x480, so outside a fight (scene
+   [0x398700] 7, its versus screen aside) and the attract mode's fighter profiles between its demonstration fights
+   (9), which are 3D across the picture, a frame is drawn as the 4:3 game draws it and shown 4:3, black at the sides:
+   the select screens' portraits and models keep their shape as on a 4:3 television (a player's report, 2026-11-26).
+   The endings (13) are pictures and text on black, so they are shown 4:3 too. Decided at each Swap for the frame
+   drawn after it; the presenter takes it with the frame it is drawn into. */
 static int frame_wide = -1;
 
 /* A match's opening steps (0x3C000; the step [0x398942], frames into it [0x398944], counting through the whole
@@ -725,7 +726,7 @@ bool sc2_full_height;
 static bool scene_wide(void)
 {
     const uint32_t scene = *recomp_memory_u32(0x00398700u);
-    return (scene == 7u && !versus_screen()) || scene == 9u || scene == 13u;
+    return (scene == 7u && !versus_screen()) || scene == 9u;
 }
 
 bool recomp_d3d8_frame_wide(void)
@@ -734,17 +735,23 @@ bool recomp_d3d8_frame_wide(void)
     return frame_wide != 0;
 }
 
-/* The game's 16:9 mode lays out more of its 2D than its fights: its sprites (0x2ABC0 and the rest that ask 0x20250)
-   are narrowed about the middle for a 16:9 television, by the 2D layer's widescreen byte ([0x38E570] + 0x4C, set at
-   boot from the video setting), so the select screens' icons and portraits came out a fifth too narrow in a frame
-   shown 4:3. That byte follows the frame's shape: the game's own 4:3 layout in a frame shown 4:3, its 16:9 one in
-   the fights. */
+/* What the game's own 16:9 mode narrows, set to the shape the frame is shown in:
+   - its sprites (0x2ABC0 and the rest that ask 0x20250), by 0.806 about the middle, by the 2D layer's widescreen byte
+     ([0x38E570] + 0x4C, set at boot from the video setting). Always off: a frame shown 4:3 wants the 4:3 layout, and
+     in one shown 16:9 widescreen_2d narrows all the 2D by 3/4, so the sprites (a team's faces, the round spheres,
+     Survival's weapons and results) came out narrowed twice, a fifth too thin;
+   - its camera, which 0x29100 makes every frame from a horizontal scale of 0.854957 (0x177110, read there alone) and
+     a vertical one of 1.397421: 0.612 of the vertical, where the 4:3 game has 0.77. A frame shown 4:3 gets 0.77, one
+     shown 16:9 0.77 x 3/4 (the game's own came out 6% too wide). Set at the source, so the matrices the game makes
+     its fighters' composites and effects from have it as well as the projection it gives the device. */
 static void follow_frame_shape(void)
 {
     /* (the game's 16:9 mode: the display's widescreen byte 0x38F908, which the byte is copied from at boot) */
     const uint32_t layer = *recomp_memory_u32(0x0038e570u);
     if (layer == 0u || *(const uint8_t *)recomp_memory(0x0038f908u, 1u) == 0u) return;
-    *(uint8_t *)recomp_memory(layer + 0x4cu, 1u) = frame_wide != 0;
+    *(uint8_t *)recomp_memory(layer + 0x4cu, 1u) = 0u;
+    const float horizontal = 1.397421f * 0.77f * (frame_wide != 0 ? 0.75f : 1.0f);
+    recomp_guest_store(0x00177110u, &horizontal, sizeof horizontal);
 }
 
 static void swap(void)

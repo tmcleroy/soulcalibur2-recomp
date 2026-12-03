@@ -323,6 +323,7 @@
 0x0016f64e 0x0017484e library          # input_adapter.c:19
 0x00175ee8 0x0017b0e8 data             # d3d8_state_adapter.c:19
 0x00176018 0x0017b218 data             # d3d8_state_adapter.c:18
+0x00177110 0x0017c338 manual           # d3d8_adapter.c:754
 0x0017774c 0x0017c974 data             # sc2_hooks.c:217
 0x00177950 0x0017cbc0 manual           # sc2_guest.cpp:87
 0x00177954 0x0017cbc4 manual           # sc2_guest.cpp:90
