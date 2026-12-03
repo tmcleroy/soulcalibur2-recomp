@@ -9,6 +9,8 @@
   faces, the round spheres, Survival's weapons and results and the character endings' pictures came out a fifth too
   thin, and the fighters in a fight 6% too wide for their stage. All are now in their right shape. The endings are
   shown 4:3, as the menus are.
+- **Link and Heihachi after beating Inferno**: in the chapel the camera went to the place where the sword would lie,
+  though neither of them takes one. It now pans up to the windows, as on the GameCube and the PS2.
 - **A real CRT** (the launcher's Settings page, under Arcade monitor, as in CPS-2 Recomp): CRT output *TV* or *Arcade
   monitor* puts the game full screen on a TV or arcade monitor of 15 kHz at the Xbox's own picture, 640 x 480
   interlaced at 59.94 Hz. On Windows the mode is made as the game starts (Switchres, with CRT Emudriver: nothing to

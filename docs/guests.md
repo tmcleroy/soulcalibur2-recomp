@@ -439,6 +439,20 @@ fights with Nightmare's (17). The GameCube's program names Link there (0x800B4A6
 (0x15F908). `second_fighter` and `bonus_fighter` (runtime/sc2_hooks.c) add both: Heihachi's Arcade run then loads
 Nightmare's moveset for the final fight.
 
+## The winner's scene after Inferno (2026-12-03)
+
+0x52B40 starts the scenes round the last fight from a pack the game loads at [0x3984CC] + 0x31000: scene 2 (`/4/40`)
+and 3 (`/4/41`) before, and 4, the winner in the chapel (0x37A00), from `/4/41` again. Scene 4 has two camera tracks in
+its pack: part 4 ends on the place where the sword lies, part 5 goes past the winner up to the windows, for those who
+take no sword. Each version's program names who gets part 5:
+
+| | Xbox (0x52CB8) | GameCube (0x800B5A88, table at 0x8027BE40) | PS2 (0x160700) |
+| --- | --- | --- | --- |
+| part 5 | 3, 11, 22 | 3, 11, 22 and Link (27) | 3, 11, 22 and Heihachi (28) |
+
+So both guests got the sword's camera here, with no sword there. `final_scene` (runtime/sc2_hooks.c) gives them part 5.
+Spawn has part 4 on his own disc.
+
 ## Their profile unlocks (2026-11-01)
 
 Clearing Arcade unlocks the character's profile: an item (kind 3) from the table at 0x1A2300 (Talim 22 -> 11),

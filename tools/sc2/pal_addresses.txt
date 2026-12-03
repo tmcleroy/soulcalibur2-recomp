@@ -20,6 +20,7 @@
 0x00030000 keep constant         # d3d8_draw_adapter.c:992
 0x000300c1 keep constant         # d3d8_draw_adapter.c:589
 0x00030c00 keep constant         # d3d8_draw_adapter.c:364
+0x00031000 keep keep             # sc2_hooks.c:950
 0x000318c1 keep constant         # d3d8_draw_adapter.c:580
 0x00032630 0x00032f00 exact            # sc2_hooks.c:32
 0x000331b0 0x00033a80 exact            # sc2_hooks.c:28
@@ -66,6 +67,7 @@
 0x00052270 0x00053440 exact            # sc2_hooks.c:849
 0x000523a0 0x00053570 call             # sc2_hooks.c:55
 0x000528e0 0x00053ab0 call             # sc2_hooks.c:43
+0x00052b40 0x00053d10 manual           # sc2_hooks.c:58
 0x00052e70 0x00054040 exact            # sc2_guest_music.c:59
 0x00052fe0 0x000541b0 exact            # sc2_hooks.c:832
 0x00053890 0x00054a60 exact            # sc2_hooks.c:832
@@ -387,6 +389,7 @@
 0x0038fac4 0x003a1704 data             # runner.cpp:219
 0x0038fb40 0x003a1780 data-between     # runner.cpp:219
 0x003982a0 0x003a9ee0 data             # sc2_wm_select.c:37
+0x003984cc 0x003aa10c data             # sc2_hooks.c:950
 0x00398700 0x003aa340 data             # d3d8_adapter.c:727
 0x00398704 0x003aa344 data             # sc2_wm_unlock.c:37
 0x0039871c 0x003aa35c data             # sc2_wm_unlock.c:37
