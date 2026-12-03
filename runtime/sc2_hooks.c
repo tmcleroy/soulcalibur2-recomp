@@ -20,6 +20,9 @@ uint64_t xbox_ReadTimeStampCounter(void);
 
 extern void sub_00090280(void);
 extern void sub_00044360(void);
+extern void sub_0004B420(void);
+extern void sub_00036BA0(void);
+extern void sub_00036C50(void);
 extern void sub_0003BED0(void);
 extern void sub_000502A0(void);
 extern void sub_0002ABC0(void);
@@ -115,6 +118,28 @@ static void weapon_bones_set(void)
         sc2_guest_weapon_bones(*recomp_memory_u32(esp + 4u), recomp_runtime.registers.esi);
     sub_00044360();
 }
+
+/* 0x4B420(player): changes Soul Edge's and Soul Calibur's shape in the pose just made, once a frame (0x4C7BE) and once a
+   replayed frame (0x4D120, the fight's step 4), where the GameCube's program also hides the items Link isn't using. A
+   replayed frame's pose is the last one by then (+0x27d4), the next being the current one (+0x27d0) already. */
+static void weapon_shape(void)
+{
+    const uint32_t player = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    const bool replay = *recomp_memory_u32(0x00398B28u) == 4u;
+    sc2_guest_item_weapons(player, *recomp_memory_u32(player + SC2_FIGHTER_FIELD(replay ? 0x27D4u : 0x27D0u)));
+    sub_0004B420();
+}
+
+/* 0x36BA0(frame, player) and 0x36C50(frame, player): a player's state into a replay's frame, and back out of it. */
+static void replay_state(void (*original)(void), bool record)
+{
+    const uint32_t esp = recomp_runtime.registers.esp;
+    const uint32_t frame = *recomp_memory_u32(esp + 4u), player = *recomp_memory_u32(esp + 8u);
+    original();
+    sc2_guest_replay_stance(player, frame, record);
+}
+static void replay_record(void) { replay_state(sub_00036BA0, true); }
+static void replay_play(void) { replay_state(sub_00036C50, false); }
 
 /* The movie scene's update (0x90280, thiscall). It asks its player for the
    status (vtable +0x20); 3, finished, sets the done flag at +0xfc, and with
@@ -1021,6 +1046,9 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x000523a0u: return survival_draw_allowed;
     case 0x00090280u: return movie_scene_update;
     case 0x00044360u: return weapon_bones_set;
+    case 0x0004b420u: return weapon_shape;
+    case 0x00036ba0u: return replay_record;
+    case 0x00036c50u: return replay_play;
     case 0x0003bed0u: return fight_setup;
     case 0x000502a0u: return scene_switch;
     case 0x0002abc0u: return sprite_draw;

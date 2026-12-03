@@ -19,6 +19,8 @@
 - **Link's and Heihachi's Character Profiles**: the viewer showed them with Spawn's camera (Link too low in the picture,
   his close-up only sky) and listed Spawn's voice lines. They have their own, from the GameCube and PS2 discs. Build the
   guests again after updating (the launcher asks).
+- **Link's bow, arrow, bomb and boomerang** showed when he wasn't using them: under his feet in a jump, and for a moment
+  between two moves. They are now hidden until he takes them out, as on the GameCube, in replays too.
 - **A real CRT** (the launcher's Settings page, under Arcade monitor, as in CPS-2 Recomp): CRT output *TV* or *Arcade
   monitor* puts the game full screen on a TV or arcade monitor of 15 kHz at the Xbox's own picture, 640 x 480
   interlaced at 59.94 Hz. On Windows the mode is made as the game starts (Switchres, with CRT Emudriver: nothing to

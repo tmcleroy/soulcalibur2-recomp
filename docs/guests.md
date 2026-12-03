@@ -70,7 +70,8 @@ guest. [V]
 Room for two more character blocks (or block 23 remapped per selected guest),
 the `/2` assets for IDs 19 and 20, longer name and profile tables, the select
 grid, Weapon Master and ending hooks. In a static recompilation this is plain
-C. **Biggest unknown:** whether Link's bombs, arrows and boomerang are move
+C. **Biggest unknown then** (answered under "Link's bow, bomb and boomerang"
+below): whether Link's bombs, arrows and boomerang are move
 data spawning generic objects or GameCube-only code. No guest-specific
 identifiers were found in strings; the place to look is comparisons against
 IDs 19-21 or block 23 and the object/effect spawn handlers.
@@ -246,6 +247,33 @@ The GameCube case also calls 0x800a1cc4 (by weapon, though it reads no
 argument): it fills a holder at the fighter's +0x3af0 that nothing reads (see
 below). The PS2 has no case for Heihachi, so the default is his own.
 
+## Link's bow, bomb and boomerang (2026-12-03)
+
+They are parts of each of his weapons, drawn at its bones: 26 the bomb, 27-29 the
+bow and arrow, 30 the boomerang. His motions move them, in flight too, and keep
+those not in use one unit below him. That is in the ground while he stands, but
+under his feet in a jump, and between two motions they swing through the picture.
+
+The GameCube's program hides them (0x800AACC0(player), character 27 only, called
+by the fighter's frame update right after 0x800AAA18 and for both players in a
+replayed frame). It zeroes the drawn matrices of the bones his stance (the
+player's +0x250) doesn't use:
+
+| Stance | Shown |
+| --- | --- |
+| 0x68 | 26, the bomb |
+| 0x69 | 30, the boomerang |
+| 0x6A | 27-29, the bow and arrow |
+| any other, or +0xD2 set | none |
+
+The stance lasts until a thrown item has come down (a bomb: until it goes off), so
+nothing in flight is hidden. A replay's frame keeps the stance in bits 16-22 of
+each player's state word (written at 0x8009191C, read at 0x80092110).
+
+The Xbox's program has neither. `weapon_shape` (sc2_hooks.c) does the first before
+0x4B420, the counterpart of 0x800AAA18 with the same two callers, and
+`replay_state` the second around 0x36BA0 (record) and 0x36C50 (play).
+
 ## Characters beside Spawn (2026-10-30)
 
 All three versions number their characters the same way: Link is 27, Heihachi 28
@@ -387,7 +415,7 @@ Still to do:
   build as its loop makes them, Right from the last column into it, and while
   the cursor is there the moves, outfit and choice done as 0xFA430 does them
   (its pad reads masked). Chosen, a guest plays Weapon Master's missions.
-- Link's item weapons (0x68-0x6A): not a gap. The GameCube's case calls
+- 0x800A1CC4 in Link's case of the fighter setup: not a gap. The GameCube's case calls
   0x800A1CC4 for every weapon with an argument the routine never reads; it looks
   up a data entry for the character into a small holder at the fighter's +0x3AF0
   (data, a float, a vtable whose two methods are destructors), and nothing in
