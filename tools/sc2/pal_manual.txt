@@ -76,3 +76,7 @@
 0x000f7b81 0x000fc1e6   # the shop help line's return from 0x56BE0 (PAL 0x58170; 0xF7BAC -> 0xFC211 is the next call's)
 0x00036c50 0x000374f0   # a replay frame's state back into a player: the same code, both calls in 0x370E0's match (PAL 0x379FA, 0x37A05)
 0x0004b420 0x0004c300   # Soul Edge's and Soul Calibur's shape: the same code, its two callers' matches call it (PAL 0x4D6B1, 0x4E005)
+
+# --- the guests in the rankings (sc2_rankings.c)
+0x0006e170 0x0006f940   # the character select set up: a 0.96 shape match; the same Survival wins at +0x148 (0x6e3be, PAL 0x6fb8e)
+0x001a1f08 keep         # the ranks' names: the European release has them as texts (0x700003D on); not used there

@@ -107,6 +107,7 @@
 0x0006b000 0x0006c5f0 exact            # sc2_hooks.c:30
 0x0006b380 0x0006c970 exact            # sc2_hooks.c:327
 0x0006e030 0x0006f800 call             # sc2_wm_select.c:98
+0x0006e170 0x0006f940 manual           # sc2_rankings.c:33
 0x00070000 keep constant         # d3d8_draw_adapter.c:165
 0x00077520 0x00079930 exact            # sc2_hooks.c:1082
 0x00080000 keep constant         # d3d8_resource_adapter.c:11
@@ -122,6 +123,9 @@
 0x000c4a60 0x000c7ff0 call             # sc2_records.c:299
 0x000c4c50 0x000c81e0 call             # sc2_records.c:298
 0x000c5220 0x000c87b0 manual           # sc2_guest_items.c:327
+0x000c5230 0x000c87c0 exact            # sc2_rankings.c:31
+0x000c53a0 0x000c8930 exact            # sc2_rankings.c:32
+0x000c5ebd 0x000c944d exact+inside     # sc2_rankings.c:235
 0x000c7f20 0x000cb4f0 exact            # sc2_records.c:26
 0x000d24f0 0x000d5cc0 manual           # sc2_hooks.c:40
 0x000d2980 0x000d6160 manual           # sc2_hooks.c:1065
@@ -368,12 +372,14 @@
 0x0019f474 0x001a3d04 data-between     # sc2_guest.cpp:129
 0x001a07f0 0x001a5080 data-between     # sc2_guest.cpp:130
 0x001a0e27 0x001a56b7 data-between     # sc2_hooks.c:826
+0x001a1f08 keep keep             # sc2_rankings.c:44
 0x001a1ff8 0x001a6800 data             # sc2_guest.cpp:128
 0x001a2450 0x001a6ce8 data             # sc2_guest.cpp:130
 0x00269ec3 keep keep             # sc2_hooks.c:90
 0x00340000 0x00344770 data-between     # sc2_guest.cpp:73
 0x00346f08 0x0034b678 data             # sc2_records.c:31
 0x00347200 0x0034b970 data-between     # sc2_records.c:37
+0x00347218 0x0034b988 data             # sc2_rankings.c:37
 0x0034a9e0 0x0034f150 data-between     # sc2_hooks.c:572
 0x0034ad10 0x0034f480 data-between     # sc2_hooks.c:593
 0x0034e578 0x003600e8 data             # sc2_guest.cpp:131
@@ -403,6 +409,7 @@
 0x00398944 0x003aa584 data             # d3d8_adapter.c:716
 0x0039895e 0x003aa59e data             # sc2_hooks.c:209
 0x00398962 0x003aa5a2 data             # sc2_training.cpp:84
+0x00398964 0x003aa5a4 data             # sc2_rankings.c:258
 0x00398990 0x003aa5d0 data             # sc2_hooks.c:831
 0x003989d4 0x003aa614 data             # sc2_training.cpp:87
 0x003989d8 0x003aa618 data             # sc2_training.cpp:88

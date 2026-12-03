@@ -515,6 +515,7 @@ bool ApplyGuestRoster(const char *path)
     if (g_guest_loaded[0] || g_guest_loaded[1]) {
         sc2_guest_items_setup();
         sc2_records_setup();
+        sc2_rankings_setup();
     }
     g_boss_form[0] = g_guest_loaded[0] && form[0];
     g_boss_form[1] = g_guest_loaded[1] && form[1];

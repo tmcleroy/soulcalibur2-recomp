@@ -359,11 +359,17 @@ Still to do:
   place in a byte (0xC53A0, 0xC5A20, 0xC5FF0: Arcade, Survival and the others;
   0xFF for none) keep the guests', and the Records screens (0xC6600-0xC7F20)
   show them by name and icon, through 0x36A40 and the character's own tables.
-  Where a place indexes a 24-entry array the guests keep the guest slot's: their
-  plays count as Spawn's (0xC4940, the usage ranking's), their own item and
-  weapons are Spawn's (0x569F0, 0x566F0), and a Weapon Master table (0xF1390) has
-  no entry for them, as before. Their own play counts would need room the save
-  does not have.
+  The character usage and win ratio pages go by 24 entries, and the guests have two more (`runtime/sc2_records.c`).
+  A Weapon Master table (0xF1390) has no entry for them.
+- The modes' rankings (0x347218) are 14 tables of 20 rows, found by kind (0xC5230): 0 and 6 Arcade's, 1-3 and 7-9
+  Time Attack's, 4 and 0xA-0xC Survival's, 5 and 0xD Team Battle's. But for Team Battle's, a table has exactly one row
+  for each of the roster's first 20 places, filled in at the start (0xC5A20, in the order at 0x3471E8), and a result
+  moves its character's row up (0xC53A0): without a row there, as the guests were, no result is taken.
+  `runtime/sc2_rankings.c` keeps a row of each guest's beside each of the 12, with the number of rows above it, and
+  puts the two together for the routines that take a result and read a list. They start as Spawn's row does (33'07"65,
+  and in Survival 3 wins), just after it: the PS2's roster has Heihachi where the Xbox's has Spawn. The game's own
+  tables and their bytes in the save are as before, so an older save loads (the guests' first rows go in by their
+  results) and a newer one loads in an older build.
 - The result screens' caption (0xD24F0: Survival, Time Attack and the others)
   takes the character's name from a table of 24 rows by ID (0x34A9E0; the
   program keeps six copies); for a guest Spawn's row holds the guest's name while
@@ -652,6 +658,7 @@ profile 46 and demonstration 47 and no outfit.
   order (6648 bytes) and signs the whole buffer (0x8C740 checks it). The last field (0x346F08, 0x2A4 bytes) is written
   by 0xC5220 and read by 0xC4770 through the table: after them two bytes, 0xA5 and the four bits, are written and
   read, signed with the rest. A save made before has zeros there: none had. 0x565F0 (a new save) clears them.
+  After them come the guests' usage entries (a mark 0x5C and 56 bytes) and ranking rows (0x5D and 812 bytes).
 - **The shop**: after the row of Spawn's demonstration (47), at its price, in the order the GameCube has them; Spawn's
   demonstration stands in for them in the shop's step and help line (0xF7B81), as the guest slot's weapons do.
 - **The Collection History** (0x580F0): 0x574F0(item, step) steps to the next had item round the list, 0x56630
