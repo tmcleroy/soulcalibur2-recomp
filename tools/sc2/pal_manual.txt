@@ -7,11 +7,13 @@
 0x00269ec3 keep   # rand's LCG increment
 0x003bf0f8 0x003d10f8   # an offset added to the pool pointer (sc2_wm_select.c pool()): 0xF2470 in US, 0xF68D0 in PAL
 0x00382010 keep   # DirectSound buffer-description flags mask (dsound_buffer_adapter.c)
+0x00031000 keep   # where the last fight's scenes' pack lies in its buffer (sc2_hooks.c final_scene): the same in PAL 0x53D10
 
 # --- code: shape-only matches, confirmed by callers or by identical shape at the same distance
 0x00044360 0x000451a0   # weapon bones setter: 1 caller agrees; differs only by fighter-record offsets (+0x20)
 0x0004a090 0x0004af30   # the fight step (sc2_hooks.c fight_step): a 0.84 shape match; its 1 caller agrees
 0x00047a0e 0x0004884e   # return address after the fighter setup's call to 0x44360 (PAL call at 0x48849)
+0x00052b40 0x00053d10   # the last fight's scenes (sc2_hooks.c final_scene): its 4 callers agree, the camera test is the same
 0x0004fef0 0x00050f10   # first logo scene's update: the next one (0x50190) is an exact match at 0x511c0
 0x000d24f0 0x000d5cc0   # 3 callers agree
 0x000d29a0 0x000d6180   # identical shape (ratio 1.0), 0x37e0 after it as 0xd24f0 is
@@ -25,6 +27,7 @@
 0x000f28e0 0x000f6d90   # 1 caller agrees, identical shape
 0x000fa030 0x000fe700   # 2 callers agree; the Weapon Master grid builder grew 19 instructions in PAL
 0x000fa430 0x000feb40   # 2 callers agree
+0x00100600 0x001055d0   # Weapon Master's map opens: its 1 caller agrees (the map's frame, 0x100800 / 0x1057e0), same states set
 0x001068c7 0x0010baa7   # the media check's jge (same code; the PAL copy is media-patched too)
 0x0010a330 0x0010f530   # 1 caller agrees (the shape pass picked 0x146c0)
 

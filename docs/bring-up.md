@@ -222,7 +222,7 @@ run. Two runner options avoid that:
 
 `SC2_TEST_KEYS=SWAP:WHAT,...` does at those Swaps what a key or the menu would:
 `save`, `load` (slot 1), `over` (start over), `record`, `replay`, `slow`, `turbo` (8x, for long menu walks; the save prompts at boot want `full` speed), `full`, `pause`
-(the free camera's freeze, for pictures), `unlock`, `start` (Start held on controller 1 for six reads:
+(the free camera's freeze, for pictures), `unlock`, `unlockwm` (Weapon Master's map), `start` (Start held on controller 1 for six reads:
 an Arcade win pose skipped at about Swap 3910 with `SC2_TEST_KO=1`).
 
 Weapon Master's map takes Start for its Command Menu (Weapon Select, Character Select, Shop, Save Data, Exit);
@@ -380,7 +380,8 @@ write watch (`RECOMP_WATCH`):
   move, from the first frame to the last; or reeling from a hit or a guard);
   guard stun counts down at +`0x1594` as hit stun does, and +`0x24c` is 6 while
   guarding. (Not yet checked against published frame data.)
-- The unlockables: the item states at `0x3bb368` (3: had).
+- The unlockables: the item states at `0x3bb368` (3: had). Weapon Master's chapters and stages are not items: a
+  profile's progress is in its own record (`runtime/sc2_wm_unlock.c` has the layout).
 - The endless battle sets +`0x50` to 3 (the computer) for both fighters in any fight: the game's own AI plays
   player 1 too, in Arcade as in Practice.
 

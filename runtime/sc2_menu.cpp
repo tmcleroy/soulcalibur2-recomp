@@ -126,9 +126,9 @@ int speed = kFullSpeed;
 
 /* The menu's commands, by their place in MenuConfig::commands (the CRT picture's not on Android: no CRT there) */
 #ifdef __ANDROID__
-enum Command { kHost, kStartOver, kUnlock, kExportPictures, kShowPictures, kJoinCode, kJoinListed, kCrtPicture = -1 };
+enum Command { kHost, kStartOver, kUnlock, kUnlockWeaponMaster, kExportPictures, kShowPictures, kJoinCode, kJoinListed, kCrtPicture = -1 };
 #else
-enum Command { kHost, kStartOver, kUnlock, kExportPictures, kShowPictures, kCrtPicture, kJoinCode, kJoinListed };
+enum Command { kHost, kStartOver, kUnlock, kUnlockWeaponMaster, kExportPictures, kShowPictures, kCrtPicture, kJoinCode, kJoinListed };
 #endif
 
 /* Joining from the Online page: the lobby's matches shown (by their place after kJoinListed), and the code being
@@ -240,6 +240,10 @@ void Configure()
     config.commands.push_back({layout::kCheats, "Unlock everything",
         "Every character, stage, mode, weapon and Museum page the game unlocks, had now. The game keeps them in your "
         "save the next time it saves."});
+    config.commands.push_back({layout::kCheats, "Unlock Weapon Master",
+        "Every chapter and stage of Weapon Master, with the stages' second missions, and nothing else: characters, "
+        "weapons and the Museum stay as they are. Done when the map opens, so choose it before going in or on "
+        "the map itself, which opens again. Kept when you choose Save Data there."});
     const std::string pictures = PicturesFolder(settings_path);
     config.commands.push_back({"Pictures", "Export pictures",
         "Writes the Art Gallery's pictures (Hi-Res, Illustrations and Special, the guests' with them) as JPEG files to " +
@@ -745,6 +749,9 @@ void Run(bool scripted)
         if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == kUnlock) {
             TrainingUnlockAll();
             menu.Close();
+        } else if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == kUnlockWeaponMaster) {
+            TrainingUnlockWeaponMaster();
+            menu.Close();
         } else if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == kStartOver) {
             if (TrainingStartOver()) menu.Close();
             else menu.Note("Start over: in a fight, once its round has begun.");
@@ -1071,6 +1078,7 @@ void OnPresent(uint32_t swap_counter)
                 else if (action == "full") speed = kFullSpeed;
                 else if (action == "pause") recomp_scene_freeze_set(true);
                 else if (action == "unlock") TrainingUnlockAll();
+                else if (action == "unlockwm") TrainingUnlockWeaponMaster();
                 else if (action == "endless") TrainingState().endless = !TrainingState().endless;
                 else if (action == "skip") test_skip = true;
                 else if (action == "start") test_start_reads = 6;
