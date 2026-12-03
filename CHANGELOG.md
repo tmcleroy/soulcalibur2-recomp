@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Unlock Weapon Master** (the in-game menu's Cheats): opens every chapter and stage of Weapon Master, with the
+  stages' second missions, and leaves the characters, weapons and Museum as they are. Choose it before
+  going in or on the map itself; Save Data there keeps it.
 - **A real CRT** (the launcher's Settings page, under Arcade monitor, as in CPS-2 Recomp): CRT output *TV* or *Arcade
   monitor* puts the game full screen on a TV or arcade monitor of 15 kHz at the Xbox's own picture, 640 x 480
   interlaced at 59.94 Hz. On Windows the mode is made as the game starts (Switchres, with CRT Emudriver: nothing to

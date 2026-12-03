@@ -62,6 +62,9 @@ bool TrainingRestart();
 /* The cheat that unlocks everything the game unlocks (characters, stages, modes, weapons, the Museum's pages): every
    item had, as the game's save keeps them. False online. */
 bool TrainingUnlockAll();
+/* The cheat that opens Weapon Master's chapters and stages alone, from its map's next opening (sc2_wm_unlock.c).
+   False online. */
+bool TrainingUnlockWeaponMaster();
 
 /* In an online match, the win streak (VS Battle's wins one after another by one player) and whose it is (-1: none) */
 unsigned OnlineStreak(int &player);

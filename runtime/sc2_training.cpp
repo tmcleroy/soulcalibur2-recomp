@@ -612,6 +612,14 @@ bool TrainingUnlockAll()
     return true;
 }
 
+bool TrainingUnlockWeaponMaster()
+{
+    if (sc2_net_live) return false;
+    sc2_wm_unlock();
+    TrainingNote("Weapon Master: every stage open on the map");
+    return true;
+}
+
 bool TrainingPad(uint32_t port, RecompInputGamepad *pad, bool sampled)
 {
     if (port > 1u) return sampled;

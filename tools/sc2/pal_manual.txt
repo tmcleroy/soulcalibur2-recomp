@@ -25,6 +25,7 @@
 0x000f28e0 0x000f6d90   # 1 caller agrees, identical shape
 0x000fa030 0x000fe700   # 2 callers agree; the Weapon Master grid builder grew 19 instructions in PAL
 0x000fa430 0x000feb40   # 2 callers agree
+0x00100600 0x001055d0   # Weapon Master's map opens: its 1 caller agrees (the map's frame, 0x100800 / 0x1057e0), same states set
 0x001068c7 0x0010baa7   # the media check's jge (same code; the PAL copy is media-patched too)
 0x0010a330 0x0010f530   # 1 caller agrees (the shape pass picked 0x146c0)
 
