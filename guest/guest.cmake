@@ -5,7 +5,8 @@ set(SC2_RUNTIME_DIR ${CMAKE_CURRENT_LIST_DIR}/../third_party/doa2u-re/recomp-run
 add_library(sc2_guest_lib STATIC
     ${SC2_GUEST_DIR}/olnk.cpp ${SC2_GUEST_DIR}/textures.cpp ${SC2_GUEST_DIR}/motion.cpp
     ${SC2_GUEST_DIR}/sound.cpp ${SC2_GUEST_DIR}/vmx.cpp ${SC2_GUEST_DIR}/discs.cpp ${SC2_GUEST_DIR}/build.cpp
-    ${SC2_GUEST_DIR}/gs.cpp ${SC2_GUEST_DIR}/ps2tex.cpp ${SC2_GUEST_DIR}/vmp.cpp ${SC2_GUEST_DIR}/texture_pack.cpp
+    ${SC2_GUEST_DIR}/gs.cpp ${SC2_GUEST_DIR}/ps2tex.cpp ${SC2_GUEST_DIR}/vmp.cpp ${SC2_GUEST_DIR}/profiles.cpp
+    ${SC2_GUEST_DIR}/texture_pack.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/texture_map.cpp)
 # The texture map (tools/textures/build_map.py) built in: names only, for importing a Dolphin pack
 set(SC2_TEXTURE_MAP ${SC2_GUEST_DIR}/../tools/textures/GRSEAF.map)
