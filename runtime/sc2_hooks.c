@@ -57,6 +57,7 @@ extern void sub_0006A6E0(void);
 extern void sub_00056250(void);
 extern void sub_000523A0(void);
 extern void sub_00053B40(void);
+extern void sub_000F3F90(void);
 extern void sub_000594D0(void);
 extern void sub_00052B40(void);
 /* memmove (0x146610; memcpy calls it too): the C library's, copied natively. Its last bytes go through small jump
@@ -951,6 +952,55 @@ static void team_member_set(void)
     sub_00053B40();
 }
 
+/* 0xF3F90(fighter, the player's character, its outfit, which, flags, place, two of the mission's lists): draws one
+   member of a Weapon Master mission's team: its character | its outfit << 8. `which` is 0x50 (the player's own), 0x30
+   (the profile's), 0x51 (one of 102 named fighters, 0x36ACE0), 0x40 + a list of characters (0x36A750), or a character.
+   Flags: 0xff00 an outfit + 1; 0x01000000 not the player's character; 0x10000000 and 0x02000000 nobody already in the
+   fighter's own team and in the opponent's.
+   The lists and the named fighters have the guest slot's character in the same places on every console: Spawn (29)
+   here, Link (27) on the GameCube (boot.dol at file offset 0x28850C) and Heihachi (28) on the PS2 (SLUS_206.43 at
+   0x34BA80), UNKNOWN or nameless on all of them. With the guests loaded the missions still only ever had Spawn (issue
+   #167): an opponent drawn there is one of those loaded, by the game's random number (0x1BF60), with an outfit of its
+   own by the same rules. Where a list leaves out the player's character and that is Spawn, it would leave out the slot
+   and the others with it: there the slot is drawn all the same, and is one of the others. */
+static void mission_fighter(void)
+{
+    enum { NOT_THE_PLAYER = 0x01000000, NOT_IN_A_TEAM = 0x10000000 | 0x02000000 };
+    uint32_t *const args = recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    const uint32_t opponent = *recomp_memory_u32(0x398a04u);
+    const uint32_t own = args[1], which = args[3], flags = args[4], place = args[5];
+    if (args[0] != opponent || which == 0x50u || which == 0x30u || place >= 8u ||
+        (!sc2_guest_loaded(27u) && !sc2_guest_loaded(28u))) {
+        sub_000F3F90();
+        return;
+    }
+    uint32_t pool[3];
+    unsigned n = 0;
+    for (uint32_t c = 27u; c <= 29u; ++c) {
+        if ((c != 29u && !sc2_guest_loaded(c)) || ((flags & NOT_THE_PLAYER) != 0u && c == own)) continue;
+        bool met = false;
+        for (uint32_t i = 0; i < place && (flags & NOT_IN_A_TEAM) != 0u; ++i)
+            if (*(int16_t *)(void *)recomp_memory(opponent + 0x4120u + 8u * i, 2u) == (int16_t)c) met = true;
+        if (!met) pool[n++] = c;
+    }
+    if (own == 29u && n != 0u) args[4] = flags & ~(uint32_t)NOT_THE_PLAYER;
+    sub_000F3F90();
+    args[4] = flags;
+    if ((recomp_runtime.registers.eax & 0xffu) != 29u || n == 0u) return;
+    const uint32_t character = pool[call_guest(0x1bf60u, NULL, 0u) % n];
+    if (character != 29u) {
+        /* as the original: the outfit asked for, or one of the first two, or any the character has */
+        const uint32_t asked = flags >> 8 & 0xffu;
+        uint32_t outfit_args[] = {character, asked != 0u ? asked - 1u : call_guest(0x1bf60u, NULL, 0u) % 6u};
+        if (asked != 0u && call_guest(0x56920u, outfit_args, 2u) == 0u) outfit_args[1] &= 1u;
+        for (unsigned tries = 0; tries < 64u && call_guest(0x56920u, outfit_args, 2u) == 0u; ++tries)
+            outfit_args[1] = tries < 63u ? call_guest(0x1bf60u, NULL, 0u) % 6u : 0u;
+        recomp_runtime.registers.eax = outfit_args[1] << 8 | character;
+    }
+    fprintf(stderr, "recomp sc2: Weapon Master's guest place %u (%02x, %08x): character %u outfit %u\n", place, which,
+            flags, character, recomp_runtime.registers.eax >> 8);
+}
+
 /* 0x594D0(character in EAX): the picture (/3) shown while a mode's fight or a profile loads, by character: one of seven
    group pictures, the default (0x1F8: Raphael, Talim and Yunsung) for any it has no row for. The guests were past its
    table and came out with the default. On the GameCube Link's shows the black-and-white Soul Edge picture, which here
@@ -990,6 +1040,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     switch (address) {
     case 0x00052b40u: return final_scene;
     case 0x00053b40u: return team_member_set;
+    case 0x000f3f90u: return mission_fighter;
     case 0x000594d0u: return loading_picture;
     case 0x00056250u: return next_opponent;
     case 0x000523a0u: return survival_draw_allowed;

@@ -400,6 +400,11 @@ Still to do:
   rows have Link and the PS2's Heihachi (their other rows differ a little too). Each member is set by 0x53B40, and
   from the team pick (return 0x5623C) Spawn's place is drawn from the guests and Spawn, kept for that fight and row
   (`team_member_set`).
+- Weapon Master's missions draw each fighter in 0xF3F90, from lists of characters (0x36A750) or 102 named fighters
+  (0x36ACE0). Both have the guest slot's character in the same places on every disc: Spawn, Link (boot.dol, file
+  offset 0x28850C) or Heihachi (SLUS_206.43, 0x34BA80), UNKNOWN or nameless on all three. Seven of the dungeons' records
+  (list 15) and one mission's (named fighter 57) are the guest's alone. An opponent drawn there is one of the guests
+  loaded and Spawn (`mission_fighter`).
 - Practice's Command List and Show Move work for both (their move names and
   inputs from their own discs), and both come up as the computer's opponents in
   Extra Survival's guest battles, in either outfit, Link's bombs and all.
