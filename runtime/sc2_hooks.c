@@ -968,6 +968,7 @@ static void mission_fighter(void)
     enum { NOT_THE_PLAYER = 0x01000000, NOT_IN_A_TEAM = 0x10000000 | 0x02000000 };
     uint32_t *const args = recomp_memory_u32(recomp_runtime.registers.esp + 4u);
     const uint32_t opponent = *recomp_memory_u32(0x398a04u);
+    const uint32_t team = opponent + SC2_FIGHTER_FIELD(0x4120u);
     const uint32_t own = args[1], which = args[3], flags = args[4], place = args[5];
     if (args[0] != opponent || which == 0x50u || which == 0x30u || place >= 8u ||
         (!sc2_guest_loaded(27u) && !sc2_guest_loaded(28u))) {
@@ -980,7 +981,7 @@ static void mission_fighter(void)
         if ((c != 29u && !sc2_guest_loaded(c)) || ((flags & NOT_THE_PLAYER) != 0u && c == own)) continue;
         bool met = false;
         for (uint32_t i = 0; i < place && (flags & NOT_IN_A_TEAM) != 0u; ++i)
-            if (*(int16_t *)(void *)recomp_memory(opponent + 0x4120u + 8u * i, 2u) == (int16_t)c) met = true;
+            if (*(int16_t *)(void *)recomp_memory(team + 8u * i, 2u) == (int16_t)c) met = true;
         if (!met) pool[n++] = c;
     }
     if (own == 29u && n != 0u) args[4] = flags & ~(uint32_t)NOT_THE_PLAYER;
