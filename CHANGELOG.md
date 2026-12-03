@@ -5,6 +5,8 @@
 - **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
   answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
   again after someone joined but couldn't connect.
+- **Weapon Master: Link and Heihachi are met as opponents too** (issue #167), where the missions only ever had Spawn:
+  with their discs added, his place is one of the three at random.
 - **Unlock Weapon Master** (the in-game menu's Cheats): opens every chapter and stage of Weapon Master, with the
   stages' second missions, and leaves the characters, weapons and Museum as they are. Choose it before
   going in or on the map itself; Save Data there keeps it.
