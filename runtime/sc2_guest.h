@@ -72,6 +72,13 @@ void sc2_records_setup(void);
 enum { SC2_RECORDS_SAVE_BYTES = 1 + 2 * 0x1C };
 void sc2_records_save(uint8_t *at);
 void sc2_records_load(const uint8_t *at);
+/* The guests' rows in the modes' rankings (sc2_rankings.c), the same way, after those in the save. sc2_rankings_kind:
+   a ranking with a row for each character (Team Battle's two have one for each team). */
+void sc2_rankings_setup(void);
+enum { SC2_RANKINGS_SAVE_BYTES = 1 + 14 * 2 * (1 + 0x1C) };
+void sc2_rankings_save(uint8_t *at);
+void sc2_rankings_load(const uint8_t *at);
+bool sc2_rankings_kind(uint32_t kind);
 /* The /2 entry of a guest's Collection History picture past the title pictures (0 Link's demonstration, 1 and 2 his
    outfits, 3 Heihachi's demonstration), or -1 in a guests' file built before them */
 int sc2_guest_extra_picture(unsigned which);

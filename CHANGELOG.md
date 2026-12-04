@@ -16,6 +16,9 @@
   shown 4:3, as the menus are.
 - **Link and Heihachi after beating Inferno**: in the chapel the camera went to the place where the sword would lie,
   though neither of them takes one. It now pans up to the windows, as on the GameCube and the PS2.
+- **Link and Heihachi in the rankings**: in Arcade, Time Attack, Survival and the other modes they had no place in the
+  ranking, so a record of theirs was never taken and they were missing from those lists in Options > Records. They
+  now start just after Spawn in each and move up with their results, which are kept in the save.
 - **Link's and Heihachi's Character Profiles**: the viewer showed them with Spawn's camera (Link too low in the picture,
   his close-up only sky) and listed Spawn's voice lines. They have their own, from the GameCube and PS2 discs. Build the
   guests again after updating (the launcher asks).

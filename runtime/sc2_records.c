@@ -14,7 +14,8 @@
      0xC3070 sets the Records screen's list up and 0xC7F20 another records page, each counting its rows: on the
        usage and win ratio pages (kinds 0xE, 0xF, 0x10) the characters of the first 20 places that are unlocked
        (and the list, each bonus fighter allowed), and now the guests loaded;
-     0xC46A0 empties the records (a new save). */
+     0xC46A0 empties the records (a new save).
+   The modes' rankings (the other kinds) are sc2_rankings.c's. */
 #include "sc2_hooks.h"
 #include "sc2_guest.h"
 #include "kernel_abi.h"
@@ -236,13 +237,19 @@ static void win_ratio_row(void)
     ret(12u);
 }
 
+/* the pages with a row for each character: all but the Team Battle rankings (kinds 5 and 0xD, a row for each team) */
+static bool guests_listed(uint32_t kind)
+{
+    return kind == 0x0Eu || kind == 0x0Fu || kind == 0x10u || sc2_rankings_kind(kind);
+}
+
 /* 0xC7F20(..., kind, ...), thiscall: a records page (its kind at +0xD1, its rows at +0xD3) */
 static void page_set_up(void)
 {
     const uint32_t page = recomp_runtime.registers.ecx;
     sub_000C7F20();
     const uint8_t kind = *recomp_memory(page + 0xD1u, 1u);
-    if (kind != 0x0Eu && kind != 0x0Fu && kind != 0x10u) return;
+    if (!guests_listed(kind)) return;
     for (uint32_t p = PLACES; p < ALL; ++p)
         if (entry(p) != NULL) ++*recomp_memory(page + 0xD3u, 1u);
 }
@@ -254,7 +261,7 @@ static void list_set_up(void)
     const uint32_t list = recomp_runtime.registers.ecx;
     sub_000C3070();
     const uint32_t kind = *recomp_memory_u32(list + 0x60u);
-    if (kind != 0x0Eu && kind != 0x0Fu && kind != 0x10u) return;
+    if (!guests_listed(kind)) return;
     for (uint32_t p = PLACES; p < ALL; ++p)
         if (entry(p) != NULL) ++*recomp_memory_u32(list + 0xE8u);
 }
