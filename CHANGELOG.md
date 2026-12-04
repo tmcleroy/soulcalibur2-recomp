@@ -20,6 +20,8 @@
   Cassandra's, Yunsung's and Astaroth's motions after it and round the fight with Inferno. The seventh fight is now an
   ordinary one for them, they use their own intros and win poses, they are heard as Inferno appears, and the chapel's
   camera pans up to the windows instead of to a sword that isn't there.
+- **Berserker's Arcade ending** was Astaroth's, as on the GameCube and PlayStation 2. There is none now, as with
+  Lizardman and Assassin: after Inferno the game goes on to Game Over.
 - **Link and Heihachi in the rankings**: in Arcade, Time Attack, Survival and the other modes they had no place in the
   ranking, so a record of theirs was never taken and they were missing from those lists in Options > Records. They
   now start just after Spawn in each and move up with their results, which are kept in the save.
