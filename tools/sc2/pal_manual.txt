@@ -80,3 +80,10 @@
 # --- the guests in the rankings (sc2_rankings.c)
 0x0006e170 0x0006f940   # the character select set up: a 0.96 shape match; the same Survival wins at +0x148 (0x6e3be, PAL 0x6fb8e)
 0x001a1f08 keep         # the ranks' names: the European release has them as texts (0x700003D on); not used there
+
+# --- the bonus fighters at the end of Arcade (sc2_bonus_fighters.c)
+0x00037a00 0x00038330   # three of the fight's steps, by their places in the table of steps (0x19C674 on, PAL 0x1A0F04):
+0x0003b950 0x0003c380   # each has its neighbours' matches round it
+0x0003c850 0x0003d280
+0x000daca0 0x000de820   # a script's question: the first of the scripts' calls (0x337020, PAL 0x33B7B0), with 0x3ED00 in its place
+0x00385b90 keep         # the European program's own: the picture rate its steps' times are divided by (sc2_bonus_fighters.c step_frame)
