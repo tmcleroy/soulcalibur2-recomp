@@ -415,7 +415,6 @@
 0x0039871c 0x003aa35c data             # sc2_wm_unlock.c:37
 0x00398940 0x003aa580 data             # sc2_guest_music.c:29
 0x00398942 0x003aa582 data             # d3d8_adapter.c:715
-0x00398944 0x003aa584 data             # d3d8_adapter.c:716
 0x0039895e 0x003aa59e data             # sc2_hooks.c:209
 0x00398960 0x003aa5a0 data             # sc2_bonus_fighters.c:39
 0x00398962 0x003aa5a2 data             # sc2_training.cpp:84

@@ -10,6 +10,7 @@
 #include "d3d_tile_model.h"
 #include "d3d_vblank.h"
 #include "kernel_abi.h"
+#include "sc2_crossfade.h"
 #include "scene_freeze_adapter.h"
 #include "stop_report.h"
 
@@ -706,15 +707,13 @@ static void clear(void)
    drawn after it; the presenter takes it with the frame it is drawn into. */
 static int frame_wide = -1;
 
-/* A match's opening steps (0x3C000; the step [0x398942], frames into it [0x398944], counting through the whole
-   step): 2 the versus screen, the fighters' portraits facing each other, 1 the stage's introduction and the fight.
-   The versus screen is laid out as the select screens are, so it is shown 4:3 too, and so is the crossfade from it
-   into the stage (gone by 56 frames into step 1). */
+/* A match's opening steps (0x3C000; the step [0x398942]): 2 the versus screen, the fighters' portraits facing each
+   other, 1 the stage's introduction and the fight. The versus screen is laid out as the select screens are, so it is
+   shown 4:3 too. The stage is 16:9 from its first frame, with the versus screen fading over it in its own shape
+   (sc2_crossfade.c). */
 static bool versus_screen(void)
 {
-    const int16_t step = *(const int16_t *)recomp_memory(0x00398942u, 2u);
-    const int32_t frames = *(const int32_t *)recomp_memory(0x00398944u, 4u);
-    return step == 2 || (step == 1 && frames < 60);
+    return *(const int16_t *)recomp_memory(0x00398942u, 2u) == 2;
 }
 
 /* Fill the screen's height (sc2_settings.cpp, full_height): the game draws its picture on 448 of the 480 lines, 16 black
@@ -1021,6 +1020,7 @@ static void copy_rects(void)
             memcpy(command.data.copy_rect.source, r, 16u);
             if (points != 0u) memcpy(command.data.copy_rect.point, recomp_memory(points + i * 8u, 8u), 8u);
             else memcpy(command.data.copy_rect.point, r, 8u);
+            sc2_crossfade_copied(target.data, front ? recomp_d3d_present_narrow : !recomp_d3d8_frame_wide());
             recomp_d3d8_submit(&command);
         }
         bound = true;
