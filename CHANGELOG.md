@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
+
+The game on a real CRT, a cheat that opens all of Weapon Master, Link and Heihachi in the rankings and among Weapon
+Master's opponents, Lizardman, Assassin and Berserker with their own scenes at the end of Arcade, and fixes for
+widescreen and for online matches that wouldn't connect. Build the guests again after updating (the launcher asks).
 
 - **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
   answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
