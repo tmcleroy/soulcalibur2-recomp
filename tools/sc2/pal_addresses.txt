@@ -31,7 +31,12 @@
 0x00036a70 0x00037310 exact            # sc2_hooks.c:37
 0x00036ba0 0x00037440 call             # sc2_hooks.c:24
 0x00036c50 0x000374f0 manual           # sc2_hooks.c:25
+0x00037a00 0x00038330 manual           # sc2_bonus_fighters.c:29
+0x0003b950 0x0003c380 manual           # sc2_bonus_fighters.c:30
 0x0003bed0 0x0003c900 exact            # sc2_hooks.c:26
+0x0003c850 0x0003d280 manual           # sc2_bonus_fighters.c:31
+0x0003ed00 0x0003f830 exact            # sc2_bonus_fighters.c:32
+0x0003fcf0 0x00040a10 call             # sc2_bonus_fighters.c:146
 0x00040000 keep constant         # d3d8_draw_adapter.c:288
 0x000401b0 keep constant         # dsound_buffer_adapter.c:585
 0x00040260 keep constant         # d3d8_draw_adapter.c:108
@@ -132,6 +137,7 @@
 0x000d2990 0x000d6170 manual           # sc2_hooks.c:1067
 0x000d29a0 0x000d6180 manual           # sc2_hooks.c:41
 0x000d2c90 0x000d6470 manual           # sc2_hooks.c:42
+0x000daca0 0x000de820 manual           # sc2_bonus_fighters.c:34
 0x000dcfa0 0x000e0f50 exact            # sc2_hooks.c:44
 0x000dd5b0 0x000e1560 call             # sc2_hooks.c:45
 0x000de480 0x000e23f0 call             # sc2_hooks.c:51
@@ -139,6 +145,8 @@
 0x000df110 0x000e3100 call             # sc2_guest_gallery.c:35
 0x000edb70 0x000f1f80 exact            # sc2_wm_select.c:93
 0x000ee510 0x000f2930 exact            # sc2_guest_music.c:92
+0x000ef8f0 0x000f3d30 call             # sc2_bonus_fighters.c:169
+0x000eff70 0x000f43b0 call             # sc2_bonus_fighters.c:35
 0x000f0360 0x000f47b0 call             # sc2_guest_music.c:25
 0x000f1310 0x000f5770 manual           # sc2_wm_select.c:278
 0x000f1390 0x000f57f0 exact            # sc2_hooks.c:39
@@ -395,6 +403,7 @@
 0x00373f58 0x00385b9c manual           # sc2_hooks.c:739
 0x00373f80 0x00385bc8 data             # runner.cpp:218
 0x00382010 keep keep             # dsound_buffer_adapter.c:633
+0x00385b90 keep keep             # sc2_bonus_fighters.c:79
 0x0038e570 0x003a01b0 data             # d3d8_adapter.c:750
 0x0038f908 0x003a1548 data             # d3d8_adapter.c:751
 0x0038fac4 0x003a1704 data             # runner.cpp:219
@@ -408,8 +417,11 @@
 0x00398942 0x003aa582 data             # d3d8_adapter.c:715
 0x00398944 0x003aa584 data             # d3d8_adapter.c:716
 0x0039895e 0x003aa59e data             # sc2_hooks.c:209
+0x00398960 0x003aa5a0 data             # sc2_bonus_fighters.c:39
 0x00398962 0x003aa5a2 data             # sc2_training.cpp:84
 0x00398964 0x003aa5a4 data             # sc2_rankings.c:258
+0x00398968 0x003aa5a8 data             # sc2_bonus_fighters.c:40
+0x0039896c 0x003aa5ac data             # sc2_bonus_fighters.c:41
 0x00398990 0x003aa5d0 data             # sc2_hooks.c:831
 0x003989d4 0x003aa614 data             # sc2_training.cpp:87
 0x003989d8 0x003aa618 data             # sc2_training.cpp:88
@@ -422,6 +434,8 @@
 0x00398b30 0x003aa770 data             # sc2_hooks.c:829
 0x00398b8c 0x003aa7cc data             # sc2_hooks.c:593
 0x00398bf0 0x003aa830 data             # runner.cpp:218
+0x00398c98 0x003aa8d8 data-between     # sc2_bonus_fighters.c:43
+0x00398c9c 0x003aa8dc data-between     # sc2_bonus_fighters.c:43
 0x00399220 0x003aae60 data             # sc2_fighter.h:15
 0x0039d2ac 0x003aef0c data-between     # sc2_training.cpp:90
 0x0039de58 0x003afab8 data-between     # sc2_training.cpp:654

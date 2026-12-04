@@ -492,6 +492,30 @@ take no sword. Each version's program names who gets part 5:
 So both guests got the sword's camera here, with no sword there. `final_scene` (runtime/sc2_hooks.c) gives them part 5.
 Spawn has part 4 on his own disc.
 
+## The bonus fighters at the end of Arcade (2026-12-04)
+
+Lizardman (30), Assassin (31) and Berserker (32) have no story, and the Xbox's Arcade never lets them in. Their
+movesets are made from Cassandra's, Yunsung's and Astaroth's, and what those do round the last two fights was left in:
+state 0x1000, whose script picks what a fighter does before and after a fight, sends them there instead of to their
+own intros and win poses. `runtime/sc2_bonus_fighters.c`:
+
+| | Before | Now |
+| --- | --- | --- |
+| Fight 7 ("destined battle", 0x52E70, 0x3C850) | the guest slot's scene, Spawn's | an ordinary fight, with an ordinary intro |
+| After it | state 0x100D (Berserker 0x100E) | one of their four win poses |
+| Inferno appears (step 12) | silent | Assassin and Berserker: a line of their win voices; Lizardman: his roar |
+| Before Inferno | 0x100C (0x100D) | one of their intros |
+| After Inferno (step 15) | 0x100F (Assassin 0x100E) | Lizardman 0x100A, Assassin 0x1008, Berserker 0x1005 |
+| The chapel's camera | part 4, the sword's place | part 5, up to the windows |
+
+The last is the game's own idea too: the state of the scene's second half (0x1020, Assassin's 0x101F) names 30 to 32
+in its script with 3, 11, 22, 27 and 28, those who take no sword. The left-over poses lead to that state after 330
+frames; the win poses don't, so it is started at the step's own cut, frame 324. Their story voices (bank 2, `/4` entry
+base + 0x20) have no recordings, so bank 1, the win poses', is loaded in its place.
+
+The European movesets have the same states and scripts but for the two that hold the left-over poses; that program
+divides its steps' frames by the picture rate (0x385B90).
+
 ## Their profile unlocks (2026-11-01)
 
 Clearing Arcade unlocks the character's profile: an item (kind 3) from the table at 0x1A2300 (Talim 22 -> 11),

@@ -16,6 +16,10 @@
   shown 4:3, as the menus are.
 - **Link and Heihachi after beating Inferno**: in the chapel the camera went to the place where the sword would lie,
   though neither of them takes one. It now pans up to the windows, as on the GameCube and the PS2.
+- **Lizardman, Assassin and Berserker at the end of Arcade**: they had Spawn's scene before the fight with Talim, and
+  Cassandra's, Yunsung's and Astaroth's motions after it and round the fight with Inferno. The seventh fight is now an
+  ordinary one for them, they use their own intros and win poses, they are heard as Inferno appears, and the chapel's
+  camera pans up to the windows instead of to a sword that isn't there.
 - **Link and Heihachi in the rankings**: in Arcade, Time Attack, Survival and the other modes they had no place in the
   ranking, so a record of theirs was never taken and they were missing from those lists in Options > Records. They
   now start just after Spawn in each and move up with their results, which are kept in the save.

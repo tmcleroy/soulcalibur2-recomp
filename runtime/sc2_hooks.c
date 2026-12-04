@@ -792,6 +792,8 @@ RecompFunction sc2_wm_unlock_lookup(uint32_t address);
 RecompFunction sc2_guest_items_lookup(uint32_t address);
 RecompFunction sc2_records_lookup(uint32_t address);
 RecompFunction sc2_rankings_lookup(uint32_t address);
+/* ... the bonus fighters at the end of Arcade (sc2_bonus_fighters.c) */
+RecompFunction sc2_bonus_fighters_lookup(uint32_t address);
 RecompFunction sc2_guest_music_lookup(uint32_t address);
 /* ... and their rows in the Museum's weapon gallery (sc2_guest_gallery.c) */
 RecompFunction sc2_guest_gallery_lookup(uint32_t address);
@@ -1018,8 +1020,9 @@ static void loading_picture(void)
    the chapel after Inferno, and its camera is one of two tracks of the pack (/4/41): part 4 ends on the place where the
    sword lies, part 5 goes past the winner and up to the windows, for those who take no sword. The Xbox has part 5 for
    Taki (3), 11 and Talim (22); the GameCube's program adds Link (27, its table at 0x8027BE40) and the PS2's Heihachi
-   (28, 0x160730), the rest of the scene being the same. For those two part 4's place in the pack is part 5's while the
-   scene starts (not in mode 14, which has no such choice on any of them). */
+   (28, 0x160730), the rest of the scene being the same. The bonus fighters (30 to 32) take no sword either: their own
+   script of the scene has them with these (docs/guests.md). For all of them part 4's place in the pack is part 5's
+   while the scene starts (not in mode 14, which has no such choice on any of them). */
 static void final_scene(void)
 {
     const uint32_t scene = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
@@ -1027,7 +1030,7 @@ static void final_scene(void)
     if (scene == 4u && *(const uint16_t *)recomp_memory(0x0039895Eu, 2u) != 14u) {
         const uint16_t winner = *(const uint16_t *)recomp_memory(*recomp_memory_u32(0x00398A08u) + 0x58u, 2u);
         const uint32_t pack = *recomp_memory_u32(0x003984CCu) + 0x31000u;   /* its count of parts, then their places */
-        if ((winner == 27u || winner == 28u) && *recomp_memory_u32(pack) > 5u) {
+        if ((winner == 27u || winner == 28u || (winner >= 30u && winner <= 32u)) && *recomp_memory_u32(pack) > 5u) {
             track = recomp_memory_u32(pack + 4u + 4u * 4u);
             kept = *track;
             *track = *recomp_memory_u32(pack + 4u + 4u * 5u);
@@ -1096,6 +1099,8 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     if (records) return records;
     const RecompFunction rankings = sc2_rankings_lookup(address);
     if (rankings) return rankings;
+    const RecompFunction bonus = sc2_bonus_fighters_lookup(address);
+    if (bonus) return bonus;
     const RecompFunction music = sc2_guest_music_lookup(address);
     if (music) return music;
     const RecompFunction gallery = sc2_guest_gallery_lookup(address);
