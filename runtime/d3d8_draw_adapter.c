@@ -8,6 +8,7 @@
 #include "d3d_light_model.h"
 #include "d3d_vertex_shader_model.h"
 #include "kernel_abi.h"
+#include "sc2_crossfade.h"
 #include "scene_freeze_adapter.h"
 #include "stop_report.h"
 #include "xapi_time_adapter.h"
@@ -179,6 +180,17 @@ static bool stage0_textured(uint32_t device)
     return *recomp_memory_u32(device + 0xb68u) != 0u || recomp_d3d8_resource_inline_texture(0u, &inline_texture);
 }
 
+/* RECOMP_D3D_WIDESCREEN: the game's own 16:9 mode. */
+static bool widescreen(void)
+{
+    static int wide = -1;
+    if (wide < 0) {
+        const char *env = getenv("RECOMP_D3D_WIDESCREEN");
+        wide = env != NULL && env[0] != '\0' && strcmp(env, "0") != 0;
+    }
+    return wide != 0;
+}
+
 /* The 2D in SC2's 16:9 mode: the game lays its menus, screens and HUD out on the same 640x480 as in 4:3, which the
    16:9 picture stretched by a third (as the Xbox's own on a 16:9 television). Screen-space draws (pretransformed, or
    through an orthographic projection) on the 640x480 picture are drawn 3/4 as wide about its middle, so the 2D keeps
@@ -188,12 +200,7 @@ static bool stage0_textured(uint32_t device)
 static bool widescreen_2d(const RecompD3dVertexLayout *layout, RecompD3dPresenterDrawCommand *draw,
                           const float viewport[6], bool textured, uint8_t **packed, float *moved_by)
 {
-    static int wide = -1;
-    if (wide < 0) {
-        const char *env = getenv("RECOMP_D3D_WIDESCREEN");
-        wide = env != NULL && env[0] != '\0' && strcmp(env, "0") != 0;
-    }
-    if (!wide || !recomp_d3d8_frame_wide() || viewport[2] != 640.0f || viewport[3] < 448.0f ||
+    if (!widescreen() || !recomp_d3d8_frame_wide() || viewport[2] != 640.0f || viewport[3] < 448.0f ||
         draw->vertex_count == 0u)
         return false;
     const uint8_t *bytes = (const uint8_t *)draw->vertex_bytes;
@@ -2450,6 +2457,7 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
         draw->line_width = line_width();
         draw->line_antialias = state->edge_antialias != 0u;
     } else if (primitive == 2u) expanded = widen_lines(program || !layout.pretransformed, draw);
+    if (widescreen() && recomp_d3d8_frame_wide()) sc2_crossfade_fit(draw);
     /* The free camera's clean view leaves out the game's 2D overlay (life
        bars, timer, names, menus): fixed-function draws already in screen
        space. Screen-space effect passes run a pixel shader and are kept. The

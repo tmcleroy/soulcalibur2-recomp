@@ -295,13 +295,19 @@ ear, a person playing.
   narrower pieces there (the select frame's pillars, the menus' corner ornaments)
   keep their narrowed shape and stay at the edge they touch.
   Only the fights are shown so: outside scene 7 (fights, the attract mode's
-  too, but not their versus screen: the match's opening step [0x398942] 2,
-  and the first 60 frames of step 1, its crossfade into the stage) and 9 (the
+  too, but not their versus screen: the match's opening step [0x398942] 2) and
+  9 (the
   attract mode's fighter profiles) a frame is drawn as the 4:3 game draws it
   and shown 4:3, black at the sides (the presenter's
   `recomp_d3d_present_narrow`; `recomp_d3d8_frame_wide`, decided at each
   Swap). The endings (13) are pictures on black, shown 4:3 too: their picture
   spans the 640, so `widescreen_2d` would leave it stretched.
+  The versus screen, a mission's and the loading picture fade into the stage:
+  the game copies the screen shown (CopyRects, the front buffer's
+  0,16,640,464) and draws that across the stage, its alpha falling over step
+  1's first 56 frames. The stage is 16:9 from its first frame, so a copy made of
+  a 4:3 screen is drawn 3/4 as wide in the middle, with the black that was beside
+  it at its sides, fading with it (`sc2_crossfade.c`).
   The game's 16:9 mode narrows its own sprites (0x2ABC0 and the others that
   ask 0x20250: x about 320 by [0x176D74], 0.806) by the 2D layer's widescreen
   byte, [0x38E570] + 0x4C, copied at boot from the display's 0x38F908. The

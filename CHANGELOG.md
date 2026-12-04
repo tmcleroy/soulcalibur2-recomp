@@ -14,6 +14,9 @@
   faces, the round spheres, Survival's weapons and results and the character endings' pictures came out a fifth too
   thin, and the fighters in a fight 6% too wide for their stage. All are now in their right shape. The endings are
   shown 4:3, as the menus are.
+- **From the versus screen into a fight in widescreen**: the stage began 4:3 and jumped to 16:9 a second later, in every
+  mode, in Weapon Master and in Character Profiles. It is now 16:9 from its first frame, and the screen before it fades
+  out in its own shape, the black at its sides with it.
 - **Link and Heihachi after beating Inferno**: in the chapel the camera went to the place where the sword would lie,
   though neither of them takes one. It now pans up to the windows, as on the GameCube and the PS2.
 - **Lizardman, Assassin and Berserker at the end of Arcade**: they had Spawn's scene before the fight with Talim, and
