@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Start up** (the launcher's Settings tab): open the launcher with the computer, open it full screen, and start a game
+  full screen as soon as it opens; quitting the game comes back to the launcher. With Restart and shut down on, the
+  game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
+  press, and the launcher has the same buttons.
+- **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
+
 ## 1.1.0
 
 The game on a real CRT, a cheat that opens all of Weapon Master, Link and Heihachi in the rankings and among Weapon
