@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Full screen as a borderless window** (the launcher's Graphics page, **Full screen as**: Full screen, Borderless
+  window; recomp-common's borderless.h, as sf3comp has it): a window with no edges as large as the screen, for NVIDIA RTX
+  HDR, overlays and recorders, and switching to other windows at once. The launcher's Full screen, F11 and Alt+Enter all
+  go to whichever is chosen. Not with the CRT output on, which always takes the screen over.
 - **Start up** (the launcher's Settings tab): open the launcher with the computer, open it full screen, and start a game
   full screen as soon as it opens; quitting the game comes back to the launcher. With Restart and shut down on, the
   game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
