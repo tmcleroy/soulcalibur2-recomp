@@ -20,6 +20,15 @@ bool CrtShown();
    has now, and the mode made again with another. Only where Switchres made the mode (SwitchresActive) */
 recomp::sdl::CrtGeometry CrtGeometryNow();
 void CrtSetGeometry(const recomp::sdl::CrtGeometry &geometry);
+/* The Display page's Full screen as (recomp-common's borderless.h), as the game starts: 0 full screen, 1 a borderless
+   window (never with the CRT output on: a CRT's mode always takes the screen over). True when the game is to start full
+   screen as a borderless window (--fullscreen asked): the runner then keeps the presenter from starting it full screen
+   SDL's way, and the window is covered at the first frame instead. */
+bool BorderlessChoose(int choice);
+/* Alt+Enter or F11 was pressed (an event filter's: the window is changed at the next frame, not in the filter) */
+void FullScreenToggle();
+/* The switch asked for made now (each frame of the game does it; the in-game menu, which stops the game, each of its own) */
+void WindowUpdate();
 /* The in-game menu (or the CRT picture) was up: its time not the game's (the steering and the frame delay start
    again) */
 void CrtMenu();

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "sc2_settings.h"
 #include "../recomp-common/arcade_sdl.h"
+#include "../recomp-common/borderless.h"
 
 #include <SDL3/SDL.h>
 
@@ -115,6 +116,12 @@ const std::vector<recomp::FeatureInfo> &Features()
             recomp::kFeatureLauncher, {std::begin(recomp::sdl::kCrtOutputNames), std::end(recomp::sdl::kCrtOutputNames)}},
         {"crt_display", "Arcade monitor", "CRT screen", recomp::sdl::kCrtScreenDescription, recomp::kFeatureLauncher,
             {std::begin(recomp::sdl::kCrtScreenNames), std::end(recomp::sdl::kCrtScreenNames)}},
+#endif
+#ifndef __ANDROID__
+        /* (the window's, set on the launcher with the Resolution: recomp-common's borderless.h; sc2_crt.cpp) */
+        {recomp::sdl::kBorderlessFeature, "Graphics", recomp::sdl::kBorderlessName,
+            recomp::sdl::BorderlessDescription("F11 and Alt+Enter", true), recomp::kFeatureLauncher,
+            {std::begin(recomp::sdl::kBorderlessChoices), std::end(recomp::sdl::kBorderlessChoices)}},
 #endif
         {"full_height", "Graphics", "Fill the screen's height",
             "The picture without the Xbox's black bars at its top and bottom, its 448 lines over the whole height as "
@@ -232,6 +239,7 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "language" && values[i] >= 0 && values[i] < 5) settings.language = values[i];
         else if (features[i].name == "one_hit") settings.one_hit = values[i] != 0;
         else if (features[i].name == "crt_output") settings.crt_output = std::clamp(values[i], 0, 2);
+        else if (features[i].name == recomp::sdl::kBorderlessFeature) settings.borderless = values[i] == 1 ? 1 : 0;
         else if (features[i].name == "crt_display") settings.crt_display = std::clamp(values[i], 0, 4);
         else if (features[i].name == "online_ping") settings.online_ping = values[i] != 0;
         else if (features[i].name == "online_delay") settings.online_delay = values[i] != 0;

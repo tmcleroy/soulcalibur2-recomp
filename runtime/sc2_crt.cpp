@@ -22,6 +22,7 @@
    Online, always the game's own clock. The in-game menu is compact on it. */
 #include "sc2_crt.h"
 
+#include "../recomp-common/borderless.h"
 #include "sc2_menu.h"
 #include "sc2_online.h"
 
@@ -35,6 +36,7 @@ void recomp_kernel_wait_for_vblank(uint64_t deadline_ns);
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -51,6 +53,43 @@ constexpr double kHandNs = 2e6;
 constexpr double kLeastMargin = 1.5e6, kMostMargin = 6e6;
 
 int output = 0, screen_choice = 0;
+
+/* The Full screen as choice (1: a borderless window), the window's switch to it and back (recomp-common's borderless.h),
+   and what is asked of it: the start full screen (the launcher's Full screen) and the keys' switches, both done at
+   the next frame (WindowFrame) */
+int borderless_choice = 0;
+recomp::sdl::BorderlessWindow borderless;
+std::atomic<bool> toggle_asked{false};
+bool start_full = false, window_seen = false;
+
+bool BorderlessWanted() { return borderless_choice == 1 && output == 0; }
+
+/* The game's window (the presenter made it), or null before it has one */
+SDL_Window *GameWindow()
+{
+    int count = 0;
+    SDL_Window **windows = SDL_GetWindows(&count);
+    SDL_Window *found = windows != nullptr && count > 0 ? windows[0] : nullptr;
+    SDL_free(windows);
+    return found;
+}
+
+/* Each frame: the start full screen and the keys' switches done, the way the Full screen as choice says (everything that
+   asks if the window is full screen asks the BorderlessWindow: a borderless window has no full screen flag) */
+void WindowFrame()
+{
+    SDL_Window *game = GameWindow();
+    if (game == nullptr || (SDL_GetWindowFlags(game) & SDL_WINDOW_HIDDEN)) return;
+    const bool borderlessNow = BorderlessWanted();
+    if (!window_seen) {
+        window_seen = true;
+        /* (a start full screen the presenter made as SDL's own, with Steam's, becomes the borderless one) */
+        if (start_full || (borderlessNow && (SDL_GetWindowFlags(game) & SDL_WINDOW_FULLSCREEN)))
+            borderless.Go(game, true, borderlessNow, recomp::sdl::BorderlessWindow::DisplayOf(game));
+    }
+    if (toggle_asked.exchange(false))
+        borderless.Go(game, !borderless.IsFullScreen(game), borderlessNow, recomp::sdl::BorderlessWindow::DisplayOf(game));
+}
 
 recomp::sdl::ArcadeScreen &Arcade()
 {
@@ -256,6 +295,21 @@ void CrtChoose(int crt_output, int crt_screen)
 
 bool CrtChosen() { return output != 0; }
 
+bool BorderlessChoose(int choice)
+{
+#ifdef __ANDROID__
+    choice = 0; /* (no window to change on a phone) */
+#endif
+    borderless_choice = choice == 1 ? 1 : 0;
+    const char *full = std::getenv("RECOMP_D3D_FULLSCREEN");
+    start_full = BorderlessWanted() && full != nullptr && full[0] != '\0' && std::strcmp(full, "0") != 0;
+    return start_full;
+}
+
+void FullScreenToggle() { toggle_asked = true; }
+
+void WindowUpdate() { WindowFrame(); }
+
 bool CrtShown() { return output != 0 && window != nullptr && Arcade().OnArcade(window); }
 
 recomp::sdl::CrtGeometry CrtGeometryNow() { return Arcade().Geometry(); }
@@ -277,6 +331,7 @@ extern "C" void sc2_crt_arrived(void)
 
 extern "C" void sc2_crt_swapped(void)
 {
+    WindowFrame();
     if (output == 0) return;
     if (window == nullptr) {
         Place();

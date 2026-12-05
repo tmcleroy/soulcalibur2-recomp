@@ -1410,6 +1410,8 @@ int main(int argc, char **argv)
         /* (an arcade monitor: full screen on it at the Xbox's own 640x480, interlaced, the picture drawn at that size:
            the Resolution left at 1x; sc2_crt.cpp) */
         sc2::CrtChoose(settings.crt_output, settings.crt_display);
+        /* (Full screen as a borderless window: the presenter's own full screen start is left out for it, sc2_crt.cpp) */
+        if (sc2::BorderlessChoose(settings.borderless)) setenv("RECOMP_D3D_FULLSCREEN", "0", 1);
         if (settings.scale > 1u && !sc2::CrtChosen() && std::getenv("RECOMP_D3D_SCALE") == nullptr)
             setenv("RECOMP_D3D_SCALE", std::to_string(settings.scale).c_str(), 1);
         sc2::ApplyBindings(settingsPath);

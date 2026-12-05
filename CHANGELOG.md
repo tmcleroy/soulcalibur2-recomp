@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Full screen as a borderless window** (the launcher's Graphics page, **Full screen as**: Full screen, Borderless
+  window; recomp-common's borderless.h, as sf3comp has it): a window with no edges as large as the screen, for NVIDIA RTX
+  HDR, overlays and recorders, and switching to other windows at once. The launcher's Full screen, F11 and Alt+Enter all
+  go to whichever is chosen. Not with the CRT output on, which always takes the screen over.
+
 ## 1.1.0
 
 The game on a real CRT, a cheat that opens all of Weapon Master, Link and Heihachi in the rankings and among Weapon

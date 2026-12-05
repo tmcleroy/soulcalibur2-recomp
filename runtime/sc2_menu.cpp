@@ -168,7 +168,8 @@ constexpr bool kJoinInMenu = false;
    launcher's Online page has) */
 bool InGameMenu(const std::string &name)
 {
-    for (const char *one : {"hd_textures", "texture_dump", "online_ping", "online_delay", "online_hide_names"})
+    for (const char *one : {"hd_textures", "texture_dump", "online_ping", "online_delay", "online_hide_names",
+                            "display_borderless"})
         if (name == one) return false;
     return true;
 }
@@ -475,17 +476,22 @@ recomp::sdl::MenuPlace PictureIn(SDL_Window *window, uint32_t width, uint32_t he
     return place;
 }
 
-/* Alt+Enter switches full screen, as F11 does (the presenter's): taken out of SDL's queue (an event filter) so that
-   Return, player 1's Start, doesn't press Start too. Not on Android (no window to switch, its pump on a thread). */
+/* Alt+Enter and F11 switch full screen (as the Full screen as choice says, sc2_crt.cpp: the window is changed at the
+   next frame): taken out of SDL's queue (an event filter), Alt+Enter so that Return, player 1's Start, doesn't press
+   Start too, F11 so that the presenter's own switch doesn't also happen. Not on Android (no window to switch, its pump
+   on a thread). */
 bool SDLCALL KeyFilter(void *, SDL_Event *event)
 {
     static bool taken = false; /* (the Return taken: its letting go is taken too) */
+    if (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode == SDL_SCANCODE_F11) {
+        if (!event->key.repeat) FullScreenToggle();
+        return false;
+    }
     if ((event->type != SDL_EVENT_KEY_DOWN && event->type != SDL_EVENT_KEY_UP) || event->key.scancode != SDL_SCANCODE_RETURN)
         return true;
     if (event->type == SDL_EVENT_KEY_DOWN && (event->key.mod & SDL_KMOD_ALT)) {
         if (!event->key.repeat) {
-            if (SDL_Window *window = SDL_GetWindowFromID(event->key.windowID))
-                SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
+            FullScreenToggle();
         }
         taken = true;
         return false;
@@ -862,6 +868,7 @@ void Run(bool scripted)
         if (menu.IsOpen()) menu.Draw(picture.data(), static_cast<int>(width), static_cast<int>(height));
         const RecompD3dPresenterError shown = recomp_d3d_presenter_show_image(presenter, picture.data(), width, height);
         if (shown == RECOMP_D3D_PRESENTER_CLOSED) recomp_stop(0, "host-window-closed");
+        WindowUpdate(); /* (Alt+Enter or F11 with the menu up) */
         /* (tests: SC2_TEST_MENU_CLICK=X,Y clicks the window there, as fractions of its width and height, once the menu is drawn:
            the mouse's way through SDL's queue, the event watch and PictureIn) */
         if (test_click != nullptr) {
