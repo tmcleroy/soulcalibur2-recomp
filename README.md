@@ -86,6 +86,8 @@ steps a frame; H (or Black) hides the life bars and timer; F12 saves a screensho
   everything unlocked) and Capture below.
 - **Android**: the launcher and the game in one app for 64-bit phones and tablets (Android 10 or later, Vulkan),
   with touch controls (a stick, the four attack buttons, Start and the menu) beside any gamepad.
+- **A PC that only plays**: the launcher can open with the computer, full screen, straight into a game, and restart or
+  shut the computer down from the game's menu, so a stick is all it needs (the launcher's Start up card).
 - **A launcher** that checks your disc, builds the guests, sets features and both players' keys and buttons, hosts
   and joins online matches, and keeps itself up to date.
 
