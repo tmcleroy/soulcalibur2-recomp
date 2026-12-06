@@ -77,12 +77,12 @@ const std::vector<recomp::FeatureInfo> &Features()
 #endif
         {"shader", "Graphics", "Shader",
             "The picture drawn through one of RetroArch's shaders, at the Xbox's 480 lines whatever the resolution. "
-            "CRT: a curved monitor. CRT Lottes and CRT Guest: flat monitors, sharp and bright. CRT Royale: the closest "
+            "CRT Geom: a curved monitor. CRT Lottes and CRT Guest: flat monitors, sharp and bright. CRT Royale: the closest "
             "to a real monitor's glass and the slowest. CRT Light: lines and a faint mask, for a slow computer. "
             "Scanlines: the lines alone, light, strong or as an OSSC draws them. xBRZ and ScaleFX: edges made smooth "
             "lines and curves. Your own: the first .slangp preset in the shaders folder beside the game's settings. "
             "The in-game menu is drawn over it without the shader.",
-            0, {"Off", "CRT", "CRT Lottes", "CRT Royale", "CRT Guest", "CRT Light", "Scanlines: light",
+            0, {"Off", "CRT Geom", "CRT Lottes", "CRT Royale", "CRT Guest", "CRT Light", "Scanlines: light",
                 "Scanlines: strong", "Scanlines: OSSC", "xBRZ", "ScaleFX", "Your own"}},
         {"hd_textures", "Graphics", "HD textures",
             "The textures in the textures folder beside the game's settings drawn in place of the game's own: an HD "

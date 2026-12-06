@@ -131,14 +131,14 @@ on the launcher's Game page.
 ## Shaders
 
 The picture through one of RetroArch's [slang shaders](https://github.com/libretro/slang-shaders) (the Graphics
-tab's **Shader** in the in-game menu): a curved CRT, CRT Lottes, CRT Royale, CRT Guest or a light CRT;
+tab's **Shader** in the in-game menu): CRT Geom (a curved monitor), CRT Lottes, CRT Royale, CRT Guest or a light CRT;
 scanlines light, strong or as an OSSC draws them; or xBRZ and ScaleFX to smooth edges. The shader always sees the
 game's picture at the Xbox's own 640x480, so its scanlines are the game's 480 lines at any resolution (a higher
 resolution still makes that picture cleaner: it is averaged down). **Your own** takes the first RetroArch slang
 preset (`.slangp`) in a `shaders` folder beside your settings (below), with the files it names. The in-game menu,
 screenshots and the runtime's text are without the shader. A preset that cannot be made leaves the picture as it was.
 
-![CRT: Talim and Xianghua on a curved monitor](screenshots/shader-crt.jpg)
+![CRT Geom: Talim and Xianghua on a curved monitor](screenshots/shader-crt.jpg)
 
 ## Arcade monitor
 
