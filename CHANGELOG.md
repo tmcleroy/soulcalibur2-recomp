@@ -13,8 +13,7 @@
 - **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
 - **Steadier speed on the Steam Deck.** Shaders are kept once made (shader-cache beside the settings), so the
   hitches the first time a fighter, stage or effect appears happen only on the very first launch, not every launch
-  (issue #182). The game thread also does about a fifth less work in fights: no more walking the hook tables on each of
-  the game's calls, and no copying a model's vertices one library call at a time.
+  (issue #182). The game thread also does a little less work in fights.
 
 ## 1.1.0
 
