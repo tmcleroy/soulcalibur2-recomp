@@ -1981,6 +1981,28 @@ static void general_fixed_stages(uint32_t device, const RecompD3dVertexLayout *l
    shortcut: a set two stages read through different matrices keeps its UVs
    (none seen), as do COUNT3 and projected flags; a generated stage with
    other flags, or with no room for another set, keeps the UV set it named. */
+/* `count` records of `size` bytes each, `from_stride` apart, copied `to_stride` apart (the source's may overlap). A
+   vertex at a time through memcpy was a library call per vertex, a seventh of the game thread in a fight on the Steam
+   Machine: records of whole 32-bit words are copied a word at a time, inlined. */
+static void copy_records(uint8_t *to, size_t to_stride, const uint8_t *from, size_t from_stride, size_t size,
+    uint32_t count)
+{
+    if (size % 4u != 0u) {
+        for (uint32_t i = 0u; i < count; ++i) memcpy(to + (size_t)i * to_stride, from + (size_t)i * from_stride, size);
+        return;
+    }
+    const size_t words = size / 4u;
+    for (uint32_t i = 0u; i < count; ++i) {
+        uint8_t *record = to + (size_t)i * to_stride;
+        const uint8_t *source = from + (size_t)i * from_stride;
+        for (size_t w = 0u; w < words; ++w) {
+            uint32_t word;
+            memcpy(&word, source + w * 4u, sizeof word);
+            memcpy(record + w * 4u, &word, sizeof word);
+        }
+    }
+}
+
 static uint8_t *transform_texcoords(uint32_t device, const RecompD3dVertexLayout *layout,
     RecompD3dPresenterDrawCommand *draw)
 {
@@ -2055,10 +2077,9 @@ static uint8_t *transform_texcoords(uint32_t device, const RecompD3dVertexLayout
     const uint32_t stride = layout->stride + generated_count * 8u;
     uint8_t *out = malloc((size_t)stride * draw->vertex_count);
     if (out == NULL) recomp_stop(2, "d3d8:texture-transform-allocation");
-    const uint8_t *from = draw->vertex_bytes;
+    copy_records(out, stride, draw->vertex_bytes, draw->vertex_stride, old_stride, draw->vertex_count);
     for (uint32_t v = 0u; v < draw->vertex_count; ++v) {
         uint8_t *vertex = out + (size_t)v * stride;
-        memcpy(vertex, from + (size_t)v * draw->vertex_stride, old_stride);
         for (uint32_t set = 0u; set < layout->texcoord_count; ++set) {
             if (use[set] != TRANSFORMED) continue;
             const float *m = matrix[set];
@@ -2275,8 +2296,7 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
                add stride - declaration size; overlapping records are valid. */
             packed = malloc((size_t)layout.stride * draw->vertex_count);
             if (packed == NULL) recomp_stop(2, "d3d8:draw-vertex-allocation");
-            for (uint32_t i = 0u; i < draw->vertex_count; ++i)
-                memcpy(packed + i * layout.stride, (const uint8_t *)draw->vertex_bytes + i * stride, layout.stride);
+            copy_records(packed, layout.stride, draw->vertex_bytes, stride, layout.stride, draw->vertex_count);
             draw->vertex_bytes = packed;
             draw->vertex_stride = layout.stride;
         }
