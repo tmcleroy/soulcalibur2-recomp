@@ -1,6 +1,6 @@
 # Soulcalibur II Recomp
 
-**[Join me on Discord](https://discord.gg/FSC9GZ6nm)**
+**[Join me on Discord](https://discord.gg/cyVJBEgvbE)**
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
