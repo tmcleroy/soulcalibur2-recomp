@@ -10,35 +10,50 @@
    and 0x58A50; the rest empty).
 
    SC3 stage k (from 0) is version 1 + k / 10 of cell 1 + k % 10; its seven entries are /3 from FIRST + 7k on
-   (FIRST is the disc's entry count, 404). The rest of the game sees the cell's own stage: its rules, its name. */
+   (FIRST is the disc's entry count, 404), its picture 148 + k in the select's picture bank (/2/10; the disc's 148
+   first, 147 the random cell's), its music an ADX stream in the guests' file (sc2_guest_sc3_music). The rest of the
+   game sees the cell's own stage: its rules, its name. */
 #include "sc2_hooks.h"
+#include "sc2_guest.h"
+#include "kernel_abi.h"
 
 #include <stdbool.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 extern void sub_00058980(void);
+extern uint32_t recomp_kernel_allocate_pool(uint32_t size);
 
 enum {
     CELLS = 0x0017A7F0u,     /* 16 records of 12 bytes */
     FIRST = 404u,            /* the disc's /3 entries */
     MAX_STAGES = 30u,
+    FIRST_PICTURE = 148u,    /* the select's picture bank: the disc's 148, then one each */
+    STAGE = 0x00398770u,     /* the stage picked, and at +4 its version (0x58FD0) */
+    ADXT_HANDLE = 0x00604630u,
 };
 
-static unsigned stages;      /* SC3 stages in the file (SC2_SC3_STAGES) */
+static unsigned stages;      /* SC3 stages in the guests' file */
 
 static unsigned stage_count(void)
 {
-    static bool read;
-    if (!read) {
-        read = true;
-        const char *given = getenv("SC2_SC3_STAGES");
-        stages = given ? (unsigned)atoi(given) : 0u;
-        if (stages > MAX_STAGES) stages = MAX_STAGES;
-    }
+    stages = sc2_guest_sc3_stages();
+    if (stages > MAX_STAGES) stages = MAX_STAGES;
     return stages;
 }
+
+static uint32_t call_guest(uint32_t address, const uint32_t *args, unsigned count)
+{
+    const RecompRegisters saved = recomp_runtime.registers;
+    kernel_call_guest(address, args, count);
+    const uint32_t result = recomp_runtime.registers.eax;
+    recomp_runtime.registers = saved;
+    return result;
+}
+
+static bool music_loaded;
+static bool music_ready(void);
+static void load_music(void);
 
 void sc2_sc3_stages_init(void)
 {
@@ -50,11 +65,13 @@ void sc2_sc3_stages_init(void)
         const unsigned version = 1u + k / 10u;
         const uint16_t count = (uint16_t)(cell[2] | cell[3] << 8);
         if (count != version) continue;   /* (one cell's versions in order) */
-        cell[4 + count] = cell[4];        /* (the cell's own picture, for now) */
+        cell[4 + count] = (uint8_t)(FIRST_PICTURE + k);
         cell[8 + count] = (uint8_t)version;
         cell[2] = (uint8_t)(count + 1u);
     }
-    fprintf(stderr, "recomp sc2: %u Soulcalibur III stages on the stage select\n", stages);
+    load_music();
+    fprintf(stderr, "recomp sc2: %u Soulcalibur III stages on the stage select%s\n", stages,
+            music_loaded ? ", with their music" : "");
 }
 
 /* The SC3 stage at this stage and version, or -1. */
@@ -83,6 +100,60 @@ static void stage_entry(void)
     }
     recomp_runtime.registers.eax = FIRST + 7u * (uint32_t)k;
     recomp_runtime.registers.esp += 4u;   /* (the original's ret) */
+}
+
+/* The music: Soulcalibur III's stage tracks are an AFS the runner gives the game as D:\sc3-music.afs (beside the
+   guests' file), file k stage k's. It is loaded as CRI partition MUSIC_PARTITION (ADXF_LoadPartitionNw, 0x10C830, as
+   the game loads bgm.afs as partition 0: 0x84FD0) when the stages are set up; the music start (0xF0360,
+   runtime/sc2_guest_music.c) plays an SC3 stage's own where it would play the stage's music (the request's low byte
+   1 to 16), streamed with ADXT_StartAfs (0x10C860) as the game's own. */
+enum { MUSIC_PARTITION = 2u, PARTITION_INFO_SIZE = 0x1000u };
+
+
+static void load_music(void)
+{
+    if (!sc2_sc3_music_given()) return;
+    static const char name[] = "D:\\sc3-music.afs";
+    const uint32_t at = recomp_kernel_allocate_pool(PARTITION_INFO_SIZE + sizeof name);
+    if (at == 0u) return;
+    memset(recomp_memory(at, PARTITION_INFO_SIZE + sizeof name), 0, PARTITION_INFO_SIZE + sizeof name);
+    memcpy(recomp_memory(at + PARTITION_INFO_SIZE, sizeof name), name, sizeof name);
+    const uint32_t args[] = {MUSIC_PARTITION, at + PARTITION_INFO_SIZE, 0u, at};
+    call_guest(0x10C830u, args, 4u);
+    music_loaded = true;
+    music_ready();
+}
+
+/* ADXF_GetPtStat (0x10C790): 3 once the partition is read, and polling it finishes the load (the game polls it each
+   frame, 0x85090) */
+static bool music_ready(void)
+{
+    static bool ready;
+    for (unsigned i = 0; !ready && music_loaded && i < 64u; ++i) {
+        const uint32_t args[] = {MUSIC_PARTITION};
+        ready = call_guest(0x10C790u, args, 1u) == 3u;
+    }
+    return ready;
+}
+
+int sc2_sc3_music_start(uint32_t request)
+{
+    const uint32_t low = request & 0xFFu;
+    if (!music_loaded || stage_count() == 0u || low < 1u || low > 16u) return 0;
+    const int k = sc3_stage(*recomp_memory_u32(STAGE), *recomp_memory_u32(STAGE + 4u));
+    if (k < 0) return 0;
+    if (!music_ready()) {
+        fprintf(stderr, "recomp sc2: Soulcalibur III's music is not loaded\n");
+        return 0;
+    }
+    fprintf(stderr, "recomp sc2: music request %#x: Soulcalibur III stage %d's\n", request, k);
+    const uint32_t handle = *recomp_memory_u32(ADXT_HANDLE);
+    const uint32_t stop[] = {handle, 1u}, start[] = {handle, MUSIC_PARTITION, (uint32_t)k}, fade[] = {2u, 0x3F800000u};
+    call_guest(0x10AF90u, stop, 2u);
+    call_guest(0x10C860u, start, 3u);
+    *recomp_memory_u32(0x0055C1DCu) = 2u;
+    call_guest(0xEE510u, fade, 2u);
+    return 1;
 }
 
 RecompFunction sc2_sc3_stages_lookup(uint32_t address)

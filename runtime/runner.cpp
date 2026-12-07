@@ -625,6 +625,9 @@ void OnlineJoin(const std::string &match)
     startAgain(args);
 }
 
+static bool g_sc3_music_given = false;
+extern "C" int sc2_sc3_music_given(void) { return g_sc3_music_given; }
+
 namespace {
 std::future<std::vector<OpenMatch>> lobbyFetch;
 std::vector<OpenMatch> lobbyMatches;
@@ -1505,6 +1508,11 @@ int main(int argc, char **argv)
     /* (a guests' file built from the other release's disc is left out: the game reads its menus by this disc's numbers) */
     if (!guests.empty() && !sc2::GuestFileMatches(guests.c_str())) guests.clear();
     if (!guests.empty()) discFiles.push_back("root.olk=" + guests);
+    /* (Soulcalibur III's stage music, the AFS the guests' builder writes beside the file: runtime/sc2_sc3_stages.c) */
+    if (!guests.empty() && std::filesystem::is_regular_file(std::filesystem::u8path(guests + ".sc3-music"), filesystemError)) {
+        discFiles.push_back("sc3-music.afs=" + guests + ".sc3-music");
+        sc2::g_sc3_music_given = true;
+    }
     else if (!guestLink.empty()) discFiles.push_back("root.olk=" + guestLink);
     else if (!guestHeihachi.empty()) discFiles.push_back("root.olk=" + guestHeihachi);
     for (const std::string &file : discFiles) {

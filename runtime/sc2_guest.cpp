@@ -291,6 +291,22 @@ int32_t GalleryPicture(int gallery, int slot)
     return picture > 0 ? picture : -1;
 }
 
+/* Soulcalibur III's stages (runtime/sc2_sc3_stages.c): /3 from entry 404 on, seven entries each; their music is
+   an AFS beside the file (Sc3MusicPath), file k stage k's */
+constexpr uint32_t kSc3MaxStages = 30u, kSc3FirstEntry = 404u;
+uint32_t g_sc3_stages = 0;
+
+void SetUpSc3(std::FILE *f)
+{
+    g_sc3_stages = 0;
+    uint64_t stages;
+    uint32_t size, count = 0;
+    if (!Entry(f, 0, 3, stages, size) || std::fseek(f, long(stages), SEEK_SET) || std::fread(&count, 4, 1, f) != 1 ||
+        count <= kSc3FirstEntry || (count - kSc3FirstEntry) % 7u != 0u)
+        return;
+    g_sc3_stages = std::min((count - kSc3FirstEntry) / 7u, kSc3MaxStages);
+}
+
 bool GuestFileMatches(const char *path)
 {
     std::FILE *f = std::fopen(path, "rb");
@@ -434,6 +450,7 @@ bool ApplyGuestRoster(const char *path)
             ok = false;
     }
     if (ok && have_ui) SetUpTitles(f, ui, path);
+    SetUpSc3(f);
     std::fclose(f);
     if (!ok) return false;
 
@@ -556,6 +573,8 @@ extern "C" const uint8_t *sc2_guest_link_theme(uint32_t *size)
     *size = uint32_t(sc2::g_link_theme.size());
     return sc2::g_link_theme.empty() ? nullptr : sc2::g_link_theme.data();
 }
+
+extern "C" unsigned sc2_guest_sc3_stages(void) { return sc2::g_sc3_stages; }
 
 extern "C" int sc2_guest_extra_picture(unsigned which)
 {

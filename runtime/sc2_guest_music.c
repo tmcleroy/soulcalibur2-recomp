@@ -67,6 +67,10 @@ static bool theme_wanted(uint32_t request)
 static void music_start(void)
 {
     const uint32_t request = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    if (sc2_sc3_music_start(request)) {
+        recomp_runtime.registers.esp += 4u;   /* (the original's ret) */
+        return;
+    }
     uint32_t size = 0u;
     const uint8_t *theme = theme_wanted(request) ? sc2_guest_link_theme(&size) : NULL;
     if (theme == NULL) {

@@ -16,6 +16,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address);
 /* Soulcalibur III's stages as more versions of the stage select's cells (sc2_sc3_stages.c). */
 RecompFunction sc2_sc3_stages_lookup(uint32_t address);
 void sc2_sc3_stages_init(void);
+int sc2_sc3_music_start(uint32_t request);
 
 /* The scene the game last switched to (0x502A0: 5 title, 6 menus, 7 attract
    demo, 16 fight) and how many switches there have been, for scripted input
