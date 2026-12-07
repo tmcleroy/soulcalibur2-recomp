@@ -11,6 +11,10 @@
   game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
   press, and the launcher has the same buttons.
 - **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
+- **The opening movie in its right shape**, in 4:3 and in widescreen: 394 lines high in the middle of the screen, as an
+  Xbox shows it. It was a little flat in 4:3 and far too tall and narrow in widescreen.
+- **Widescreen: effects stay on the fighters.** Inferno's and Charade's flames, Link's bomb smoke, sparks and the other
+  effects drawn as sprites slid toward the middle of the screen, off whoever they belonged to.
 
 ## 1.1.0
 
