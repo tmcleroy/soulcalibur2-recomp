@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fighters' shadows on slower machines** (issue #78): the game fades its shadows out when a frame runs past the Xbox's
+  budget, and it measured the computer's frame times, so on the Steam Deck and older PCs the shadows went faint or
+  flickered. They now stay as dark as on a console at full speed.
 - **Full screen as a borderless window** (the launcher's Graphics page, **Full screen as**: Full screen, Borderless
   window; recomp-common's borderless.h, as sf3comp has it): a window with no edges as large as the screen, for NVIDIA RTX
   HDR, overlays and recorders, and switching to other windows at once. The launcher's Full screen, F11 and Alt+Enter all
