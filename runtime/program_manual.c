@@ -78,18 +78,21 @@ static RecompFunction recomp_chain_lookup_manual(uint32_t guest_address)
     return function;
 }
 
-/* The generated code calls this directly for every function bound here (each call into D3D, DirectSound, a hook),
-   and every table in the chain is fixed: cached as recomp_program_lookup caches (the chain was about a tenth of the
-   game thread on the Steam Deck). */
+/* The generated code calls this for every direct call it makes, and every table in the chain is fixed for the run
+   (the free camera's is chosen once, from the environment): so each address's answer is kept, the "nothing bound
+   here" of most calls too. Keeping only the bound ones left the misses walking the whole chain, about a tenth of the
+   game thread in a fight (perf on the Steam Machine, 2026-12-06), which the Steam Deck's slower cores cannot spare. */
+static void no_binding(void) {}
+
 RecompFunction recomp_lookup_manual(uint32_t guest_address)
 {
-    static struct { uint32_t address; RecompFunction function; } cache[4096];
-    const uint32_t slot = (guest_address ^ guest_address >> 12) & 4095u;
-    if (cache[slot].function != NULL && cache[slot].address == guest_address) return cache[slot].function;
+    enum { SLOTS = 16384u };
+    static struct { uint32_t address; RecompFunction function; } cache[SLOTS];
+    const uint32_t slot = (guest_address * 0x9e3779b1u) >> 18;  /* (the top 14 bits: SLOTS entries) */
+    if (cache[slot].function != NULL && cache[slot].address == guest_address)
+        return cache[slot].function == no_binding ? NULL : cache[slot].function;
     const RecompFunction function = recomp_chain_lookup_manual(guest_address);
-    if (function != NULL) {
-        cache[slot].address = guest_address;
-        cache[slot].function = function;
-    }
+    cache[slot].address = guest_address;
+    cache[slot].function = function != NULL ? function : no_binding;
     return function;
 }

@@ -1425,6 +1425,17 @@ int main(int argc, char **argv)
     } else {
         sc2::ApplyTextures({}, false, false);
     }
+    /* The compiled shaders kept between launches, in shader-cache beside the settings (d3d_shader_compiler.cpp).
+       Without it every launch compiled each shader again the first time something new was drawn, on the game
+       thread: 7 to 20 ms each on a fast processor, about 0.5 s in all by the first fight, felt as stutters at each
+       new fighter, stage or effect, worst on the Steam Deck (issue #182). From the second launch on it takes no time. */
+    if (const std::filesystem::path folder = std::filesystem::u8path(settingsPath).parent_path();
+        !folder.empty() && std::getenv("RECOMP_SHADER_CACHE") == nullptr) {
+        const std::filesystem::path cache = folder / "shader-cache";
+        std::error_code error;
+        std::filesystem::create_directories(cache, error);
+        if (!error) setenv("RECOMP_SHADER_CACHE", cache.u8string().c_str(), 1);
+    }
     sc2::InstallMenu(settingsPath, menuShot);
     if (!exportPictures.empty()) sc2::ExportPicturesAt(exportPictures);
     sc2::SetShader(shader);

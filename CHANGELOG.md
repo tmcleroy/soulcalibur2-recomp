@@ -13,6 +13,9 @@
 - **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
 - **Anisotropic filtering and Anti-aliasing** (the launcher's Settings tab, under Graphics): textures at a slant (the floor further
   off) kept sharp at up to 16x, and the jagged edges smoothed with MSAA 2x, 4x or 8x, or SMAA.
+- **Steadier speed on the Steam Deck.** Shaders are kept once made (shader-cache beside the settings), so the
+  hitches the first time a fighter, stage or effect appears happen only on the very first launch, not every launch
+  (issue #182). The game thread also does a little less work in fights.
 
 ## 1.1.0
 
