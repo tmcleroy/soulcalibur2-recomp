@@ -203,6 +203,11 @@ static bool widescreen_2d(const RecompD3dVertexLayout *layout, RecompD3dPresente
     if (!widescreen() || !recomp_d3d8_frame_wide() || viewport[2] != 640.0f || viewport[3] < 448.0f ||
         draw->vertex_count == 0u)
         return false;
+    /* (not the 3D picture's sprites: the effects' billboards (Inferno's and Charade's flames, smoke, sparks), which
+       0x2C8F0 and 0x2CA40 place where the camera sees their points and draw through the orthographic transform, are
+       already where the 16:9 picture has them; narrowed, they slid toward its middle, off the fighters) */
+    const uint32_t caller = *recomp_memory_u32(recomp_runtime.registers.esp);
+    if (caller == 0x0002ca32u || caller == 0x0002cbb8u) return false;
     const uint8_t *bytes = (const uint8_t *)draw->vertex_bytes;
     const uint32_t stride = draw->vertex_stride, at = layout->position_offset;
     float low = 1e30f, high = -1e30f;

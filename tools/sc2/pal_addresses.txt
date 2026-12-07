@@ -16,6 +16,8 @@
 0x00028900 0x00029180 exact            # sc2_guest_items.c:325
 0x0002a350 0x0002abd0 exact            # sc2_hooks.c:50
 0x0002abc0 0x0002b440 exact            # sc2_hooks.c:28
+0x0002ca32 0x0002d2b2 manual           # d3d8_draw_adapter.c:210
+0x0002cbb8 0x0002d438 manual           # d3d8_draw_adapter.c:210
 0x0002ec90 0x0002f570 exact            # sc2_hooks.c:33
 0x0002ed80 0x0002f660 exact            # sc2_hooks.c:32
 0x00030000 keep constant         # d3d8_draw_adapter.c:971
