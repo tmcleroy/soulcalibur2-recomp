@@ -25,6 +25,9 @@ const recomp::BindTable &BindingTable();
 /* What settings.ini chooses, as the runner uses it. */
 struct Settings {
     unsigned scale = 1;   /* internal resolution: N times 640x480 */
+    unsigned anisotropy = 1;   /* the textures' anisotropic filtering, 1 off (RECOMP_D3D_ANISOTROPY) */
+    unsigned msaa = 1;    /* anti-aliasing: MSAA's samples, 1 off (RECOMP_D3D_MSAA) ... */
+    bool smaa = false;    /* ... or SMAA on the finished picture (RECOMP_D3D_SMAA) */
     int shader = 0;       /* the Shader feature's choice (ShaderPreset) */
     int language = 0;     /* English, Deutsch, Francais, Espanol, Italiano (XboxLanguage) */
     int renderer = 0;     /* Windows: 0 Vulkan, 1 Direct3D 11 (RECOMP_D3D_RENDERER) */

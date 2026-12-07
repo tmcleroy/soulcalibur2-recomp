@@ -11,6 +11,8 @@
   game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
   press, and the launcher has the same buttons.
 - **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
+- **Anisotropic filtering and Anti-aliasing** (the launcher's Settings tab, under Graphics): textures at a slant (the floor further
+  off) kept sharp at up to 16x, and the jagged edges smoothed with MSAA 2x, 4x or 8x, or SMAA.
 - **The opening movie in its right shape**, in 4:3 and in widescreen: 394 lines high in the middle of the screen, as an
   Xbox shows it. It was a little flat in 4:3 and far too tall and narrow in widescreen.
 - **Widescreen: effects stay on the fighters.** Inferno's and Charade's flames, Link's bomb smoke, sparks and the other
