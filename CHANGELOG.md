@@ -13,6 +13,10 @@
 - **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
 - **Anisotropic filtering and Anti-aliasing** (the launcher's Settings tab, under Graphics): textures at a slant (the floor further
   off) kept sharp at up to 16x, and the jagged edges smoothed with MSAA 2x, 4x or 8x, or SMAA.
+- **The opening movie in its right shape**, in 4:3 and in widescreen: 394 lines high in the middle of the screen, as an
+  Xbox shows it. It was a little flat in 4:3 and far too tall and narrow in widescreen.
+- **Widescreen: effects stay on the fighters.** Inferno's and Charade's flames, Link's bomb smoke, sparks and the other
+  effects drawn as sprites slid toward the middle of the screen, off whoever they belonged to.
 - **Steadier speed on the Steam Deck.** Shaders are kept once made (shader-cache beside the settings), so the
   hitches the first time a fighter, stage or effect appears happen only on the very first launch, not every launch
   (issue #182). The game thread also does a little less work in fights.

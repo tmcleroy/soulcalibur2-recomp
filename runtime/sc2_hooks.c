@@ -164,7 +164,23 @@ static void movie_scene_update(void)
         *recomp_memory_u32(scene + 0xfcu) = 1u;
         fprintf(stderr, "recomp sc2: movie skipped\n");
     }
+    /* The picture's size (0x8FCD0, from the update's 0x90080 every frame) by the display's mode byte 0x38F909, its
+       widescreen byte 0x38F908 and, in the progressive mode, the word 0x38F90C (set with widescreen) that fits the
+       picture to the area's height instead of its width. The movies are 640x368 MPEG with NTSC pixels (taller than
+       wide), and only the progressive mode (2) with the word clear draws them so: 15/14 taller, 394 lines of 480, as
+       an Xbox shows them. The mode we boot with (0) drew 368 lines, a little flat, and with widescreen on the game
+       left the picture its whole 640x448 area, a 4:3-shown frame of it far too tall and narrow (Discord: "Opening
+       FMV uses incorrect aspect ratio"); the word set too, it is 726 wide, past the screen's edges. The movie scene
+       is shown 4:3 either way (d3d8_adapter.c scene_wide), so it is drawn as the 4:3 progressive game draws it,
+       the three put back after. */
+    uint8_t *const display = (uint8_t *)recomp_memory(0x0038f908u, 6u);
+    uint8_t kept[6];
+    memcpy(kept, display, sizeof kept);
+    display[0] = 0u;
+    display[1] = 2u;
+    display[4] = display[5] = 0u;
     sub_00090280();
+    memcpy(display, kept, sizeof kept);
 }
 
 /* 0x3BED0, the fight setup (cdecl): mode, mode, kind, then per player id,
