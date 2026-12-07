@@ -11,6 +11,9 @@
   game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
   press, and the launcher has the same buttons.
 - **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
+- **Steadier speed on the Steam Deck.** Shaders are kept once made (shader-cache beside the settings), so the
+  hitches the first time a fighter, stage or effect appears happen only on the very first launch, not every launch
+  (issue #182). The game thread also does a little less work in fights.
 
 ## 1.1.0
 
