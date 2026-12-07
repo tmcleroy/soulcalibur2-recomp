@@ -15,6 +15,9 @@
   Xbox shows it. It was a little flat in 4:3 and far too tall and narrow in widescreen.
 - **Widescreen: effects stay on the fighters.** Inferno's and Charade's flames, Link's bomb smoke, sparks and the other
   effects drawn as sprites slid toward the middle of the screen, off whoever they belonged to.
+- **Steadier speed on the Steam Deck.** Shaders are kept once made (shader-cache beside the settings), so the
+  hitches the first time a fighter, stage or effect appears happen only on the very first launch, not every launch
+  (issue #182). The game thread also does a little less work in fights.
 
 ## 1.1.0
 
