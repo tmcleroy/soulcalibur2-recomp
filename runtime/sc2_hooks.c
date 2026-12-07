@@ -228,6 +228,7 @@ static void scene_switch(void)
         if (character >= 30 && character <= 32) *recomp_memory_u32(esp + 4u) = 15u;
     }
     sc2_scene = *recomp_memory_u32(esp + 4u);
+    sc2_sc3_stages_init();
     ++sc2_scene_switches;
     fprintf(stderr, "recomp sc2: scene %u\n", sc2_scene);
     sub_000502A0();
@@ -1114,6 +1115,8 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     if (rankings) return rankings;
     const RecompFunction bonus = sc2_bonus_fighters_lookup(address);
     if (bonus) return bonus;
+    const RecompFunction sc3 = sc2_sc3_stages_lookup(address);
+    if (sc3) return sc3;
     const RecompFunction music = sc2_guest_music_lookup(address);
     if (music) return music;
     const RecompFunction gallery = sc2_guest_gallery_lookup(address);
