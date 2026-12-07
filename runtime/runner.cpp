@@ -1414,6 +1414,12 @@ int main(int argc, char **argv)
         if (sc2::BorderlessChoose(settings.borderless)) setenv("RECOMP_D3D_FULLSCREEN", "0", 1);
         if (settings.scale > 1u && !sc2::CrtChosen() && std::getenv("RECOMP_D3D_SCALE") == nullptr)
             setenv("RECOMP_D3D_SCALE", std::to_string(settings.scale).c_str(), 1);
+        /* (the presenters' own: d3d_presenter_sdl_gpu.cpp and d3d_presenter_d3d11.cpp) */
+        if (settings.anisotropy > 1u && std::getenv("RECOMP_D3D_ANISOTROPY") == nullptr)
+            setenv("RECOMP_D3D_ANISOTROPY", std::to_string(settings.anisotropy).c_str(), 1);
+        if (settings.msaa > 1u && std::getenv("RECOMP_D3D_MSAA") == nullptr)
+            setenv("RECOMP_D3D_MSAA", std::to_string(settings.msaa).c_str(), 1);
+        if (settings.smaa && std::getenv("RECOMP_D3D_SMAA") == nullptr) setenv("RECOMP_D3D_SMAA", "1", 1);
         sc2::ApplyBindings(settingsPath);
         sc2::ApplyTextures(settingsPath, settings.hd_textures, settings.texture_dump);
     } else {

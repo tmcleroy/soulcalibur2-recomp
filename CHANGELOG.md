@@ -11,6 +11,8 @@
   game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
   press, and the launcher has the same buttons.
 - **Card size** (the launcher's Filter & Sort): Small, as the game cards were, Medium or Large.
+- **Anisotropic filtering and Anti-aliasing** (the launcher's Settings tab, under Graphics): textures at a slant (the floor further
+  off) kept sharp at up to 16x, and the jagged edges smoothed with MSAA 2x, 4x or 8x, or SMAA.
 
 ## 1.1.0
 

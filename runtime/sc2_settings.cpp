@@ -66,6 +66,15 @@ const std::vector<recomp::FeatureInfo> &Features()
             "for a 4K screen.",
             recomp::kFeatureEnhanced | recomp::kFeatureLauncher, {"Original (640x480)", "2x (1280x960)", "3x (1920x1440)", "4x (2560x1920)",
                 "5x (3200x2400)", "6x (3840x2880)", "8x (5120x3840)"}},
+        {"anisotropy", "Graphics", "Anisotropic filtering",
+            "Keeps textures seen at a slant sharp: the floor and walls further off. Costs almost nothing. "
+            "Takes effect when the game starts.",
+            recomp::kFeatureLauncher, {"Off", "2x", "4x", "8x", "16x"}},
+        {"anti_aliasing", "Graphics", "Anti-aliasing",
+            "Smooths the jagged edges of the fighters and the stage. MSAA: the edges drawn several times, the cleanest; "
+            "8x needs a fast graphics card, more so with a high Resolution. SMAA: the finished picture's edges found "
+            "and blended, cheap, a little softer. Takes effect when the game starts.",
+            recomp::kFeatureLauncher, {"Off", "MSAA 2x", "MSAA 4x", "MSAA 8x", "SMAA"}},
 #ifdef _WIN32
         /* (Windows alone: elsewhere SDL_GPU draws with the system's one API, Metal or Vulkan; the runner hands the
            choice to the runtime as RECOMP_D3D_RENDERER, d3d_presenter_dual.cpp) */
@@ -244,6 +253,12 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "online_ping") settings.online_ping = values[i] != 0;
         else if (features[i].name == "online_delay") settings.online_delay = values[i] != 0;
         else if (features[i].name == "online_hide_names") settings.online_hide_names = values[i] != 0;
+        else if (features[i].name == "anisotropy" && values[i] >= 0 && values[i] <= 4)
+            settings.anisotropy = values[i] == 0 ? 1u : 1u << values[i];
+        else if (features[i].name == "anti_aliasing" && values[i] >= 0 && values[i] <= 4) {
+            settings.msaa = values[i] >= 1 && values[i] <= 3 ? 1u << values[i] : 1u;
+            settings.smaa = values[i] == 4;
+        }
         else if (features[i].name == "resolution" && values[i] >= 0 && values[i] < static_cast<int>(kScaleChoices))
             settings.scale = kScales[values[i]];
     }
