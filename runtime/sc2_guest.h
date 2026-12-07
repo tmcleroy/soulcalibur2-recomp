@@ -86,6 +86,7 @@ int sc2_guest_extra_picture(unsigned which);
 const uint8_t *sc2_guest_link_theme(uint32_t *size);
 /* Soulcalibur III's stages in the guests' file (runtime/sc2_sc3_stages.c) */
 unsigned sc2_guest_sc3_stages(void);
+unsigned sc2_guest_sc3_first_picture(void);
 /* ... their music, the AFS beside the guests' file, as the runner gives it to the game (D:\sc3-music.afs): 1 if
    there is one */
 int sc2_sc3_music_given(void);

@@ -28,7 +28,6 @@ enum {
     CELLS = 0x0017A7F0u,     /* 16 records of 12 bytes */
     FIRST = 404u,            /* the disc's /3 entries */
     MAX_STAGES = 30u,
-    FIRST_PICTURE = 148u,    /* the select's picture bank: the disc's 148, then one each */
     STAGE = 0x00398770u,     /* the stage picked, and at +4 its version (0x58FD0) */
     ADXT_HANDLE = 0x00604630u,
 };
@@ -65,7 +64,7 @@ void sc2_sc3_stages_init(void)
         const unsigned version = 1u + k / 10u;
         const uint16_t count = (uint16_t)(cell[2] | cell[3] << 8);
         if (count != version) continue;   /* (one cell's versions in order) */
-        cell[4 + count] = (uint8_t)(FIRST_PICTURE + k);
+        cell[4 + count] = (uint8_t)(sc2_guest_sc3_first_picture() + k);   /* (the bank's last) */
         cell[8 + count] = (uint8_t)version;
         cell[2] = (uint8_t)(count + 1u);
     }
