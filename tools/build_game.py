@@ -210,10 +210,18 @@ def build():
     runtime = merge()
     out = build_dir("SC2_RUNNER_DIR", "runner")
     logs = PRIVATE / ("logs-pal" if PAL else "logs")
+    # (the authenticated lift, rewritten so each function keeps the guest registers in locals:
+    # tools/register_locals.py; SC2_REGISTER_LOCALS=0 builds the lift as it is)
+    program, manifest = PROGRAM / "generated", receipt["manifest_sha256"]
+    if os.environ.get("SC2_REGISTER_LOCALS", "1") != "0":
+        program = PROGRAM / "generated-locals"
+        run([sys.executable, ROOT / "tools/register_locals.py", PROGRAM / "generated", program],
+            logs / "register-locals.log")
+        manifest = program_manifest(program)[0]
     run(["cmake", "-S", runtime, "-B", out, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *EXTRA_CMAKE,
-         "-DRECOMP_PROGRAM_DIR=%s" % (PROGRAM / "generated"),
+         "-DRECOMP_PROGRAM_DIR=%s" % program,
          "-DRECOMP_XBE_SHA256=%s" % XBE_SHA256,
-         "-DRECOMP_PROGRAM_MANIFEST_SHA256=%s" % receipt["manifest_sha256"],
+         "-DRECOMP_PROGRAM_MANIFEST_SHA256=%s" % manifest,
          "-DRECOMP_PROGRAM_EBP_EXPECTED=%d" % receipt["ebp_count"],
          "-DRECOMP_GAME_SOURCES=%s" % ";".join(GAME_SOURCES),
          "-DRECOMP_PROGRAM_INCLUDE=%s" % (runtime / "x87_math.h"),
