@@ -8,6 +8,9 @@
 - **Fewer dropped frames on the Steam Deck** (issue #78): between frames the game waited in a sleep, which let the Deck's
   CPU slow down, and the next frame then ran late. On Linux the wait now keeps the CPU busy: about a third fewer
   dropped frames in a fight on the Deck. Not all of them: the start of a fight still dips below 60 there.
+- **The launcher rests behind the game** (issue #78): it redrew its window at the screen's rate the whole time, behind
+  a running game too (about a tenth of a CPU core on the Steam Deck). It now draws only when something changes, a few
+  times a second while a game runs (recomp-common #171 and #173).
 - **Full screen as a borderless window** (the launcher's Graphics page, **Full screen as**: Full screen, Borderless
   window; recomp-common's borderless.h, as sf3comp has it): a window with no edges as large as the screen, for NVIDIA RTX
   HDR, overlays and recorders, and switching to other windows at once. The launcher's Full screen, F11 and Alt+Enter all
