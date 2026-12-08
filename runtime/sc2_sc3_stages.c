@@ -10,9 +10,10 @@
    and 0x58A50; the rest empty).
 
    SC3 stage k (from 0) is version 1 + k / 10 of cell 1 + k % 10; its seven entries are /3 from FIRST + 7k on
-   (FIRST is the disc's entry count, 404), its picture 148 + k in the select's picture bank (/2/10; the disc's 148
-   first, 147 the random cell's), its music an ADX stream in the guests' file (sc2_guest_sc3_music). The rest of the
-   game sees the cell's own stage: its rules, its name. */
+   (FIRST is the disc's entry count, 404), its picture the bank's (/2/10's) last pictures from
+   sc2_guest_sc3_first_picture() on (after the disc's 148 and the other guests' own), its music track k of the AFS
+   archive the guests' builder writes beside the file (guest/sc3.h; runner.cpp maps it as D:\sc3-music.afs). The
+   rest of the game sees the cell's own stage: its rules, its name. */
 #include "sc2_hooks.h"
 #include "sc2_guest.h"
 #include "kernel_abi.h"
