@@ -104,9 +104,8 @@ int guest_of_disc(const std::string &path) {
     return iso ? 1 : 0;
 }
 
-// Builds the guests' file from whichever of the discs the player chose (Soulcalibur III's with the US Xbox disc only:
-// its stages follow that disc's)
-void start_build(const std::string &xbox, const std::string discs[kDiscs], bool european, const std::filesystem::path &output) {
+// Builds the guests' file from whichever of the discs the player chose
+void start_build(const std::string &xbox, const std::string discs[kDiscs], const std::filesystem::path &output) {
     State &s = state();
     if (s.building) return;
     if (s.worker.joinable()) s.worker.join();
@@ -117,7 +116,7 @@ void start_build(const std::string &xbox, const std::string discs[kDiscs], bool 
         std::lock_guard<std::mutex> guard(s.lock);
         s.error.clear();
     }
-    s.worker = std::thread([xbox, gamecube = discs[0], ps2 = discs[1], sc3 = european ? std::string() : discs[kSc3], output] {
+    s.worker = std::thread([xbox, gamecube = discs[0], ps2 = discs[1], sc3 = discs[kSc3], output] {
         State &s = state();
         std::string error;
         try {
@@ -292,8 +291,7 @@ void GuestPage(launcher::PageContext &page) {
                                                    : std::filesystem::u8path(discs[g]).filename().u8string();
         const std::string detail =
             (g == kSc3 ? std::string("Stages: Soulcalibur III (USA) for the PlayStation 2, as a disc image (.iso): its "
-                                     "stages as more versions of the stage select's stages (press left or right). ") +
-                             (european ? "Not with the European Xbox disc." : "")
+                                     "stages as more versions of the stage select's stages (press left or right).")
                        : std::string(guest.name) + ": Soulcalibur II (USA) for the " + guest.disc +
                              (g == 0 ? ", as a disc image (.iso, .gcm or .ciso)." : ", as a disc image (.iso).")) +
 #ifdef __ANDROID__
@@ -341,7 +339,7 @@ void GuestPage(launcher::PageContext &page) {
             ui::progress_bar(ImGui::GetID("guest_copy_progress"),
                              float(double(s.copy_done) / double(s.copy_total)), px(130), px(8));
         } else if (ui::button(built ? "Rebuild##guests" : "Build##guests", Kind::Primary, 130.0f, can_build)) {
-            start_build(xbox_source(game_file), discs, european, output);
+            start_build(xbox_source(game_file), discs, output);
         }
     });
     card.end();

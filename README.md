@@ -34,7 +34,7 @@ discs (models, moves, weapons, voices, select-screen art and endings) and stand 
 Extra modes, Weapon Master, and the Museum's profiles, theaters and Art Gallery.
 
 **Soulcalibur III's stages** come from your Soulcalibur III disc the same way: 29 of them, each with its own music
-and picture, as more versions of the stage select's stages (left and right on a stage), with the USA Xbox disc.
+and picture, as more versions of the stage select's stages (left and right on a stage), with the USA or European Xbox disc.
 
 | | |
 | --- | --- |

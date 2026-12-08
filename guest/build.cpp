@@ -731,7 +731,7 @@ void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const Dis
     if (sc3) {
         const Olnk x3 = xroot.child(3);
         auto [e3, t3] = entries_of(x3);
-        add_sc3_stages(*sc3, large10.at(0), e3, t3, sc3_music, step);
+        add_sc3_stages(*sc3, large10.at(0), e3, t3, sc3_music, step, layout.european);
         top.at(3) = build_olnk(e3, t3, x3.alignment(), x3.time());
     }
     e2.at(10) = build_pack(large10, pack_alignment(x2.bytes(10)));

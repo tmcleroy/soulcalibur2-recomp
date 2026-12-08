@@ -324,7 +324,10 @@ SelectImage card(const SelectImage &t, const Picture &picture, const std::string
    u16 list entries, u8 1, u8 version, u32 end, date, time; the grid rows, the slab lists, the triangles of 64 bytes:
    +00 v0 xyz, w; +10 v1 xyz, index; +20 normal, d; +30 v2 xyz, flags). Version 2 keeps the triangle's highest y in
    v0.w (-10000 when it cannot be stood on) and 0 in the index's high half; version 3 a flag word there (bit 0: can
-   stand on it) and 0xffff. The port of coll2.py. */
+      stand on it) and 0xffff. The triangle's surface (its flags' low byte) is a number one bit lower in SC3: bits 3-7
+   (floors 0-8, its ten step-sound groups; 12, 13, 14 the ring's edge, the drop below it, the ground beyond: 0x61,
+   0x69, 0x71 as walls) where SC2 has bits 4-7 (0xc1, 0xd1, 0xe1, which every stage of both games has); bits 0-2 are
+   the same (bit 0 a wall). Left as they were, SC2 takes the edge for walls and the ring has no way out. */
 Bytes sc3_collision(Bytes d)
 {
     need(d, 0, 0x28);
@@ -351,6 +354,8 @@ Bytes sc3_collision(Bytes d)
         for (int i : {1, 5, 13}) f[i] += 0.0;
         f[11] -= 0.0 * f[9];
         f[3] = (flags & 1) ? std::max({f[1], f[5], f[13]}) : -10000.0;
+        const uint32_t type = le32(d, o + 0x3c), surface = (type >> 3) & 0x1f;
+        if (surface < 16) put32(d, o + 0x3c, (type & ~0xffu) | surface << 4 | (type & 7));
         for (int i : {0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14}) putf(d, o + 4 * size_t(i), float(f[i]));
         put32(d, o + 0x1c, k);
     }
@@ -404,18 +409,19 @@ bool is_sc3_disc(const std::string &path)
 }
 
 void add_sc3_stages(const DiscFile &sc3, Bytes &select_bank, std::vector<Bytes> &e3, std::vector<uint32_t> &t3,
-                    std::vector<Bytes> &music, const std::function<void()> &step)
+                    std::vector<Bytes> &music, const std::function<void()> &step, bool european)
 {
     if (sc3.game_id != SC3_ID)
         throw Error("the Soulcalibur III disc is " + (sc3.game_id.empty() ? std::string("another disc") : sc3.game_id) +
                     ", not Soulcalibur III (USA, " + SC3_ID + ")");
     if (!sc3.music) throw Error("the Soulcalibur III disc has no BGM.AFS");
-    if (e3.size() != SC3_FIRST_ENTRY) throw Error("the Xbox disc's stages are not the US disc's");
+    if (e3.size() != SC3_FIRST_ENTRY) throw Error("the Xbox disc's stages are not Soulcalibur II's");
     const Olnk root(sc3.read, 0), packs = root.child(4), ui = root.child(2);
     const auto names = stage_names(root);
     std::vector<SelectImage> images = read_select(select_bank);
-    if (images.size() <= TEMPLATE) throw Error("the stage select's pictures are not the US disc's");
-    const SelectImage frame = images[TEMPLATE];
+    const uint32_t frame_at = TEMPLATE + (european ? 6u : 0u);   /* (the European disc's 6 more icons first) */
+    if (images.size() < (european ? 154u : 148u)) throw Error("the stage select's pictures are not Soulcalibur II's");
+    const SelectImage frame = images[frame_at];
     for (const Stage &s : STAGES) {
         const auto parts = pack_parts(packs.bytes(s.pack), false);
         if (!parts || parts->size() < 11) throw Error("the Soulcalibur III disc's stage " + std::to_string(s.pack) + " is not a stage");

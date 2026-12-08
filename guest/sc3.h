@@ -19,15 +19,15 @@ constexpr uint64_t SC3_ROOT_SIZE = 1738813440u;
 DiscFile open_sc3_root(const std::string &path);
 /* Whether a file is the SC3 disc or its ROOT.OLK (without reading more than its head) */
 bool is_sc3_disc(const std::string &path);
-/* SC2's /3 entries on the US Xbox disc: the SC3 stages' 7 entries each follow (the pack, then the cell's own
-   stage's +1..+6) */
+/* SC2's /3 entries on the Xbox disc (the US and the European disc have the same): the SC3 stages' 7 entries each
+   follow (the pack, then the cell's own stage's +1..+6) */
 constexpr uint32_t SC3_FIRST_ENTRY = 404;
 /* How many stages: steps for a progress bar (one a stage, and one for the pictures) */
 uint32_t sc3_stage_count();
-/* Adds the stages: select_bank is /2/10's part 0 (the select's pictures), e3 and t3 the /3 entries and their times;
-   music gets each stage's ADX stream, in the stages' order. */
+/* Adds the stages: select_bank is /2/10's part 0 (the select's pictures; the European disc's has 6 more before the
+   stages'), e3 and t3 the /3 entries and their times; music gets each stage's ADX stream, in the stages' order. */
 void add_sc3_stages(const DiscFile &sc3, Bytes &select_bank, std::vector<Bytes> &e3, std::vector<uint32_t> &t3,
-                    std::vector<Bytes> &music, const std::function<void()> &step);
+                    std::vector<Bytes> &music, const std::function<void()> &step, bool european = false);
 /* An AFS archive as CRI's bgm.afs: 'AFS\0', the count, each file's (offset, size), then the files at 2 KB steps. */
 void write_afs(const std::string &path, const std::vector<Bytes> &files);
 } // namespace guest

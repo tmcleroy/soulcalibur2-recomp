@@ -918,6 +918,17 @@ double py_sum3(double a, double b, double c)
     return s.result();
 }
 
+/* A section's texture animation (tag 8), as SC2's stage record of the same kind takes it: 2 a scroll (u, v a second),
+   3 a flipbook (columns, rows, first frame, frames, frames a second; the arg's low byte 1, its high byte the columns,
+   then the rows, then three floats), 4 a wave (three floats, SC2's +8, +0x18, +0x1c). SC3's scroll and wave have
+   three zero words before their floats (arg 0: 2 floats, arg 2: 3). */
+struct Sc3Anim {
+    uint32_t kind = 0;   /* 0 none */
+    uint32_t columns = 0, rows = 0;
+    std::array<float, 3> f{};
+    auto tie() const { return std::make_tuple(kind, columns, rows, f); }
+};
+
 struct Sc3Section {
     std::vector<std::pair<uint32_t, uint32_t>> packets;
     bool has_texture = false;
@@ -925,6 +936,7 @@ struct Sc3Section {
     double fu = 0, fv = 0;
     bool has_flags = false;
     uint32_t flags = 0;
+    Sc3Anim anim;
 };
 
 std::vector<Sc3Section> sc3_block(const Bytes &d, size_t at)
@@ -938,7 +950,21 @@ std::vector<Sc3Section> sc3_block(const Bytes &d, size_t at)
         if (tag == 4 || out.empty()) out.emplace_back();
         Sc3Section &cur = out.back();
         switch (tag) {
-        case 4: case 6: case 7: case 8: case 9: case 10: case 11: case 12: case 13: case 14: break;
+        case 4: case 6: case 7: case 9: case 10: case 11: case 12: case 13: case 14: break;
+        case 8:
+            if ((arg & 0xff) == 1 && size >= 20) {
+                cur.anim.kind = 3;
+                cur.anim.columns = arg >> 8;
+                cur.anim.rows = le32(d, at + 4);
+                cur.anim.f = {float(f32(d, at + 8)), float(f32(d, at + 12)), float(f32(d, at + 16))};
+            } else if (arg == 0 && size >= 24) {
+                cur.anim.kind = 2;
+                cur.anim.f = {float(f32(d, at + 16)), float(f32(d, at + 20)), 0.f};
+            } else if (arg == 2 && size >= 28) {
+                cur.anim.kind = 4;
+                cur.anim.f = {float(f32(d, at + 16)), float(f32(d, at + 20)), float(f32(d, at + 24))};
+            }
+            break;
         case 3:
             cur.has_texture = true;
             cur.texture = le32(d, at + 4);
@@ -1145,10 +1171,12 @@ struct Sc3Key {
     uint32_t clamp;
     bool tested, has_env;
     Sc3Env env;
+    Sc3Anim anim;
+    std::array<float, 2> frame{1.f, 1.f};   /* a flipbook's frame of its sheet (its UVs are the whole sheet's) */
     auto tie() const
     {
         return std::make_tuple(has_texture, has_texture ? texture : 0u, lit, blended, additive, clamp, tested, has_env,
-                               has_env ? env : Sc3Env{0, 0});
+                               has_env ? env : Sc3Env{0, 0}, has_texture ? anim.tie() : Sc3Anim{}.tie(), frame);
     }
     bool operator<(const Sc3Key &o) const { return tie() < o.tie(); }
 };
@@ -1229,7 +1257,15 @@ std::vector<Sc3Mesh> sc3_sections(const Bytes &d, Ps2Bank3 &bank)
             key.blended = key.additive || blend == 0x44 || ((test & 1) && ((test >> 12) & 3) == 3);
             key.clamp = uint32_t(reg_or(regs, 8, 0xf) & 0xf);                    /* CLAMP_1: WMS, WMT (1 clamp) */
             key.tested = (test & 1) && !key.blended;
-            const auto scale = sc3_uv_scale(d, sec);
+            auto scale = sc3_uv_scale(d, sec);
+            if (key.has_texture && sec.anim.kind) {
+                key.anim = sec.anim;
+                /* a flipbook's UVs span its sheet, and the tiling is one frame's share: SC2's record takes it */
+                if (sec.anim.kind == 3 && sec.anim.columns && sec.anim.rows) {
+                    key.frame = {float(scale[0]), float(scale[1])};
+                    scale = {1.0, 1.0};
+                }
+            }
             std::vector<Strip> strips = sc3_strips(d, sec);
             for (Strip &st : strips)
                 for (Vertex &v : st) {
@@ -1408,12 +1444,31 @@ Bytes convert_sc3_stage(const Bytes &d)
     std::vector<int64_t> stage_at;
     for (const Sc3Key &m : materials) {
         if (m.has_texture) {
+            /* kind 1 the texture as it is; 2, 3, 4 SC3's animation (Sc3Anim), in SC2's words */
             stage_at.push_back(int64_t(stages.size()));
-            add16(stages, 1);
+            const Sc3Anim &a = m.anim;
+            const uint32_t kind = a.kind == 3 && !(a.columns && a.rows) ? 1u : (a.kind ? a.kind : 1u);
+            add16(stages, uint16_t(kind));
             add16(stages, 0x24);
-            addf(stages, 1.0f);
-            addf(stages, 1.0f);
-            stages.resize(stages.size() + 0x18);
+            addf(stages, kind == 3 ? m.frame[0] : 1.0f);
+            addf(stages, kind == 3 ? m.frame[1] : 1.0f);
+            if (kind == 2) {
+                stages.resize(stages.size() + 0x10);
+                addf(stages, a.f[0]);
+                addf(stages, a.f[1]);
+            } else if (kind == 3) {
+                add32(stages, a.columns);
+                add32(stages, a.rows);
+                for (float f : a.f) addf(stages, f);
+                add32(stages, 0);
+            } else if (kind == 4) {
+                addf(stages, a.f[0]);
+                stages.resize(stages.size() + 0xc);
+                addf(stages, a.f[1]);
+                addf(stages, a.f[2]);
+            } else {
+                stages.resize(stages.size() + 0x18);
+            }
             if (m.has_env) stages.insert(stages.end(), env_stage, env_stage + sizeof env_stage);
         } else {
             stage_at.push_back(-1);
