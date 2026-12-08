@@ -19,7 +19,8 @@ widescreen, higher resolutions and shaders.
 disc, or the European one (Europe, Australia), which plays in English, German, French, Spanish or Italian (the
 Language feature; on macOS, Windows and Linux, not yet Android).
 Link and Heihachi are optional: give the launcher your own GameCube disc, PlayStation 2 disc, or both, to add
-them. This project cannot help you get any of them.
+them; your own Soulcalibur III disc (PlayStation 2, USA) adds its stages. This project cannot help you get any of
+them.
 
 | | |
 | --- | --- |
@@ -31,6 +32,9 @@ them. This project cannot help you get any of them.
 The Xbox game has Spawn. Link and Heihachi are converted on your machine from your GameCube and PlayStation 2
 discs (models, moves, weapons, voices, select-screen art and endings) and stand beside him: in Arcade, VS, the
 Extra modes, Weapon Master, and the Museum's profiles, theaters and Art Gallery.
+
+**Soulcalibur III's stages** come from your Soulcalibur III disc the same way: 29 of them, each with its own music
+and picture, as more versions of the stage select's stages (left and right on a stage), with the USA Xbox disc.
 
 | | |
 | --- | --- |
@@ -105,8 +109,8 @@ steps a frame; H (or Black) hides the life bars and timer; F12 saves a screensho
    disc, or `7ce12851850ab46766f77c612b251afe7c8bd81f879e11b4836bdf766be542c6` with extract-xiso's media patch; the
    European disc's `074463537bf0a2753c72aa6ef1b438851b281954a7ec0cc7919f2464477b5292`, or
    `4ad4e124a1773a6f78acf46397073affe9415cde576fe6e242e3260a0e41a1ec` patched.
-3. For the guests, choose your GameCube and/or PlayStation 2 disc on the **Guest** page; the launcher builds them
-   once (a few minutes).
+3. For the guests, choose your GameCube and/or PlayStation 2 disc on the **Guest** page (and your Soulcalibur III
+   disc for its stages); the launcher builds them once (a few minutes).
 4. Press **Play**.
 
 How to play, the controls and every page and menu are in [docs/PLAYING.md](docs/PLAYING.md). Settings and saves stay

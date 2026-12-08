@@ -838,6 +838,86 @@ namespace {
 
 using Mat4 = std::array<double, 16>;
 
+/* Python's sum() of floats (3.12 on, as the converter scripts ran): from 0, with Neumaier's compensation added at
+   the end */
+struct PySum {
+    double f = 0.0, c = 0.0;
+    void add(double x)
+    {
+        const double t = f + x;
+        c += std::fabs(f) >= std::fabs(x) ? (f - t) + x : (x - t) + f;
+        f = t;
+    }
+    double result() const { return c != 0.0 && std::isfinite(c) ? f + c : f; }
+};
+
+/* Python's hash of a tuple of two small non-negative ints (its xxHash-based tuple hash, 64-bit) */
+uint64_t py_hash_pair(uint64_t a, uint64_t b)
+{
+    const uint64_t p1 = 11400714785074694791ull, p2 = 14029467366897019727ull, p5 = 2870177450012600261ull;
+    uint64_t acc = p5;
+    for (uint64_t lane : {a, b}) {
+        acc += lane * p2;
+        acc = (acc << 31) | (acc >> 33);
+        acc *= p1;
+    }
+    acc += 2 ^ (p5 ^ 3527539ull);
+    return acc == ~0ull ? 1546275796ull : acc;
+}
+
+/* The order Python's set() of these pairs (given in first-seen order) iterates them: its table's slot order, the
+   slots placed as CPython's set_add_entry and set_table_resize place them. Python's max(set(...), key=...) keeps the
+   first of equal keys in that order. */
+std::vector<std::pair<uint32_t, uint32_t>> py_set_order(const std::vector<std::pair<uint32_t, uint32_t>> &items)
+{
+    using Item = std::pair<uint32_t, uint32_t>;
+    constexpr size_t LINEAR_PROBES = 9, PERTURB_SHIFT = 5;
+    std::vector<int64_t> table(8, -1);   /* an item's index, or -1 */
+    size_t fill = 0;
+    auto place = [&](std::vector<int64_t> &t, size_t index) {
+        const size_t mask = t.size() - 1;
+        const uint64_t hash = py_hash_pair(items[index].first, items[index].second);
+        size_t i = size_t(hash) & mask;
+        uint64_t perturb = hash;
+        for (;;) {
+            const size_t probes = i + LINEAR_PROBES <= mask ? LINEAR_PROBES : 0;
+            for (size_t j = 0; j <= probes; ++j)
+                if (t[i + j] < 0) {
+                    t[i + j] = int64_t(index);
+                    return;
+                }
+            perturb >>= PERTURB_SHIFT;
+            i = (i * 5 + 1 + size_t(perturb)) & mask;
+        }
+    };
+    for (size_t k = 0; k < items.size(); ++k) {
+        place(table, k);
+        ++fill;
+        const size_t mask = table.size() - 1;
+        if (fill * 5 < mask * 3) continue;
+        size_t size = 8;
+        const size_t want = fill > 50000 ? fill * 2 : fill * 4;
+        while (size <= want) size <<= 1;
+        std::vector<int64_t> bigger(size, -1);
+        for (int64_t at : table)
+            if (at >= 0) place(bigger, size_t(at));
+        table.swap(bigger);
+    }
+    std::vector<Item> out;
+    for (int64_t at : table)
+        if (at >= 0) out.push_back(items[size_t(at)]);
+    return out;
+}
+
+double py_sum3(double a, double b, double c)
+{
+    PySum s;
+    s.add(a);
+    s.add(b);
+    s.add(c);
+    return s.result();
+}
+
 struct Sc3Section {
     std::vector<std::pair<uint32_t, uint32_t>> packets;
     bool has_texture = false;
@@ -955,9 +1035,9 @@ std::vector<Sc3Item> sc3_scene(const Bytes &d)
         Mat4 out;
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c) {
-                double s = 0.0;
-                for (int k = 0; k < 4; ++k) s += a[r * 4 + k] * b[k * 4 + c];
-                out[r * 4 + c] = s;
+                PySum s;
+                for (int k = 0; k < 4; ++k) s.add(a[r * 4 + k] * b[k * 4 + c]);
+                out[r * 4 + c] = s.result();
             }
         return out;
     };
@@ -1032,11 +1112,11 @@ Vec3 mul_normal(const Mat4 &m, const Vec3 &n)
 {
     const Vec3 r = {n[0] * m[0] + n[1] * m[4] + n[2] * m[8], n[0] * m[1] + n[1] * m[5] + n[2] * m[9],
                     n[0] * m[2] + n[1] * m[6] + n[2] * m[10]};
-    const double l = std::sqrt(sum3(r[0] * r[0], r[1] * r[1], r[2] * r[2]));
+    const double l = std::sqrt(py_sum3(r[0] * r[0], r[1] * r[1], r[2] * r[2]));
     return l != 0.0 ? Vec3{r[0] / l, r[1] / l, r[2] / l} : r;
 }
 
-double length3(const Vec3 &p) { return std::sqrt(sum3(p[0] * p[0], p[1] * p[1], p[2] * p[2])); }
+double length3(const Vec3 &p) { return std::sqrt(py_sum3(p[0] * p[0], p[1] * p[1], p[2] * p[2])); }
 
 /* A position rounded to hundredths, as Python's round(x, 2) (correctly rounded from the exact value): the key the
    environment overlays are matched to their base sections by. */
@@ -1174,11 +1254,14 @@ std::vector<Sc3Mesh> sc3_sections(const Bytes &d, Ps2Bank3 &bank)
                 if (found != overlay.end()) hits.push_back(found->second);
             }
         if (!points || hits.size() * 2 < points) continue;
-        /* the overlay most of its corners share (ties: the first met) */
+        /* the overlay most of its corners share (ties: the first in Python's set order, as the script chose) */
         std::map<std::pair<uint32_t, uint32_t>, size_t> counts;
-        for (const auto &h : hits) ++counts[h];
-        std::pair<uint32_t, uint32_t> best = hits[0];
+        std::vector<std::pair<uint32_t, uint32_t>> distinct;
         for (const auto &h : hits)
+            if (counts[h]++ == 0) distinct.push_back(h);
+        const auto order = py_set_order(distinct);
+        std::pair<uint32_t, uint32_t> best = order[0];
+        for (const auto &h : order)
             if (counts[h] > counts[best]) best = h;
         m.key.has_env = true;
         m.key.env = {best.first, sc3_env_strength(bank, m.key.texture, best.second)};
@@ -1229,7 +1312,7 @@ int sc3_facing(const Strip &strip)
         f = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
         for (int k = 0; k < 3; ++k) n[k] = a.normal[k] + b.normal[k] + c.normal[k];
         if (n[0] != 0.0 || n[1] != 0.0 || n[2] != 0.0) has = true;
-        score += sum3(f[0] * n[0], f[1] * n[1], f[2] * n[2]);
+        score += py_sum3(f[0] * n[0], f[1] * n[1], f[2] * n[2]);
     }
     if (!has) return 0;
     return score >= 0 ? 1 : -1;
@@ -1440,15 +1523,15 @@ Bytes convert_sc3_stage(const Bytes &d)
         if (pts.empty()) pts.push_back({0.0, 0.0, 0.0});
         Vec3 centre;
         for (int c = 0; c < 3; ++c) {
-            double s = 0.0;
-            for (const Vec3 &p : pts) s += p[c];
-            centre[c] = s / double(pts.size());
+            PySum s;
+            for (const Vec3 &p : pts) s.add(p[c]);
+            centre[c] = s.result() / double(pts.size());
         }
         double radius = 0.0;
         bool first = true;
         for (const Vec3 &p : pts) {
             const double dx = p[0] - centre[0], dy = p[1] - centre[1], dz = p[2] - centre[2];
-            const double r = std::sqrt(sum3(dx * dx, dy * dy, dz * dz));
+            const double r = std::sqrt(py_sum3(dx * dx, dy * dy, dz * dz));
             if (first || r > radius) radius = r;
             first = false;
         }
@@ -1520,8 +1603,8 @@ std::vector<std::array<uint8_t, 3>> render_sc3_stage(const Bytes &d, uint32_t wi
     std::vector<double> depth(size_t(width) * height, 1e30);
     auto project = [&](const Vec3 &p) {
         const Vec3 q = {p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]};
-        return Vec3{sum3(q[0] * r[0], q[1] * r[1], q[2] * r[2]), sum3(q[0] * u[0], q[1] * u[1], q[2] * u[2]),
-                    sum3(q[0] * f[0], q[1] * f[1], q[2] * f[2])};
+        return Vec3{py_sum3(q[0] * r[0], q[1] * r[1], q[2] * r[2]), py_sum3(q[0] * u[0], q[1] * u[1], q[2] * u[2]),
+                    py_sum3(q[0] * f[0], q[1] * f[1], q[2] * f[2])};
     };
     auto trunc = [](double x) { return int64_t(x); };   /* Python's int() */
     auto floor_mod = [](int64_t a, int64_t m) { return ((a % m) + m) % m; };
