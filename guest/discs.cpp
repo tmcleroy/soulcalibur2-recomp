@@ -187,6 +187,12 @@ DiscFile open_ps2_root(const std::string &path)
 #endif
         out.read = [file](uint64_t o, size_t n) { return file->read(o, n); };
         out.program = [path]() { return beside(path, "SLUS_206.43"); };
+        /* (Soulcalibur III's music: its BGM.AFS beside) */
+        out.music = [path](uint32_t track) {
+            const size_t slash = path.find_last_of("/\\");
+            auto bgm = std::make_shared<File>((slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + "BGM.AFS");
+            return afs_track([bgm](uint64_t o, size_t n) { return bgm->read(o, n); }, track);
+        };
         return out;
     }
     const Bytes pvd = file->read(16 * 2048, 2048);
@@ -228,6 +234,15 @@ DiscFile open_ps2_root(const std::string &path)
         out.program = [file, extent = extent, size = size]() { return file->read(extent, size); };
     } else {
         out.program = []() -> Bytes { throw Error("the PlayStation 2 disc's program is missing"); };
+    }
+    const auto bgm = files.find("BGM.AFS;1");   /* (Soulcalibur III's music) */
+    if (bgm != files.end()) {
+        const auto [bgm_at, bgm_size] = bgm->second;
+        out.music = [file, bgm_at = bgm_at, bgm_size = bgm_size](uint32_t track) {
+            return afs_track([file, bgm_at, bgm_size](uint64_t o, size_t n) {
+                return o >= bgm_size ? Bytes() : file->read(bgm_at + o, size_t(std::min<uint64_t>(n, bgm_size - o)));
+            }, track);
+        };
     }
     out.size = olk_size;
     const uint64_t have = file->length();

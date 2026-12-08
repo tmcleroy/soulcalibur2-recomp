@@ -89,3 +89,5 @@
 0x00385b90 keep         # the European program's own: the picture rate its steps' times are divided by (sc2_bonus_fighters.c step_frame)
 0x0002ca32 0x0002d2b2   # return address after 0x2C8F0's draw (d3d8_draw_adapter.c widescreen_2d): the same bytes, the call's target masked; +0x880 as 0x2ABC0
 0x0002cbb8 0x0002d438   # return address after 0x2CA40's draw: likewise
+0x0017a7f0 0x0017f560   # the stage select's cells (sc2_sc3_stages.c CELLS): 0x6E170 stores it to 0x3CA010, PAL 0x6F940 stores 0x17F560 to 0x3DBC90; the same 16 records, pictures +6
+0x000589f0 0x00059fb0   # the 5-byte function beside 0x58980 (sc2_sc3_stages.c lookup): identical bytes, +0x15C0 as 0x58980

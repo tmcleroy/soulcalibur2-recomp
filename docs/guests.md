@@ -718,3 +718,57 @@ Xbox's 512 x 512 P8 bank, the same size as its own. As the game reads its pictur
 sc2_guest.cpp). The game's choice of picture stays the game's. (Built by guest/build.cpp only; roster.py has not
 had it added.)
 
+## Soulcalibur III's stages (2026-12-07)
+
+With the player's Soulcalibur III disc (PlayStation 2, USA, `SLUS_212.16`: its image, or its `ROOT.OLK` with
+`BGM.AFS` beside), the builder adds 29 of its stages to the stage select (`guest/sc3.cpp`, `guest/vmp.cpp`'s
+`convert_sc3_stage`; the runtime's side is `runtime/sc2_sc3_stages.c`). With the US or the European Xbox disc: both
+have the same 404 /3 entries; the European select bank has 6 more pictures first (SC2's frame, picture 121, is its
+127), and the runtime takes the European program's addresses (tools/sc2/pal_addresses.txt).
+
+- **Slots.** SC2's select has 16 cells (12 bytes each at 0x17A7F0: stage, version count, 4 picture bytes, 4 version
+  numbers); ten of them have one version. SC3 stage k is version 1 + k / 10 of cell 1 + k % 10 (left and right on a
+  stage, as SC2's own alternate versions). The runtime counts them from the file's /3 entries past the disc's 404
+  (7 each) and hooks 0x58980 and 0x589F0, where the program turns the stage and version into a /3 entry: an SC3
+  version gets 404 + 7k.
+- **The pack.** Entry 404 + 7k is the cell's own stage's pack with part 0 (the model), part 1 (collision), part 2 and
+  part 4 (the sound bank) replaced from SC3's /4 pack; entries +1..+6 are the cell's stage's own.
+- **The model** (SC3 version 09.0e): every draw item's geometry through its scene-graph matrix into world space, on one
+  root node, one mesh a section; SC3's environment overlays (section flags 3) become an environment map on the base
+  section beneath them (matched by corner positions), dimmed by the base texture's mean alpha when the overlay blends
+  0x58 (Cs x Ad + Cd: the PS2 masks it by the base texture's alpha, SC2's Xbox adds it whole). A section's texture
+  animation (tag 8) becomes the material's stage record of SC2's matching kind: arg 0 a scroll (kind 2: u, v a second,
+  SC3's words 3 and 4), arg 2 a wave (kind 4: SC3's words 3-5 as SC2's +8, +0x18, +0x1c), arg low byte 1 a flipbook
+  (kind 3: the arg's high byte the columns, then rows, first frame, frames, frames a second); a flipbook's UVs span
+  its whole sheet and its tiling is one frame's share, which kind 3 takes in place of the UVs. Scenery past 500 units
+  is pulled in to SC2's far plane (900). SC3's texture banks are version 3 (`Ps2Bank3`).
+- **Collision.** SC3's version 3 is SC2's version 2 but for each triangle's v0.w (SC2: its highest y, or -10000 when it
+  cannot be stood on; SC3: a flag word), the index's high half, and its surface (the flags' low byte): SC3 numbers
+  it in bits 3-7, SC2 in bits 4-7 (bits 0-2 the same, bit 0 a wall). The ring's edge is 12, 13 and 14 in both (the
+  edge, the drop below it, the ground beyond: SC3's walls 0x61, 0x69, 0x71 are SC2's 0xc1, 0xd1, 0xe1, floors 0x60
+  and 0x70 SC2's 0xc0 and 0xe0, on every stage of both games); unconverted, SC2 took the edge for walls.
+- **Sounds.** SC3's one stage bank (19 sounds for each of ten floor materials, then the stage's own from 190) becomes
+  SC2's three: the stage's own sounds, and twice the first 13 of the material group with the most real sounds (SC3's
+  0-10 match SC2's step sounds in length and pitch). Bank 0 is laid out as every SC2 stage's: sound 0 the ambience
+  (wind, water), a loop the program starts with the fight, linked to sound 1 (its stereo pair's other half, or a
+  silent stand-in); then the other loops, each before its pair's other half; then the rest; 6 at least. Its records
+  keep what SC2's own PS2 banks show the Xbox's keep (checked on SC2's 101 stage sounds of both discs): the link
+  (PS2 +8: the Xbox's +0), the pan (+0x20, +0x21: +3, +4) and the loop (+2 bit 0: the Xbox's +0x1c 1, then the
+  loop's start and length in samples, from the frames flagged as its start and end).
+- **Names and pictures.** The names are SC3's (/2/9 part 1 from string 62); they are not in SC3's stage order past its
+  14th stage, and were matched to the stages by eye. The pictures are SC3's unlock pictures (/2/372-387) where one
+  shows the stage, else the stage drawn in software (`render_sc3_stage`, a view from the fight's middle or above), in
+  SC2's frame (its picture 121) with the name in recomp-common's 5x7 font, P8 with a median-cut palette, after every
+  other picture of /2/10's bank (the runtime takes the first SC3 picture as the bank's count less the stages).
+- **Music.** SC3 plays file 3i of `BGM.AFS` for stage id i (48 kHz ADX, as SC2's); the builder writes the 29 tracks as
+  an AFS archive beside the file, `<file>.sc3-music`, and the runtime maps it as `D:\sc3-music.afs`, loads it as CRI
+  partition 2 (ADXF_LoadPartitionNw 0x10C830, polling ADXF_GetPtStat 0x10C790) and starts a stage's track with
+  ADXT_StartAfs (0x10C860) when the program asks for that stage's music. Lakeside Coliseum, Romanian Valley and
+  Proving Grounds have no track of their own in SC3; they take one no other stage uses.
+- Lakeside Coliseum (No Cage) has no pack and is left out; SC3's Chronicles of the Sword maps (packs 424-504) too.
+
+Known faults: Grand Labyrinth, its Darkness version and Silk Road Ruin draw white areas; Chaos is too bright. Not
+converted: SC3's mesh records of kinds 1-6 (kind 4 a billboard at a matrix: torch flames, glows; the others
+particles and effects), which SC2's stage models do not have (its stages draw those from the program), so SC3's
+flames, lens flares and similar effects are missing; animated and skinned props are drawn still.
+

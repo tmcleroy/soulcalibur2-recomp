@@ -9,6 +9,7 @@
 #include "guest_page.h"
 
 #include "build.h"
+#include "sc3.h"
 #include "layout.h"
 #include "settings.h"
 
@@ -40,15 +41,16 @@ using layout::row;
 using ui::Kind;
 using ui::px;
 
-// The two guests the player's other discs give
+// What the player's other discs give: two guests, and Soulcalibur III's stages (guest/sc3.h)
 struct Guest {
     const char *name;
     const char *disc;       // what the disc is, for the page
 };
-const std::array<Guest, 2> kGuests = {{{"Link", "GameCube"}, {"Heihachi", "PlayStation 2"}}};
+constexpr int kDiscs = 3, kSc3 = 2;
+const std::array<Guest, kDiscs> kGuests = {{{"Link", "GameCube"}, {"Heihachi", "PlayStation 2"}, {"Stages", "PlayStation 2"}}};
 // what is built, in the player's folder: one for each release's Xbox disc (guest/build.cpp, Layout)
 constexpr const char *kBuilt = "guests-root.olk", *kBuiltEurope = "guests-root-europe.olk";
-const char *disc_key(int guest) { return guest == 0 ? "gamecube" : "ps2"; }
+const char *disc_key(int guest) { return guest == 0 ? "gamecube" : guest == 1 ? "ps2" : "sc3"; }
 
 struct State {
     std::mutex lock;
@@ -89,8 +91,10 @@ std::string xbox_source(const std::string &game_file) {
     return (file.parent_path() / "root.olk").string();
 }
 
-// Which guest a dropped disc is for: a PS2 disc image is ISO 9660 ("CD001" in sector 16), a GameCube one is not
+// Which guest a dropped disc is for: a PS2 disc image is ISO 9660 ("CD001" in sector 16), a GameCube one is not;
+// Soulcalibur III's is a PS2 disc by its program's name
 int guest_of_disc(const std::string &path) {
+    if (guest::is_sc3_disc(path)) return kSc3;
     std::FILE *f = std::fopen(path.c_str(), "rb");
     if (!f) return 0;
     char magic[5] = {};
@@ -100,8 +104,8 @@ int guest_of_disc(const std::string &path) {
     return iso ? 1 : 0;
 }
 
-// Builds the guests' file from whichever of the two discs the player chose.
-void start_build(const std::string &xbox, const std::string discs[2], const std::filesystem::path &output) {
+// Builds the guests' file from whichever of the discs the player chose
+void start_build(const std::string &xbox, const std::string discs[kDiscs], const std::filesystem::path &output) {
     State &s = state();
     if (s.building) return;
     if (s.worker.joinable()) s.worker.join();
@@ -112,7 +116,7 @@ void start_build(const std::string &xbox, const std::string discs[2], const std:
         std::lock_guard<std::mutex> guard(s.lock);
         s.error.clear();
     }
-    s.worker = std::thread([xbox, gamecube = discs[0], ps2 = discs[1], output] {
+    s.worker = std::thread([xbox, gamecube = discs[0], ps2 = discs[1], sc3 = discs[kSc3], output] {
         State &s = state();
         std::string error;
         try {
@@ -124,10 +128,11 @@ void start_build(const std::string &xbox, const std::string discs[2], const std:
                 s.done = done;
                 s.total = total;
             };
-            std::unique_ptr<guest::DiscFile> gc, p2;
+            std::unique_ptr<guest::DiscFile> gc, p2, s3;
             if (!gamecube.empty()) gc = std::make_unique<guest::DiscFile>(guest::open_gamecube_root(gamecube));
             if (!ps2.empty()) p2 = std::make_unique<guest::DiscFile>(guest::open_ps2_root(ps2));
-            guest::build_guests_root(x, gc.get(), p2.get(), output.u8string(), progress);
+            if (!sc3.empty()) s3 = std::make_unique<guest::DiscFile>(guest::open_sc3_root(sc3));
+            guest::build_guests_root(x, gc.get(), p2.get(), output.u8string(), progress, s3.get());
         } catch (const std::exception &e) {
             error = std::string("It could not be built: ") + e.what();
         }
@@ -246,7 +251,7 @@ void choose_disc(launcher::PageContext &page, int guest) {
             }
             st.dialog = false;
         },
-        nullptr, page.window, guest == 0 ? &gamecube : &ps2, 1, nullptr, false);
+        nullptr, page.window, guest == 0 ? &gamecube : &ps2, 1, nullptr, false);   // (SC3's is a PS2 image too)
 }
 
 }  // namespace
@@ -265,32 +270,37 @@ void GuestPage(launcher::PageContext &page) {
                     "Soulcalibur II's guest was a different fighter on each console: Spawn on the Xbox, Link on the "
                     "GameCube, Heihachi on the PlayStation 2. With your own GameCube or PlayStation 2 disc, Link and "
                     "Heihachi join Spawn on the select screen: models, moves, weapons, voices and select screen art "
-                    "are converted from your discs (they are only read).",
+                    "are converted from your discs (they are only read). With your Soulcalibur III disc, its stages "
+                    "join the stage select too, with their music.",
                     page.width);
 
     const std::string game_file = page.prefs.get("game", "disc");
     const bool european = IsEuropeanDisc(game_file);
     const std::filesystem::path output = built_file(page.folder, european);
     const bool built = is_file(output);
-    std::string discs[2];
-    for (int g = 0; g < 2; ++g) discs[g] = page.prefs.get("guest", disc_key(g));
+    std::string discs[kDiscs];
+    for (int g = 0; g < kDiscs; ++g) discs[g] = page.prefs.get("guest", disc_key(g));
 
     layout::label("YOUR DISCS");
     Card card(page.width);
-    for (int g = 0; g < 2; ++g) {
+    for (int g = 0; g < kDiscs; ++g) {
         const Guest &guest = kGuests[g];
         if (g) layout::inset_separator(page.width);
-        const std::string label = discs[g].empty() ? std::string("No ") + guest.disc + " disc chosen"
+        const std::string label = discs[g].empty() ? (g == kSc3 ? std::string("No Soulcalibur III disc chosen")
+                                                                : std::string("No ") + guest.disc + " disc chosen")
                                                    : std::filesystem::u8path(discs[g]).filename().u8string();
-        const std::string detail = std::string(guest.name) + ": Soulcalibur II (USA) for the " + guest.disc +
-            (g == 0 ? ", as a disc image (.iso, .gcm or .ciso)." : ", as a disc image (.iso).") +
+        const std::string detail =
+            (g == kSc3 ? std::string("Stages: Soulcalibur III (USA) for the PlayStation 2, as a disc image (.iso): its "
+                                     "stages as more versions of the stage select's stages (press left or right).")
+                       : std::string(guest.name) + ": Soulcalibur II (USA) for the " + guest.disc +
+                             (g == 0 ? ", as a disc image (.iso, .gcm or .ciso)." : ", as a disc image (.iso).")) +
 #ifdef __ANDROID__
             " Choose it: it is copied into the app's folder.";
 #else
             " Drop it on this window or choose it.";
 #endif
         row(page.width, label.c_str(), detail.c_str(), 110, 36, [&] {
-            if (ui::button(g == 0 ? "Choose…##gc" : "Choose…##ps2", Kind::Secondary, 110.0f, !s.dialog))
+            if (ui::button(g == 0 ? "Choose…##gc" : g == 1 ? "Choose…##ps2" : "Choose…##sc3", Kind::Secondary, 110.0f, !s.dialog))
                 choose_disc(page, g);
         });
     }
@@ -319,7 +329,7 @@ void GuestPage(launcher::PageContext &page) {
                                  "Rebuild after changing discs.";
         else status = "Not built yet.";
     }
-    const bool can_build = (!discs[0].empty() || !discs[1].empty()) && !game_file.empty() && !s.building &&
+    const bool can_build = (!discs[0].empty() || !discs[1].empty() || !discs[kSc3].empty()) && !game_file.empty() && !s.building &&
                            !page.playing;
     row(page.width, "The guests", status.c_str(), 130, 36, [&] {
         if (s.building) {
