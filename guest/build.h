@@ -34,16 +34,17 @@ void build_heihachi_root(const DiscFile &xbox, const DiscFile &ps2, const std::s
 
 /* Link (character 27) and Heihachi (28) beside Spawn, from whichever of the
    two discs are given (null for one not given): the port of
-   tools/guests/roster.py. Its discs' programs are read too (DiscFile::program). */
+   tools/guests/roster.py. Its discs' programs are read too (DiscFile::program).
+   With the Soulcalibur III disc too, its stages on the stage select (sc3.h), their music in <output>.sc3-music. */
 void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const DiscFile *ps2, const std::string &output,
-                       const Progress &progress = {});
+                       const Progress &progress = {}, const DiscFile *sc3 = nullptr);
 
 /* What the builders write, as a number: raise it whenever their output changes
    (anything in the guests' file), so a file built by an earlier release is
    noticed: the launcher asks for a rebuild, and online play compares it (two
    players need the same file). build_guests_root writes it beside the file, as
    <output>.version ("sc2-guests N"). */
-constexpr int GUESTS_VERSION = 10;
+constexpr int GUESTS_VERSION = 11;
 
 /* The version a guests' file was built with: 0 when it has no stamp (built
    before stamps, or a build that did not finish). */

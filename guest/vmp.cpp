@@ -9,6 +9,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
 #include <functional>
 #include <map>
 #include <tuple>
@@ -821,6 +824,790 @@ Bytes convert_ps2_model(const Bytes &ps2)
     out.u32(work_x + 4, uint32_t(material_x));
     out.align_to(0x80);
     return out.data;
+}
+
+
+/* ---- Soulcalibur III's stage models (version 09.0e): the port of sc3stage.py, stage2vmx.py and raster.py ----
+   Every draw item's geometry goes through its scene-graph matrix into world space and hangs on one root node, as
+   SC2's Xbox stages hang their static pieces; one mesh a section. Material rule (from SC2's PS2 stage 20 against its
+   Xbox stage 14): word 0 0x10000000, 0x08000000 when opaque (z write), 0x20000000 when unlit, low byte 1 when lit;
+   word 1 1 blended, 2 additive; lit: ambient 0, diffuse 1; unlit: ambient 1, diffuse 0 (alpha 1); one stage record a
+   texture. A section's flags (tag 1): low 3 bits 0 unlit, 1 lit, 3 an environment overlay, 5 additive. */
+
+namespace {
+
+using Mat4 = std::array<double, 16>;
+
+struct Sc3Section {
+    std::vector<std::pair<uint32_t, uint32_t>> packets;
+    bool has_texture = false;
+    uint32_t texture = 0;
+    double fu = 0, fv = 0;
+    bool has_flags = false;
+    uint32_t flags = 0;
+};
+
+std::vector<Sc3Section> sc3_block(const Bytes &d, size_t at)
+{
+    std::vector<Sc3Section> out;
+    for (;;) {
+        need(d, at, 4);
+        const uint8_t tag = d[at], size = d[at + 1];
+        const uint32_t arg = le16(d, at + 2);
+        if (tag == 0) return out;
+        if (tag == 4 || out.empty()) out.emplace_back();
+        Sc3Section &cur = out.back();
+        switch (tag) {
+        case 4: case 6: case 7: case 8: case 9: case 10: case 11: case 12: case 13: case 14: break;
+        case 3:
+            cur.has_texture = true;
+            cur.texture = le32(d, at + 4);
+            cur.fu = f32(d, at + 12);
+            cur.fv = f32(d, at + 16);
+            break;
+        case 1: cur.has_flags = true; cur.flags = arg; break;
+        case 2: cur.packets.emplace_back(le32(d, at + size - 4), arg); break;
+        case 5: {
+            const auto refs = dma_refs(d, le32(d, at + 4));
+            cur.packets.insert(cur.packets.end(), refs.begin(), refs.end());
+            break;
+        }
+        default: throw Error("Soulcalibur III stage model: tag " + std::to_string(tag));
+        }
+        if (size == 0) throw Error("Soulcalibur III stage model: an empty command");
+        at += size;
+    }
+}
+
+std::vector<Strip> sc3_strips(const Bytes &d, const Sc3Section &section)
+{
+    static const std::vector<uint32_t> palette = [] {
+        std::vector<uint32_t> p(256);
+        for (uint32_t i = 0; i < 256; ++i) p[i] = i;
+        return p;
+    }();
+    std::vector<Strip> out;
+    for (const auto &[addr, qwc] : section.packets) {
+        Strip cur;
+        bool prev = true;
+        for (auto &[v, restart] : packet_vertices(d, addr, qwc, palette)) {
+            if (restart && !prev) {
+                out.push_back(std::move(cur));
+                cur.clear();
+            }
+            cur.push_back(std::move(v));
+            prev = restart != 0;
+        }
+        out.push_back(std::move(cur));
+    }
+    std::vector<Strip> kept;
+    for (Strip &s : out)
+        if (s.size() >= 3) kept.push_back(std::move(s));
+    return kept;
+}
+
+struct Sc3Item {
+    uint32_t block;
+    bool has_matrix;
+    Mat4 matrix;
+};
+
+/* Draw items: (block, row-major matrix or none). The nodes are a chain of (1, next) records holding (3, local),
+   (0xa, parent), (6, world) among others; the draw items (1, next), (4, node), (6, world slot) ... (0xb, block), found by
+   scanning every word, as the lists hold other records between them. */
+std::vector<Sc3Item> sc3_scene(const Bytes &d)
+{
+    const uint32_t nodes_at = le32(d, 0x2c), items_at = le32(d, 0x30);
+    std::vector<std::pair<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>>> nodes;   /* in chain order */
+    std::map<uint32_t, size_t> node_index;
+    auto first_of = [](const std::vector<std::pair<uint32_t, uint32_t>> &kv, uint32_t code, uint32_t &value) {
+        for (const auto &[c, v] : kv)
+            if (c == code) {
+                value = v;
+                return true;
+            }
+        return false;
+    };
+    {
+        uint32_t b = nodes_at;
+        while (b < nodes_at + 0x40 && le32(d, b) != 1) b += 4;
+        uint32_t a = b;
+        while (a && !node_index.count(a) && size_t(a) + 8 < d.size()) {
+            std::vector<std::pair<uint32_t, uint32_t>> kv;
+            size_t q = size_t(a) + 8;
+            while (le32(d, q) != 1 && q + 8 < d.size() && le32(d, q) < 0x10000) {
+                uint32_t unused;
+                if (!first_of(kv, le32(d, q), unused)) kv.emplace_back(le32(d, q), le32(d, q + 4));
+                q += 8;
+            }
+            node_index[a] = nodes.size();
+            nodes.emplace_back(a, std::move(kv));
+            a = le32(d, size_t(a) + 4);
+        }
+    }
+    auto matrix_at = [&](uint32_t m) {
+        Mat4 out{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        if (m)
+            for (int i = 0; i < 16; ++i) out[i] = f32(d, size_t(m) + 4 * size_t(i));
+        return out;
+    };
+    auto mul = [](const Mat4 &a, const Mat4 &b) {
+        Mat4 out;
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c) {
+                double s = 0.0;
+                for (int k = 0; k < 4; ++k) s += a[r * 4 + k] * b[k * 4 + c];
+                out[r * 4 + c] = s;
+            }
+        return out;
+    };
+    /* the last node starting at or before an address */
+    auto node_before = [&](uint32_t at, uint32_t &start) {
+        bool found = false;
+        for (const auto &[s, kv] : nodes)
+            if (s <= at && (!found || s > start)) {
+                start = s;
+                found = true;
+            }
+        return found;
+    };
+    std::function<Mat4(uint32_t, int)> world = [&](uint32_t start, int depth) {
+        const auto &kv = nodes[node_index.at(start)].second;
+        uint32_t local = 0, parent = 0;
+        Mat4 m = matrix_at(first_of(kv, 3, local) ? local : 0);
+        if (first_of(kv, 0xa, parent) && parent && depth < 32) {
+            uint32_t pstart = parent;
+            const bool found = node_index.count(parent) ? true : node_before(parent, pstart);
+            if (found && pstart != start) m = mul(m, world(pstart, depth + 1));
+        }
+        return m;
+    };
+    std::map<uint32_t, uint32_t> self_of;   /* world slot -> node (the last naming it) */
+    for (const auto &[start, kv] : nodes) {
+        uint32_t w;
+        if (first_of(kv, 6, w)) self_of[w] = start;
+    }
+    std::map<uint32_t, Mat4> world_of;
+    for (const auto &[w, start] : self_of) world_of[w] = world(start, 0);
+
+    std::vector<Sc3Item> items;
+    for (uint32_t a = items_at; a < nodes_at; a += 4) {
+        if (le32(d, a) != 1 || le32(d, size_t(a) + 8) != 4) continue;
+        std::map<uint32_t, std::vector<uint32_t>> kv;
+        for (size_t q = size_t(a) + 8; q < nodes_at && le32(d, q) != 1 && le32(d, q) < 0x40; q += 8)
+            kv[le32(d, q)].push_back(le32(d, q + 4));
+        const auto blocks = kv.find(0xb);
+        if (blocks == kv.end()) continue;
+        for (uint32_t block : blocks->second) {
+            Sc3Item item{block, false, {}};
+            const auto slot = kv.find(6);
+            if (slot != kv.end()) {
+                const auto found = world_of.find(slot->second[0]);
+                if (found != world_of.end()) {
+                    item.has_matrix = true;
+                    item.matrix = found->second;
+                }
+            }
+            const auto node = kv.find(4);
+            if (!item.has_matrix && node != kv.end()) {
+                uint32_t start = 0;
+                if (node_before(node->second[0], start) && node->second[0] - start < 0x100) {
+                    item.has_matrix = true;
+                    item.matrix = world(start, 0);
+                }
+            }
+            items.push_back(item);
+        }
+    }
+    return items;
+}
+
+Vec3 mul_point(const Mat4 &m, const Vec3 &p)
+{
+    return {p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12], p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13],
+            p[0] * m[2] + p[1] * m[6] + p[2] * m[10] + m[14]};
+}
+
+Vec3 mul_normal(const Mat4 &m, const Vec3 &n)
+{
+    const Vec3 r = {n[0] * m[0] + n[1] * m[4] + n[2] * m[8], n[0] * m[1] + n[1] * m[5] + n[2] * m[9],
+                    n[0] * m[2] + n[1] * m[6] + n[2] * m[10]};
+    const double l = std::sqrt(sum3(r[0] * r[0], r[1] * r[1], r[2] * r[2]));
+    return l != 0.0 ? Vec3{r[0] / l, r[1] / l, r[2] / l} : r;
+}
+
+double length3(const Vec3 &p) { return std::sqrt(sum3(p[0] * p[0], p[1] * p[1], p[2] * p[2])); }
+
+/* A position rounded to hundredths, as Python's round(x, 2) (correctly rounded from the exact value): the key the
+   environment overlays are matched to their base sections by. */
+std::string point_key(const Vec3 &p)
+{
+    std::string out;
+    for (double c : p) {
+        char text[64];
+        std::snprintf(text, sizeof text, "%.2f,", c);
+        out += std::strcmp(text, "-0.00,") == 0 ? "0.00," : text;
+    }
+    return out;
+}
+
+struct Sc3Env {
+    uint32_t texture, strength;
+    auto tie() const { return std::tie(texture, strength); }
+    bool operator<(const Sc3Env &o) const { return tie() < o.tie(); }
+    bool operator==(const Sc3Env &o) const { return tie() == o.tie(); }
+};
+
+struct Sc3Key {
+    bool has_texture;
+    uint32_t texture;
+    bool lit, blended, additive;
+    uint32_t clamp;
+    bool tested, has_env;
+    Sc3Env env;
+    auto tie() const
+    {
+        return std::make_tuple(has_texture, has_texture ? texture : 0u, lit, blended, additive, clamp, tested, has_env,
+                               has_env ? env : Sc3Env{0, 0});
+    }
+    bool operator<(const Sc3Key &o) const { return tie() < o.tie(); }
+};
+
+struct Sc3Mesh {
+    uint32_t group;
+    Sc3Key key;
+    std::vector<Strip> strips;
+};
+
+uint64_t reg_or(const std::map<uint32_t, uint64_t> &regs, uint32_t reg, uint64_t otherwise)
+{
+    const auto found = regs.find(reg);
+    return found == regs.end() ? otherwise : found->second;
+}
+
+bool sc3_textured(const Bytes &d, const Sc3Section &s)
+{
+    if (!s.has_texture || !s.texture) return false;
+    const auto regs = gs_registers(d, s.texture);
+    return regs.count(6) || regs.count(7);
+}
+
+/* A section's tiling: tag 3's two floats over (real size / TEX0 slot size); SC2's Xbox stages keep the same factors
+   in their stage records. */
+std::array<double, 2> sc3_uv_scale(const Bytes &d, const Sc3Section &s)
+{
+    if (!s.has_texture) return {1.0, 1.0};
+    const auto regs = gs_registers(d, s.texture);
+    uint64_t t0 = reg_or(regs, 6, 0);
+    if (!t0) t0 = reg_or(regs, 7, 0);
+    if (!t0 || s.fu == 0.0 || s.fv == 0.0) return {1.0, 1.0};
+    const uint32_t real = le32(d, size_t(s.texture) + 12);
+    const uint32_t tw = 1u << ((t0 >> 26) & 15), th = 1u << ((t0 >> 30) & 15);
+    const uint32_t rw = (real & 0xffff) ? (real & 0xffff) : tw, rh = (real >> 16) ? (real >> 16) : th;
+    return {s.fu * tw / rw, s.fv * th / rh};
+}
+
+/* How strongly an overlay adds its environment map, in 16ths: GS ALPHA_1 0x58 adds it times the destination's alpha,
+   the base texture's (the PS2's reflection mask); SC2's environment stage adds it whole, so the map is dimmed by the
+   base texture's mean alpha instead. 0x48 adds it times its own alpha (whole here). */
+uint32_t sc3_env_strength(Ps2Bank3 &bank, uint32_t base, uint32_t blend)
+{
+    if (blend != 0x58) return 16;
+    const auto rows = bank.texture_at(base).rows();
+    uint64_t sum = 0;
+    for (const auto &p : rows) sum += p[3];
+    const uint64_t n = rows.size();
+    const uint64_t s = (sum * 16 + 255 * n / 2) / (255 * n);
+    return uint32_t(std::max<uint64_t>(1, std::min<uint64_t>(16, s)));
+}
+
+std::vector<Sc3Mesh> sc3_sections(const Bytes &d, Ps2Bank3 &bank)
+{
+    std::vector<Sc3Mesh> out;
+    std::map<std::string, std::pair<uint32_t, uint32_t>> overlay;   /* position -> (texture, blend) */
+    for (const Sc3Item &item : sc3_scene(d)) {
+        for (const Sc3Section &sec : sc3_block(d, item.block)) {
+            if (sec.packets.empty()) continue;
+            const uint32_t mode = (sec.has_flags ? sec.flags : 0) & 7;
+            if (mode == 3) {
+                if (sc3_textured(d, sec)) {
+                    const uint32_t blend = uint32_t(reg_or(gs_registers(d, sec.texture), 0x42, 0xa) & 0xff);
+                    for (const Strip &st : sc3_strips(d, sec))
+                        for (const Vertex &v : st)
+                            overlay[point_key(item.has_matrix ? mul_point(item.matrix, v.position) : v.position)] = {sec.texture, blend};
+                }
+                continue;
+            }
+            Sc3Key key{};
+            key.lit = mode == 1;
+            key.has_texture = sc3_textured(d, sec);
+            key.texture = key.has_texture ? sec.texture : 0;
+            const auto regs = sec.has_texture ? gs_registers(d, sec.texture) : std::map<uint32_t, uint64_t>();
+            const uint32_t blend = uint32_t(reg_or(regs, 0x42, 0xa) & 0xff);   /* ALPHA_1: 0xa none, 0x44 alpha, 0x48/0x58 additive */
+            const uint64_t test = reg_or(regs, 0x47, 0x50000);                   /* TEST_1 */
+            key.additive = mode == 5 || blend == 0x48 || blend == 0x58;
+            key.blended = key.additive || blend == 0x44 || ((test & 1) && ((test >> 12) & 3) == 3);
+            key.clamp = uint32_t(reg_or(regs, 8, 0xf) & 0xf);                    /* CLAMP_1: WMS, WMT (1 clamp) */
+            key.tested = (test & 1) && !key.blended;
+            const auto scale = sc3_uv_scale(d, sec);
+            std::vector<Strip> strips = sc3_strips(d, sec);
+            for (Strip &st : strips)
+                for (Vertex &v : st) {
+                    if (item.has_matrix) {
+                        v.position = mul_point(item.matrix, v.position);
+                        v.normal = mul_normal(item.matrix, v.normal);
+                    }
+                    v.uv = {v.uv[0] * scale[0], v.uv[1] * scale[1]};
+                }
+            out.push_back({key.blended ? 1u : 0u, key, std::move(strips)});
+        }
+    }
+    if (overlay.empty()) return out;
+    for (Sc3Mesh &m : out) {
+        if (m.group != 0 || !m.key.has_texture) continue;
+        size_t points = 0;
+        std::vector<std::pair<uint32_t, uint32_t>> hits;
+        for (const Strip &st : m.strips)
+            for (const Vertex &v : st) {
+                ++points;
+                const auto found = overlay.find(point_key(v.position));
+                if (found != overlay.end()) hits.push_back(found->second);
+            }
+        if (!points || hits.size() * 2 < points) continue;
+        /* the overlay most of its corners share (ties: the first met) */
+        std::map<std::pair<uint32_t, uint32_t>, size_t> counts;
+        for (const auto &h : hits) ++counts[h];
+        std::pair<uint32_t, uint32_t> best = hits[0];
+        for (const auto &h : hits)
+            if (counts[h] > counts[best]) best = h;
+        m.key.has_env = true;
+        m.key.env = {best.first, sc3_env_strength(bank, m.key.texture, best.second)};
+    }
+    return out;
+}
+
+uint32_t pow2_at_least(uint32_t n)
+{
+    uint32_t p = 1;
+    while (p < n) p <<= 1;
+    return p;
+}
+
+struct Sc3Image {
+    uint32_t width, height;
+    std::vector<Texel> rows;
+    bool tested;
+    uint32_t flags;
+};
+
+/* a texture at its real size stretched to powers of two, wrapped or clamped as its CLAMP_1 says */
+Sc3Image sc3_image(Ps2Bank3 &bank, uint32_t at, bool tested, uint32_t clamp)
+{
+    const Ps2Texture t = bank.texture_at(at);
+    const auto rows = t.rows();
+    const uint32_t rw = t.width, rh = t.height, sw = pow2_at_least(rw), sh = pow2_at_least(rh);
+    Sc3Image out{sw, sh, {}, tested, 0x2409u | ((clamp & 3) == 1 ? 0x02u : 0u) | (((clamp >> 2) & 3) == 1 ? 0x10u : 0u)};
+    out.rows.reserve(size_t(sw) * sh);
+    for (uint32_t y = 0; y < sh; ++y)
+        for (uint32_t x = 0; x < sw; ++x)
+            out.rows.push_back(rows[size_t(std::min(rh - 1, y * rh / sh)) * rw + std::min(rw - 1, x * rw / sw)]);
+    return out;
+}
+
+int sc3_facing(const Strip &strip)
+{
+    double score = 0.0;
+    bool has = false;
+    for (size_t i = 0; i + 2 < strip.size(); ++i) {
+        const auto tri = triangle(i);
+        const Vertex &a = strip[tri[0]], &b = strip[tri[1]], &c = strip[tri[2]];
+        Vec3 u, w, f, n;
+        for (int k = 0; k < 3; ++k) {
+            u[k] = b.position[k] - a.position[k];
+            w[k] = c.position[k] - a.position[k];
+        }
+        f = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+        for (int k = 0; k < 3; ++k) n[k] = a.normal[k] + b.normal[k] + c.normal[k];
+        if (n[0] != 0.0 || n[1] != 0.0 || n[2] != 0.0) has = true;
+        score += sum3(f[0] * n[0], f[1] * n[1], f[2] * n[2]);
+    }
+    if (!has) return 0;
+    return score >= 0 ? 1 : -1;
+}
+
+Bytes sc3_texture_bank(const std::vector<Sc3Image> &images)
+{
+    const uint32_t count = uint32_t(images.size());
+    const size_t table = 0x14 + 0x24 * size_t(count), data_at = align(table, 0x80);
+    Bytes out = {'V', 'X', 'T', '.', 2, 4, 2, 0};
+    for (uint32_t v : {count, 0x14u, uint32_t(table), 0u}) add32(out, v);
+    Bytes entries, data;
+    for (const Sc3Image &image : images) {
+        uint32_t format;
+        const Bytes pixels = dxt_image(image.rows, image.width, image.height, format);
+        const uint32_t size = image.height << 16 | image.width;
+        for (uint32_t w : {image.flags | (image.tested ? 0x100u : 0u), 0u, size, uint32_t(data_at + data.size()), format,
+                           size, 1u, 0u, 0u})
+            add32(entries, w);
+        data.insert(data.end(), pixels.begin(), pixels.end());
+        pad(data, 0x80);
+    }
+    out.insert(out.end(), entries.begin(), entries.end());
+    out.resize(table);
+    out.resize(data_at);
+    out.insert(out.end(), data.begin(), data.end());
+    return out;
+}
+
+constexpr double SC3_NEAR = 500.0, SC3_FAR = 900.0;   /* SC2's stages end within ~900 (its far plane); SC3's sky reaches ~3900 */
+
+} // namespace
+
+Bytes convert_sc3_stage(const Bytes &d)
+{
+    Ps2Bank3 bank(d, le32(d, 0x24));
+    std::vector<Sc3Mesh> secs = sc3_sections(d, bank);
+    std::stable_sort(secs.begin(), secs.end(), [](const Sc3Mesh &a, const Sc3Mesh &b) { return a.group < b.group; });
+    double top = 0.0;
+    bool any = false;
+    for (const Sc3Mesh &m : secs)
+        for (const Strip &s : m.strips)
+            for (const Vertex &v : s) {
+                const double r = length3(v.position);
+                if (!any || r > top) top = r;
+                any = true;
+            }
+    if (!any) throw Error("a Soulcalibur III stage model with nothing drawn");
+    if (top > SC3_FAR)   /* the far scenery pulled in */
+        for (Sc3Mesh &m : secs)
+            for (Strip &s : m.strips)
+                for (Vertex &v : s) {
+                    const double r = length3(v.position);
+                    if (r <= SC3_NEAR || top <= SC3_NEAR) continue;
+                    const double k = (SC3_NEAR + (r - SC3_NEAR) * (SC3_FAR - SC3_NEAR) / (top - SC3_NEAR)) / r;
+                    v.position = {v.position[0] * k, v.position[1] * k, v.position[2] * k};
+                }
+    std::vector<Sc3Key> materials;
+    std::map<Sc3Key, uint32_t> material_of;
+    for (const Sc3Mesh &m : secs)
+        if (!material_of.count(m.key)) {
+            material_of[m.key] = uint32_t(materials.size());
+            materials.push_back(m.key);
+        }
+    uint16_t groups[3] = {0, 0, 0};
+    for (const Sc3Mesh &m : secs) ++groups[m.group];
+
+    Out out;
+    {
+        Bytes header = {'V', 'M', 'X', '.', 4, 0x10, 13, 0, 0, 0};
+        for (uint32_t v : {1u, uint32_t(groups[0]), uint32_t(groups[1]), uint32_t(groups[2]), 0u, uint32_t(materials.size()), 0u})
+            add16(header, uint16_t(v));
+        header.resize(0x4c);
+        out.put(header);
+    }
+    std::vector<size_t> records;
+    for (size_t k = 0; k < secs.size(); ++k) records.push_back(out.put(Bytes(0x28)));
+    const size_t fields[3] = {0x2c, 0x30, 0x34};
+    for (uint32_t g = 0; g < 3; ++g) {
+        size_t first = out.data.size();
+        for (size_t k = 0; k < secs.size(); ++k)
+            if (secs[k].group == g) {
+                first = records[k];
+                break;
+            }
+        out.u32(fields[g], uint32_t(first));
+    }
+    /* SC2's environment stage record (its Xbox stage 14, material 1): kind 5, scale 1, 1, then its parameters */
+    static const uint8_t env_stage[0x24] = {0x05, 0x00, 0x24, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x80, 0x3f,
+                                            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                            0xcd, 0xcc, 0xcc, 0x3d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    Bytes stages;
+    std::vector<int64_t> stage_at;
+    for (const Sc3Key &m : materials) {
+        if (m.has_texture) {
+            stage_at.push_back(int64_t(stages.size()));
+            add16(stages, 1);
+            add16(stages, 0x24);
+            addf(stages, 1.0f);
+            addf(stages, 1.0f);
+            stages.resize(stages.size() + 0x18);
+            if (m.has_env) stages.insert(stages.end(), env_stage, env_stage + sizeof env_stage);
+        } else {
+            stage_at.push_back(-1);
+        }
+    }
+    for (int i = 0; i < 4; ++i) stages.push_back(0xff);
+    const size_t stage_x = out.put(stages);
+    out.u32(0x20, uint32_t(stage_x));
+    const size_t work_x = out.put(Bytes(8));
+    out.u32(0x28, uint32_t(work_x));
+    out.u32(0x38, uint32_t(out.data.size()));
+    out.align_to(0x10);
+    const size_t node_x = out.data.size();
+    {
+        Bytes node(16);
+        for (float f : {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f}) addf(node, f);
+        node.resize(0x190);
+        out.data.insert(out.data.end(), node.begin(), node.end());
+    }
+    out.u32(0x24, uint32_t(node_x));
+    const size_t material_x = out.data.size();
+    std::vector<Sc3Image> images;
+    std::map<std::tuple<int, uint32_t, uint32_t, uint32_t>, uint32_t> image_of;   /* (env?, texture, clamp or strength, tested) */
+    std::vector<int64_t> slots, env_slots;
+    for (size_t m = 0; m < materials.size(); ++m) {
+        const Sc3Key &k = materials[m];
+        const uint32_t w0 = 0x10000000u | (k.blended ? 0u : 0x08000000u) | (k.lit ? 0u : 0x20000000u) | (k.lit ? 1u : 0u);
+        const uint32_t w1 = (k.additive ? 2u : (k.blended ? 1u : 0u)) | (k.has_env ? 0x20u : 0u);
+        uint32_t sp[3] = {0, 0, 0};
+        if (stage_at[m] >= 0) {
+            sp[0] = uint32_t(stage_x + size_t(stage_at[m]));
+            sp[1] = k.has_env ? uint32_t(stage_x + size_t(stage_at[m]) + 0x24) : 0u;
+        }
+        if (k.has_env) {
+            const auto key = std::make_tuple(1, k.env.texture, k.env.strength, 0u);
+            if (!image_of.count(key)) {
+                image_of[key] = uint32_t(images.size());
+                Sc3Image image = sc3_image(bank, k.env.texture, false, 0xf);
+                if (k.env.strength < 16)
+                    for (Texel &p : image.rows)
+                        for (int c = 0; c < 3; ++c) p[c] = uint8_t(p[c] * k.env.strength / 16);
+                images.push_back(std::move(image));
+            }
+            env_slots.push_back(image_of[key]);
+        } else {
+            env_slots.push_back(-1);
+        }
+        if (k.has_texture) {
+            const auto key = std::make_tuple(0, k.texture, k.clamp, uint32_t(k.tested));
+            if (!image_of.count(key)) {
+                image_of[key] = uint32_t(images.size());
+                images.push_back(sc3_image(bank, k.texture, k.tested, k.clamp));
+            }
+            slots.push_back(image_of[key]);
+        } else {
+            slots.push_back(-1);
+        }
+        Bytes record;
+        for (uint32_t w : {w0, w1, 0u, 0u, 0u, sp[0], sp[1], sp[2]}) add32(record, w);
+        const float amb[4] = {k.lit ? 0.f : 1.f, k.lit ? 0.f : 1.f, k.lit ? 0.f : 1.f, 0.f};
+        const float dif[4] = {k.lit ? 1.f : 0.f, k.lit ? 1.f : 0.f, k.lit ? 1.f : 0.f, 1.f};
+        for (float f : amb) addf(record, f);
+        for (float f : dif) addf(record, f);
+        for (int i = 0; i < 4; ++i) addf(record, 0.f);
+        out.data.insert(out.data.end(), record.begin(), record.end());
+    }
+    out.u32(0x1c, uint32_t(material_x));
+    out.u32(work_x + 4, uint32_t(material_x));
+    for (size_t k = 0; k < secs.size(); ++k) {
+        using VKey = std::tuple<Vec3, Vec3, uint32_t, std::array<double, 2>>;
+        std::map<VKey, uint32_t> local;
+        uint32_t vertices = 0;
+        Bytes buf;
+        std::vector<std::pair<int, std::vector<uint32_t>>> ids_of;
+        for (const Strip &s : secs[k].strips) {
+            std::vector<uint32_t> ids;
+            for (const Vertex &v : s) {
+                /* (a vertex with a NaN is its own, as in the Python, where no two NaNs are equal) */
+                bool nan = std::isnan(v.uv[0]) || std::isnan(v.uv[1]);
+                for (int c = 0; c < 3; ++c) nan = nan || std::isnan(v.position[c]) || std::isnan(v.normal[c]);
+                const VKey key{v.position, v.normal, v.colour, v.uv};
+                const auto found = nan ? local.end() : local.find(key);
+                if (found != local.end()) {
+                    ids.push_back(found->second);
+                    continue;
+                }
+                if (!nan) local.emplace(key, vertices);
+                ids.push_back(vertices++);
+                for (double c : v.position) addf(buf, float(c));
+                for (double c : v.normal) addf(buf, float(c));
+                add32(buf, v.colour);
+                for (double c : v.uv) addf(buf, float(c));
+                add32(buf, 0);
+            }
+            const int f = sc3_facing(s);
+            if (f == 0) {
+                ids_of.emplace_back(1, ids);
+                ids_of.emplace_back(-1, ids);
+            } else {
+                ids_of.emplace_back(f, std::move(ids));
+            }
+        }
+        if (vertices > 0xffff) throw Error("a Soulcalibur III stage section over 65535 vertices");
+        const size_t buffer_x = out.put(buf, 0x10);
+        std::vector<Vec3> pts;
+        for (size_t i = 0; i < vertices; ++i) pts.push_back({f32(buf, i * 40), f32(buf, i * 40 + 4), f32(buf, i * 40 + 8)});
+        if (pts.empty()) pts.push_back({0.0, 0.0, 0.0});
+        Vec3 centre;
+        for (int c = 0; c < 3; ++c) {
+            double s = 0.0;
+            for (const Vec3 &p : pts) s += p[c];
+            centre[c] = s / double(pts.size());
+        }
+        double radius = 0.0;
+        bool first = true;
+        for (const Vec3 &p : pts) {
+            const double dx = p[0] - centre[0], dy = p[1] - centre[1], dz = p[2] - centre[2];
+            const double r = std::sqrt(sum3(dx * dx, dy * dy, dz * dz));
+            if (first || r > radius) radius = r;
+            first = false;
+        }
+        Bytes bounds;
+        for (double c : centre) addf(bounds, float(c));
+        addf(bounds, float(radius));
+        const size_t bounds_x = out.put(bounds, 0x10);
+        const auto seq = join(ids_of);
+        Bytes indices;
+        for (uint32_t i : seq) add16(indices, uint16_t(i));
+        const size_t idx_x = out.put(indices, 0x10);
+        Bytes record;
+        for (uint32_t w : {0u, uint32_t(seq.size()), uint32_t(node_x), uint32_t(material_x + 0x50 * size_t(material_of[secs[k].key])),
+                           uint32_t(idx_x), uint32_t(buffer_x), 0u, 0u, 0u, uint32_t(bounds_x)})
+            add32(record, w);
+        std::copy(record.begin(), record.end(), out.data.begin() + long(records[k]));
+    }
+    const size_t bank_x = out.put(sc3_texture_bank(images), 0x400);
+    out.u32(0x18, uint32_t(bank_x));
+    for (size_t m = 0; m < slots.size(); ++m) {
+        if (slots[m] >= 0) out.u32(material_x + 0x50 * m + 8, uint32_t(bank_x + 0x14 + 0x24 * size_t(slots[m])));
+        if (env_slots[m] >= 0) out.u32(material_x + 0x50 * m + 12, uint32_t(bank_x + 0x14 + 0x24 * size_t(env_slots[m])));
+    }
+    const uint32_t stamp = le32(d, 0x34);
+    const size_t stamp_x = out.put(stamp ? slice(d, stamp, 0x28) : Bytes(0x28), 0x10);
+    out.u32(0x48, uint32_t(stamp_x));
+    out.align_to(0x80);
+    return out.data;
+}
+
+std::vector<std::array<uint8_t, 3>> render_sc3_stage(const Bytes &d, uint32_t width, uint32_t height,
+                                                     const std::array<double, 3> &eye, const std::array<double, 3> &target,
+                                                     double hfov)
+{
+    Ps2Bank3 bank(d, le32(d, 0x24));
+    std::vector<Sc3Mesh> secs = sc3_sections(d, bank);
+    struct Tex {
+        bool ok;
+        uint32_t w, h;
+        std::vector<Texel> rows;
+    };
+    std::map<uint32_t, Tex> textures;
+    auto tex = [&](uint32_t at) -> const Tex & {
+        auto found = textures.find(at);
+        if (found == textures.end()) {
+            Tex t{false, 0, 0, {}};
+            try {
+                const Ps2Texture p = bank.texture_at(at);
+                t = {true, p.width, p.height, p.rows()};
+            } catch (const std::exception &) {
+            }
+            found = textures.emplace(at, std::move(t)).first;
+        }
+        return found->second;
+    };
+    /* the camera: right, up, forward */
+    Vec3 f = {target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
+    double n = length3(f);
+    f = {f[0] / n, f[1] / n, f[2] / n};
+    const Vec3 up = {0.0, 1.0, 0.0};
+    Vec3 r = {up[1] * f[2] - up[2] * f[1], up[2] * f[0] - up[0] * f[2], up[0] * f[1] - up[1] * f[0]};
+    n = length3(r);
+    r = {r[0] / n, r[1] / n, r[2] / n};
+    const Vec3 u = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
+    const double w = width, h = height;
+    const double focal = (w / 2) / std::tan(hfov * (PI / 180.0) / 2);
+    const double nearest = 0.1;
+    std::vector<std::array<uint8_t, 3>> colour(size_t(width) * height, {0, 0, 0});
+    std::vector<double> depth(size_t(width) * height, 1e30);
+    auto project = [&](const Vec3 &p) {
+        const Vec3 q = {p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]};
+        return Vec3{sum3(q[0] * r[0], q[1] * r[1], q[2] * r[2]), sum3(q[0] * u[0], q[1] * u[1], q[2] * u[2]),
+                    sum3(q[0] * f[0], q[1] * f[1], q[2] * f[2])};
+    };
+    auto trunc = [](double x) { return int64_t(x); };   /* Python's int() */
+    auto floor_mod = [](int64_t a, int64_t m) { return ((a % m) + m) % m; };
+    std::vector<size_t> order(secs.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return secs[a].group < secs[b].group; });
+    for (size_t k : order) {
+        const Sc3Mesh &m = secs[k];
+        const Tex *t = nullptr;
+        if (m.key.has_texture) {
+            const Tex &found = tex(m.key.texture);
+            if (found.ok) t = &found;
+        }
+        for (const Strip &st : m.strips)
+            for (size_t i = 0; i + 2 < st.size(); ++i) {
+                const auto tri = triangle(i);
+                const Vertex *vs[3] = {&st[tri[0]], &st[tri[1]], &st[tri[2]]};
+                Vec3 cam[3];
+                for (int j = 0; j < 3; ++j) cam[j] = project(vs[j]->position);
+                if (std::min({cam[0][2], cam[1][2], cam[2][2]}) < nearest) continue;   /* (no clipping: a picture, not a frame) */
+                double sx[3], sy[3];
+                for (int j = 0; j < 3; ++j) {
+                    sx[j] = w / 2 + cam[j][0] * focal / cam[j][2];
+                    sy[j] = h / 2 - cam[j][1] * focal / cam[j][2];
+                }
+                const int64_t x0 = std::max<int64_t>(0, trunc(std::min({sx[0], sx[1], sx[2]})));
+                const int64_t x1 = std::min<int64_t>(int64_t(width) - 1, trunc(std::max({sx[0], sx[1], sx[2]})) + 1);
+                const int64_t y0 = std::max<int64_t>(0, trunc(std::min({sy[0], sy[1], sy[2]})));
+                const int64_t y1 = std::min<int64_t>(int64_t(height) - 1, trunc(std::max({sy[0], sy[1], sy[2]})) + 1);
+                if (x0 > x1 || y0 > y1) continue;
+                const double area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+                if (std::fabs(area) < 1e-9 || (x1 - x0) * (y1 - y0) > int64_t(width) * height * 4) continue;
+                double iz[3], uvz[3][2], cols[3][4];
+                for (int j = 0; j < 3; ++j) {
+                    iz[j] = 1.0 / cam[j][2];
+                    uvz[j][0] = vs[j]->uv[0] * iz[j];
+                    uvz[j][1] = vs[j]->uv[1] * iz[j];
+                    const uint32_t c = vs[j]->colour;   /* (B, G, R, A, as the Python takes them) */
+                    cols[j][0] = c & 0xff;
+                    cols[j][1] = (c >> 8) & 0xff;
+                    cols[j][2] = (c >> 16) & 0xff;
+                    cols[j][3] = (c >> 24) & 0xff;
+                }
+                for (int64_t py = y0; py <= y1; ++py) {
+                    const double cy = double(py) + 0.5;
+                    for (int64_t px = x0; px <= x1; ++px) {
+                        const double cx = double(px) + 0.5;
+                        const double w0 = ((sx[1] - cx) * (sy[2] - cy) - (sx[2] - cx) * (sy[1] - cy)) / area;
+                        const double w1 = ((sx[2] - cx) * (sy[0] - cy) - (sx[0] - cx) * (sy[2] - cy)) / area;
+                        const double w2 = 1.0 - w0 - w1;
+                        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                        const double zi = w0 * iz[0] + w1 * iz[1] + w2 * iz[2];
+                        const double z = 1.0 / zi;
+                        const size_t at = size_t(py) * width + size_t(px);
+                        if (z >= depth[at]) continue;
+                        Texel tc = {255, 255, 255, 255};
+                        if (t) {
+                            const double tu = (w0 * uvz[0][0] + w1 * uvz[1][0] + w2 * uvz[2][0]) * z;
+                            const double tv = (w0 * uvz[0][1] + w1 * uvz[1][1] + w2 * uvz[2][1]) * z;
+                            const int64_t ty = floor_mod(trunc(tv * t->h), t->h), tx = floor_mod(trunc(tu * t->w), t->w);
+                            tc = t->rows[size_t(ty) * t->w + size_t(tx)];
+                        }
+                        double vc[4];
+                        for (int c = 0; c < 4; ++c) vc[c] = w0 * cols[0][c] + w1 * cols[1][c] + w2 * cols[2][c];
+                        int rgb[3];
+                        for (int c = 0; c < 3; ++c) rgb[c] = int(std::min<int64_t>(255, trunc(tc[c] * vc[c] / 255)));
+                        double a = (tc[3] / 255.0) * vc[3] / 255;
+                        auto &old = colour[at];
+                        if (m.key.additive) {
+                            const double s = std::min(a, 1.0);
+                            for (int c = 0; c < 3; ++c) old[c] = uint8_t(std::min<int64_t>(255, old[c] + trunc(rgb[c] * s)));
+                        } else if (m.key.blended) {
+                            if (a < 0.02) continue;
+                            a = std::min(a, 1.0);
+                            for (int c = 0; c < 3; ++c) old[c] = uint8_t(trunc(old[c] * (1 - a) + rgb[c] * a));
+                            if (a > 0.5) depth[at] = z;
+                        } else {
+                            if (m.key.tested && tc[3] < 64) continue;
+                            for (int c = 0; c < 3; ++c) old[c] = uint8_t(rgb[c]);
+                            depth[at] = z;
+                        }
+                    }
+                }
+            }
+    }
+    return colour;
 }
 
 } // namespace guest

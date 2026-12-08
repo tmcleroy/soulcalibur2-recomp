@@ -159,4 +159,38 @@ Ps2Texture Ps2Bank::texture_at(size_t at) { return Ps2Texture(data_, at, memory(
 
 Ps2Texture Ps2Bank::texture(uint32_t k) { return texture_at(base_ + table_.at(k)); }
 
+
+Ps2Bank3::Ps2Bank3(const Bytes &data, size_t base) : data_(data), base_(base)
+{
+    const uint32_t lists = data.at(base + 4), count = data.at(base + 5);
+    const uint32_t lists_at = le32(data, base + 8), table_at = le32(data, base + 12);
+    for (uint32_t k = 0; k < count; ++k) table_.push_back(le32(data, base + table_at + 4 * size_t(k)) & ~0xfu);
+    for (uint32_t k = 0; k < lists; ++k) {
+        std::vector<uint32_t> chain;
+        size_t at = lists_at + 20 * size_t(k);
+        for (int guard = 0; guard < 256; ++guard) {
+            chain.push_back(le32(data, base + at));
+            const uint32_t next = le32(data, base + at + 4);
+            if (!next) break;
+            at = next;
+        }
+        lists_.push_back(std::move(chain));
+    }
+}
+
+const GsMemory &Ps2Bank3::memory(uint32_t list, uint32_t phase)
+{
+    auto &slot = memories_[{list, phase}];
+    if (!slot) {
+        if (list >= lists_.size() || phase >= lists_[list].size() || lists_.empty() || lists_[0].empty())
+            throw Error("a texture names an upload phase the bank has not");
+        slot = std::make_unique<GsMemory>();
+        if (list || phase) run_calls(data_, lists_[0][0], *slot, base_);
+        run_calls(data_, lists_[list][phase], *slot, base_);
+    }
+    return *slot;
+}
+
+Ps2Texture Ps2Bank3::texture_at(size_t at) { return Ps2Texture(data_, at, memory(data_.at(at + 9), data_.at(at + 11) >> 4)); }
+
 } // namespace guest

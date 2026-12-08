@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* The port of tools/guests/build_guest.py: the same root.olk out. */
 #include "build.h"
+#include "sc3.h"
 
 #include "motion.h"
 #include "profiles.h"
@@ -597,8 +598,11 @@ static void check_root_size(const DiscFile &disc, const char *which, uint64_t wa
 }
 
 void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const DiscFile *ps2, const std::string &output,
-                       const Progress &progress)
+                       const Progress &progress, const DiscFile *sc3)
 {
+    if (sc3 && sc3->game_id != SC3_ID)
+        throw Error("the Soulcalibur III disc is " + (sc3->game_id.empty() ? std::string("another disc") : sc3->game_id) +
+                    ", not Soulcalibur III (USA, " + SC3_ID + ")");
     if (gamecube && gamecube->game_id != GAMECUBE_ID)
         throw Error("the GameCube disc is " + gamecube->game_id + ", not Soulcalibur II (USA, " + GAMECUBE_ID + ")");
     if (ps2 && !ps2->game_id.empty() && ps2->game_id != PS2_ID)
@@ -607,7 +611,7 @@ void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const Dis
     if (ps2) check_root_size(*ps2, "PlayStation 2", PS2_ROOT_SIZE);
     const Olnk xroot(xbox.read, 0);
     int done = 0;
-    const int total = (gamecube ? 20 : 0) + (ps2 ? 20 : 0) + 2;
+    const int total = (gamecube ? 20 : 0) + (ps2 ? 20 : 0) + (sc3 ? int(sc3_stage_count()) : 0) + 2;
     auto step = [&]() {
         if (progress) progress(++done, total);
     };
@@ -721,6 +725,15 @@ void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const Dis
     e2.at(5) = build_pack(icons, pack_alignment(x2.bytes(5)));
     e2.at(9) = append_p8(large9, large9_new);
     large10.at(0) = append_p8(large10.at(0), large10_new);
+    /* Soulcalibur III's stages (sc3.h): their pictures after every other in the select's bank, their stages after
+       the disc's /3 entries, their music beside the file */
+    std::vector<Bytes> sc3_music;
+    if (sc3) {
+        const Olnk x3 = xroot.child(3);
+        auto [e3, t3] = entries_of(x3);
+        add_sc3_stages(*sc3, large10.at(0), e3, t3, sc3_music, step);
+        top.at(3) = build_olnk(e3, t3, x3.alignment(), x3.time());
+    }
     e2.at(10) = build_pack(large10, pack_alignment(x2.bytes(10)));
     top.at(4) = build_olnk(e4, t4, x4.alignment(), x4.time());
     for (Bytes &title : titles) {
@@ -735,9 +748,11 @@ void build_guests_root(const DiscFile &xbox, const DiscFile *gamecube, const Dis
     t2.push_back(t2.at(layout.ui(344)));
     top.at(2) = build_olnk(e2, t2, x2.alignment(), x2.time());
     step();
-    const std::string stamp = output + ".version";
+    const std::string stamp = output + ".version", music = output + ".sc3-music";
     std::remove(stamp.c_str()); // (no stamp while the file is being replaced)
+    std::remove(music.c_str());
     write_file(build_olnk(top, top_times, xroot.alignment(), xroot.time()), output);
+    if (sc3) write_afs(music, sc3_music);
     {
         std::FILE *f = std::fopen(stamp.c_str(), "wb");
         if (!f) throw Error("couldn't write " + stamp);
