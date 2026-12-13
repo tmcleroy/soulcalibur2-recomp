@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 Shadows that no longer flicker on slower computers, a steadier speed on the Steam Deck, anisotropic filtering and
 anti-aliasing, a borderless window, the opening movie and the widescreen effects as they should be, and a launcher that
