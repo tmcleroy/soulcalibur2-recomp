@@ -64,7 +64,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: git submodule update --init --depth 1 third_party/doa2u-re
-      - run: brew install ninja sdl3 shaderc spirv-cross
+      - run: brew install ninja shaderc spirv-cross
+      # (SDL as the releases ship it, not Homebrew's newest: 3.4.22 refuses a bump-mapped draw the runtime's tests make)
+      - name: SDL 3.4.16
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sdl.tar.gz" https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz
+          echo "7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68  $RUNNER_TEMP/sdl.tar.gz" | shasum -a 256 -c -
+          tar xzf "$RUNNER_TEMP/sdl.tar.gz" -C "$RUNNER_TEMP"
+          cmake -S "$RUNNER_TEMP/SDL3-3.4.16" -B "$RUNNER_TEMP/sdl-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl"
+          cmake --build "$RUNNER_TEMP/sdl-build" --target install
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/sdl" >> "$GITHUB_ENV"
       - name: The shared runtime's tests
         run: |
           cmake -S third_party/doa2u-re/recomp-runtime -B build/runtime-tests -G Ninja
