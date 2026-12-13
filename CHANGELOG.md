@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Shadows that no longer flicker on slower computers, a steadier speed on the Steam Deck, anisotropic filtering and
+anti-aliasing, a borderless window, the opening movie and the widescreen effects as they should be, and a launcher that
+can start with the computer.
+
 - **Fighters' shadows on slower machines** (issue #78): the game fades its shadows out when a frame runs past the Xbox's
   budget, and it measured the computer's frame times, so on the Steam Deck and older PCs the shadows went faint or
   flickered. They now stay as dark as on a console at full speed.
@@ -29,6 +33,15 @@
 - **Steadier speed on the Steam Deck.** Shaders are kept once made (shader-cache beside the settings), so the
   hitches the first time a fighter, stage or effect appears happen only on the very first launch, not every launch
   (issue #182). The game thread also does a little less work in fights.
+- **Windows: no empty console window behind the game** (issue #203): closing that window ended the game, and the launcher
+  then called it a crash ("stopped with code -1073741510"). It no longer opens, and a game ended from outside counts as
+  quit (recomp-common #187).
+- **Shoulder buttons change tabs** (the launcher's Controllers page, on as before): off, LB and RB no longer change the
+  tab in the launcher and the in-game menu, for sticks and cabinets whose game buttons are wired to them.
+- **In-game menu**: a name or choice too long for its row scrolls while it is the one chosen, long descriptions scroll,
+  and Training and Cheats have Reset all at the top.
+- **Launcher**: the search box is at the top of Settings, the buttons come right after Connected on the Controllers page,
+  and the open tab is marked by its underline alone.
 
 ## 1.1.0
 
