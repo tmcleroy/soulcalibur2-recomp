@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Launcher: messages from the developer**: news about the port (online play being down, say) in a strip like the new
+  version's, with Dismiss until the launcher is next opened, or for good with "Do not show again". Read from GitHub when
+  the launcher opens, with the update check, and switched off with it.
+
 ## 1.2.0
 
 Shadows that no longer flicker on slower computers, a steadier speed on the Steam Deck, anisotropic filtering and
