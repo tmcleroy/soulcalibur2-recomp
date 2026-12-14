@@ -76,3 +76,19 @@ upstream as its own PR:
 The lifter gets every bound address as `--manual-functions`
 (`tools/build_game.py`), so tail jumps into replaced SDK functions go
 through the runtime's lookup instead of running the converted original.
+
+## The recording thread
+
+The game's threads are fibers on one host thread, which also ran the draw adapter, the presenter and the graphics
+driver. The shared presenter (`d3d_presenter_inline.cpp`) now hands clears, draws and copies to a second thread, which
+looks up their textures and pipelines and encodes them while the game makes the rest of the frame. The present waits
+for it and runs on the game's thread as before (SDL wants the window's thread for it), so no frame of delay is added.
+`RECOMP_RENDER_THREAD=0` turns it off; it is on by default on Linux and macOS only.
+
+A queued draw has its own copy of its vertices; its textures are read from guest memory by that thread. So whatever
+tells the game that the GPU is through with memory has to wait for it first (`recomp_d3d_presenter_flush` with wait,
+which waits until the draws are read, not until they are encoded): locks, `BlockOnFence`, `InsertCallback`, and a
+saved state about to be loaded. A failed draw is told by a later command, or by that wait.
+
+`RECOMP_PERF_COUNTER=1` prints how long the game waits for it a frame. Count that wait when measuring: the game
+thread's CPU time alone makes the thread look better than it is.

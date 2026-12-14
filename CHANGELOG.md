@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Less work for the processor in a fight** (issues #78, #182, #202): the game's main thread has about a third less to
+  do for each frame, for processors that could not keep up. Vertices are gathered, and the Xbox's SSE loads and stores
+  made, without a function call for every few bytes; and on Linux and macOS the drawing is prepared on a second thread
+  while the game makes the rest of the frame, with no frame of delay added (`RECOMP_RENDER_THREAD=0` turns that off,
+  `=1` tries it on Windows and Android).
 - **Launcher: messages from the developer**: news about the port (online play being down, say) in a strip like the new
   version's, with Dismiss until the launcher is next opened, or for good with "Do not show again". Read from GitHub when
   the launcher opens, with the update check, and switched off with it.

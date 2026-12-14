@@ -1598,11 +1598,17 @@ static uint32_t declaration_layout(uint32_t object, bool program)
         fvf += bits[i] == 0x100u ? 0x100u : 0u;
         fvf |= bits[i] == 0x100u ? 0u : bits[i];
         packed = packed && stream[r] == 0u && offset[r] == at;
+        at += slots[i].size;
+        /* (attributes side by side in one stream are copied as one) */
+        if (gather.count != 0u && gather.part[gather.count - 1u].stream == stream[r] &&
+            gather.part[gather.count - 1u].offset + gather.part[gather.count - 1u].size == offset[r]) {
+            gather.part[gather.count - 1u].size += slots[i].size;
+            continue;
+        }
         gather.part[gather.count].stream = stream[r];
         gather.part[gather.count].offset = offset[r];
         gather.part[gather.count].size = slots[i].size;
         ++gather.count;
-        at += slots[i].size;
     }
     gather.active = !packed;
     return fvf;
@@ -1612,6 +1618,38 @@ static uint32_t declaration_fvf(uint32_t object)
 {
     return declaration_layout(object, false);
 }
+
+/* `count` records of `size` bytes each, `from_stride` apart, copied `to_stride` apart (the source's may overlap).
+   Vertices go through here an attribute at a time, 4 to 12 bytes each: as a library call apiece that was 475,000
+   calls a frame in a fight, about a quarter of the game thread. Each size is a loop of its own, so the compiler
+   makes plain loads and stores of it. The builtin: _FORTIFY_SOURCE=3 (Ubuntu's default) checks a memcpy into malloced
+   memory at run time, which is a call again. */
+#define COPY_RECORDS(bytes) \
+    case bytes: \
+        for (uint32_t i = 0u; i < count; ++i, to += to_stride, from += from_stride) \
+            __builtin_memcpy(to, from, bytes); \
+        return;
+static void copy_records(uint8_t *restrict to, size_t to_stride, const uint8_t *restrict from, size_t from_stride,
+    size_t size, uint32_t count)
+{
+    switch (size) {
+    COPY_RECORDS(4u)
+    COPY_RECORDS(8u)
+    COPY_RECORDS(12u)
+    COPY_RECORDS(16u)
+    COPY_RECORDS(20u)
+    COPY_RECORDS(24u)
+    COPY_RECORDS(28u)
+    COPY_RECORDS(32u)
+    COPY_RECORDS(36u)
+    COPY_RECORDS(40u)
+    COPY_RECORDS(44u)
+    COPY_RECORDS(48u)
+    default:
+        for (uint32_t i = 0u; i < count; ++i, to += to_stride, from += from_stride) memcpy(to, from, size);
+    }
+}
+#undef COPY_RECORDS
 
 /* FVF-ordered copies of the vertices first..first+count-1 from the streams. */
 static uint8_t *gather_vertices(uint32_t first, uint32_t count, uint32_t stride)
@@ -1627,8 +1665,7 @@ static uint8_t *gather_vertices(uint32_t first, uint32_t count, uint32_t stride)
             recomp_stop(2, "d3d8:gather-stream:%u", gather.part[p].stream);
         const uint8_t *source = recomp_memory(base + (uint64_t)first * step + gather.part[p].offset,
             (size_t)(count - 1u) * step + gather.part[p].size);
-        for (uint32_t v = 0u; v < count; ++v)
-            memcpy(out + (size_t)v * stride + at, source + (size_t)v * step, gather.part[p].size);
+        copy_records(out + at, stride, source, step, gather.part[p].size, count);
         at += gather.part[p].size;
     }
     return out;
@@ -1986,28 +2023,6 @@ static void general_fixed_stages(uint32_t device, const RecompD3dVertexLayout *l
    shortcut: a set two stages read through different matrices keeps its UVs
    (none seen), as do COUNT3 and projected flags; a generated stage with
    other flags, or with no room for another set, keeps the UV set it named. */
-/* `count` records of `size` bytes each, `from_stride` apart, copied `to_stride` apart (the source's may overlap). A
-   vertex at a time through memcpy was a library call per vertex, a seventh of the game thread in a fight on the Steam
-   Machine: records of whole 32-bit words are copied a word at a time, inlined. */
-static void copy_records(uint8_t *to, size_t to_stride, const uint8_t *from, size_t from_stride, size_t size,
-    uint32_t count)
-{
-    if (size % 4u != 0u) {
-        for (uint32_t i = 0u; i < count; ++i) memcpy(to + (size_t)i * to_stride, from + (size_t)i * from_stride, size);
-        return;
-    }
-    const size_t words = size / 4u;
-    for (uint32_t i = 0u; i < count; ++i) {
-        uint8_t *record = to + (size_t)i * to_stride;
-        const uint8_t *source = from + (size_t)i * from_stride;
-        for (size_t w = 0u; w < words; ++w) {
-            uint32_t word;
-            memcpy(&word, source + w * 4u, sizeof word);
-            memcpy(record + w * 4u, &word, sizeof word);
-        }
-    }
-}
-
 static uint8_t *transform_texcoords(uint32_t device, const RecompD3dVertexLayout *layout,
     RecompD3dPresenterDrawCommand *draw)
 {
@@ -2091,7 +2106,7 @@ static uint8_t *transform_texcoords(uint32_t device, const RecompD3dVertexLayout
             float uv[2];
             memcpy(uv, vertex + layout->texcoord_offset + set * 8u, sizeof uv);
             const float st[2] = {uv[0] * m[0] + uv[1] * m[4] + m[8], uv[0] * m[1] + uv[1] * m[5] + m[9]};
-            memcpy(vertex + layout->texcoord_offset + set * 8u, st, sizeof st);
+            __builtin_memcpy(vertex + layout->texcoord_offset + set * 8u, st, sizeof st); /* (copy_records: no checked call) */
         }
         if (generated_count == 0u) continue;
         float p[3], n[3] = {0.0f, 0.0f, 0.0f}, e[3], c[3] = {0.0f, 0.0f, 0.0f};
@@ -2121,7 +2136,7 @@ static uint8_t *transform_texcoords(uint32_t device, const RecompD3dVertexLayout
             float st[2] = {vector[0] * m[0] + vector[1] * m[4] + vector[2] * m[8] + m[12],
                 vector[0] * m[1] + vector[1] * m[5] + vector[2] * m[9] + m[13]};
             if (!isfinite(st[0]) || !isfinite(st[1])) st[0] = st[1] = 0.0f;
-            memcpy(vertex + layout->stride + g * 8u, st, sizeof st);
+            __builtin_memcpy(vertex + layout->stride + g * 8u, st, sizeof st);
         }
     }
     for (uint32_t g = 0u; g < generated_count; ++g)
