@@ -27,6 +27,7 @@
 0x00031000 keep keep             # sc2_hooks.c:1059
 0x000318c1 keep constant         # d3d8_draw_adapter.c:571
 0x00032630 0x00032f00 exact            # sc2_hooks.c:35
+0x00032850 0x00033120 manual          # d3d8_adapter.c:889
 0x000331b0 0x00033a80 exact            # sc2_hooks.c:31
 0x000343fd keep keep             # sc2_hooks.c:91
 0x000344d0 0x00034d30 exact            # sc2_hooks.c:50

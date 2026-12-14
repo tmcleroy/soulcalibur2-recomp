@@ -19,6 +19,8 @@ void recomp_d3d8_target(RecompD3dPresenterTarget *target);
 /* The guest address of the device's own depth buffer. */
 uint32_t recomp_d3d8_main_depth_data(void);
 void recomp_d3d8_submit(const RecompD3dPresenterCommand *command);
+/* Waits until every draw so far has read the guest memory it names. */
+void recomp_d3d8_wait_draws(void);
 bool recomp_d3d8_draw_has_coverage(const RecompD3dPresenterDrawCommand *draw);
 void recomp_d3d8_release_memory(uint32_t base, uint32_t size);
 void recomp_d3d8_invalidate_textures(uint32_t base, uint32_t size);

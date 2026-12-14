@@ -1436,6 +1436,12 @@ int main(int argc, char **argv)
         std::filesystem::create_directories(cache, error);
         if (!error) setenv("RECOMP_SHADER_CACHE", cache.u8string().c_str(), 1);
     }
+    /* Draws recorded on a thread of their own while the game makes the rest of the frame (d3d_presenter_inline.cpp).
+       On Linux and macOS, where it has been tried; elsewhere RECOMP_RENDER_THREAD=1 asks for it, and =0 here leaves
+       it off. */
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
+    if (std::getenv("RECOMP_RENDER_THREAD") == nullptr) setenv("RECOMP_RENDER_THREAD", "1", 1);
+#endif
     sc2::InstallMenu(settingsPath, menuShot);
     if (!exportPictures.empty()) sc2::ExportPicturesAt(exportPictures);
     sc2::SetShader(shader);
