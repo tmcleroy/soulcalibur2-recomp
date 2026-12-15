@@ -83,7 +83,8 @@ The game's threads are fibers on one host thread, which also ran the draw adapte
 driver. The shared presenter (`d3d_presenter_inline.cpp`) now hands clears, draws and copies to a second thread, which
 looks up their textures and pipelines and encodes them while the game makes the rest of the frame. The present waits
 for it and runs on the game's thread as before (SDL wants the window's thread for it), so no frame of delay is added.
-`RECOMP_RENDER_THREAD=0` turns it off; it is on by default on Linux and macOS only.
+`RECOMP_RENDER_THREAD=0` turns it off; it is on by default on Linux, macOS and Windows (not Android), and does nothing
+with Windows' Direct3D 11 presenter.
 
 A queued draw has its own copy of its vertices; its textures are read from guest memory by that thread. So whatever
 tells the game that the GPU is through with memory has to wait for it first (`recomp_d3d_presenter_flush` with wait,
