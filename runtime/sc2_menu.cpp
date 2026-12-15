@@ -216,7 +216,7 @@ void NoteSlot(int slot, const std::vector<uint32_t> &frame, uint32_t width, uint
     /* (a reminder, not a screenshot: the shape inside 192 x 192, each pixel the average of those it covers; the
        frame's pixels are 0xAARRGGBB, the menu's 0xAABBGGRR) */
     const uint32_t box = recomp::slots::kThumbWidth;
-    const uint32_t tw = width >= height ? std::min(box, width) : std::max(1u, std::min(box, width) * width / height);
+    const uint32_t tw = width >= height ? std::min(box, width) : std::max(1u, std::min(box, height) * width / height);
     const uint32_t th = width >= height ? std::max(1u, tw * height / width) : std::min(box, height);
     info.picture.width = static_cast<int>(tw);
     info.picture.height = static_cast<int>(th);
@@ -841,6 +841,7 @@ void Run(bool scripted)
         pad = recomp_input_host_pad_buttons();
         /* (Quit to launcher's key or button, as the menu's Quit game; not while typing a code) */
         if (!scripted && !typing_code && menu.Listening() < 0 && QuitPressed(menu_keys)) recomp_stop(0, "quit-button");
+        (void)StatePressed(); /* (read here too: a state button held as the menu closes is no press in the game) */
         if (scripted) {
             if (script < shot.keys.size()) {
                 switch (shot.keys[script++]) {
