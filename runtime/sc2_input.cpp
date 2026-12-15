@@ -100,4 +100,21 @@ bool QuitPressed(const uint8_t *sampled)
     return press.Step(recomp::QuitHeld(g_bindings, table, keys, RECOMP_INPUT_SCANCODE_COUNT, g_players));
 }
 
+unsigned StatePressed()
+{
+    static recomp::StatePresses presses;
+    const recomp::BindTable &table = BindingTable();
+    bool keys[RECOMP_INPUT_SCANCODE_COUNT] = {};
+    for (const recomp::BindAction &state : recomp::kStateActions) {
+        const int action = recomp::ActionNamed(table, state.name);
+        if (action < 0) continue;
+        for (int player = 0; player < table.players && player < recomp::kBindMaxPlayers; ++player) {
+            const SDL_Scancode key = g_bindings.key[player][action];
+            if (key == SDL_SCANCODE_UNKNOWN || key >= RECOMP_INPUT_SCANCODE_COUNT) continue;
+            if (recomp_input_scancode_held(key)) keys[key] = true;
+        }
+    }
+    return presses.Step(g_bindings, table, keys, RECOMP_INPUT_SCANCODE_COUNT, g_players);
+}
+
 } // namespace sc2
