@@ -1013,6 +1013,8 @@ static bool sampleNetplay(std::uint32_t port, RecompInputGamepad *gamepad)
 
 static bool sampleInput(std::uint32_t port, RecompInputGamepad *gamepad)
 {
+    /* Quit to launcher (the Controllers page's key or button): quits as the menu's Quit game does */
+    if (port == 0u && !scriptedInputOnly && sc2::QuitPressed(nullptr)) recomp_stop(0, "quit-button");
     if (netplay) {
         if (sampleNetplay(port, gamepad)) return true;
         if (netplay && netConnected) return false; // (no controllers 3 and 4 in a match)

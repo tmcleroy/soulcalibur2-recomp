@@ -786,6 +786,8 @@ void Run(bool scripted)
         unsigned pressed = 0u;
         SampleMenuKeys();
         pad = recomp_input_host_pad_buttons();
+        /* (Quit to launcher's key or button, as the menu's Quit game; not while typing a code) */
+        if (!scripted && !typing_code && menu.Listening() < 0 && QuitPressed(menu_keys)) recomp_stop(0, "quit-button");
         if (scripted) {
             if (script < shot.keys.size()) {
                 switch (shot.keys[script++]) {

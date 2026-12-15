@@ -43,6 +43,8 @@ const Control kControls[] = {
     {"start", "Start", SDL_SCANCODE_RETURN, {SDL_GAMEPAD_BUTTON_START, -1}},
     /* Unbound unless chosen: a gamepad's Back opens the in-game menu (sc2_menu.cpp). */
     {"back", "Back", SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    /* Last, unbound unless chosen: recomp-common's Quit to launcher (sc2_input.cpp's QuitPressed). */
+    {recomp::kQuitAction.name, recomp::kQuitAction.title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
 };
 constexpr int kControlCount = static_cast<int>(sizeof kControls / sizeof kControls[0]);
 
