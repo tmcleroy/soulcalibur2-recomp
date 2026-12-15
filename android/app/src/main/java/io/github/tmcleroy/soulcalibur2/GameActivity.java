@@ -166,9 +166,19 @@ public class GameActivity extends SDLActivity {
     // starts afresh, as the program does elsewhere with execv: runtime/runner.cpp startAgain). The new one answers the
     // launcher in this one's place.
     public boolean startAgain(String[] arguments) {
+        return startAs(getIntent().getStringExtra(EXTRA_LIBRARY), arguments);
+    }
+
+    // The same with another library (its id: lib<id>.so): a disc of the other release, given to that release's
+    // program (runtime/runner.cpp handToOtherRelease). False if the app has no such library.
+    public boolean startAs(String library, String[] arguments) {
+        if (!new File(getApplicationInfo().nativeLibraryDir, "lib" + library + ".so").isFile()) {
+            Log.w("soulcalibur2", "no library " + library);
+            return false;
+        }
         Intent intent = getIntent();
         final Intent again = new Intent(this, next());
-        again.putExtra(EXTRA_LIBRARY, intent.getStringExtra(EXTRA_LIBRARY));
+        again.putExtra(EXTRA_LIBRARY, library);
         again.putExtra(EXTRA_ARGUMENTS, arguments);
         again.putExtra(EXTRA_FOLDER, intent.getStringExtra(EXTRA_FOLDER));
         again.putExtra(EXTRA_LOG, intent.getStringExtra(EXTRA_LOG));

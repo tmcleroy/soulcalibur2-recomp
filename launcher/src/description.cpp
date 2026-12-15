@@ -252,8 +252,8 @@ const launcher::Description &launcher::describe() {
         d.notice = GuestNotice;
         d.file_heading = "GAME FILES";
 #ifdef __ANDROID__
-        d.file_intro = "Choose your own copy of the game: an image of your Soulcalibur II (USA) Xbox disc (.iso). "
-                       "It is copied into the app's folder, where the game reads it.";
+        d.file_intro = "Choose your own copy of the game: an image of your Soulcalibur II Xbox disc (.iso), USA or "
+                       "Europe. It is copied into the app's folder, where the game reads it.";
 #else
         d.file_intro = "Choose your own copy of the game: an image of your Soulcalibur II Xbox disc (.iso), USA or Europe, "
                        "or the Default.xbe among the disc's files. It stays where it is: the launcher and the game "

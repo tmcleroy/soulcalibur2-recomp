@@ -35,7 +35,7 @@ public class LauncherActivity extends SDLActivity {
     private int nextSlot = 0;
     private volatile int result = 0;
     private volatile String lastGameLog = null;
-    private String gameProcess = "";  // the game's process (AndroidManifest.xml: :game0 to :game3) and when it began
+    private String gameProcess = "";  // the game's processes' name before the slot (AndroidManifest.xml: :game0 to :game3) and when it began
     private long gameStarted;
     private volatile String imported = "";
     private volatile long importCopiedBytes = 0;
@@ -146,7 +146,7 @@ public class LauncherActivity extends SDLActivity {
     // Starts the game whose library is lib<library>.so, with these arguments, in its folder, its output to log
     public boolean startGame(String library, String[] arguments, String folder, String log) {
         final Intent intent = new Intent(this, SLOTS[nextSlot]);
-        gameProcess = getPackageName() + ":game" + nextSlot;
+        gameProcess = getPackageName() + ":game";
         gameStarted = System.currentTimeMillis();
         nextSlot = (nextSlot + 1) % SLOTS.length;
         intent.putExtra(GameActivity.EXTRA_LIBRARY, library);
@@ -312,14 +312,25 @@ public class LauncherActivity extends SDLActivity {
             return;
         }
         android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
-        android.app.ApplicationExitInfo found = null;
+        android.app.ApplicationExitInfo found = null, handedOn = null;
         for (int tries = 0; tries < 20 && found == null; tries++) {
             try {
                 for (android.app.ApplicationExitInfo info : manager.getHistoricalProcessExitReasons(getPackageName(), 0, 8)) {
-                    if (process.equals(info.getProcessName()) && info.getTimestamp() >= started) {
-                        found = info;
-                        break;
+                    // (the newest of the game's processes since it started: online play and a European disc start
+                    // it again in the next one, GameActivity.startAs, the one before ending with status 0; that
+                    // one is the answer only if no other comes)
+                    String name = info.getProcessName();
+                    if (name == null || !name.startsWith(process) || info.getTimestamp() < started) {
+                        continue;
                     }
+                    if (info.getReason() == android.app.ApplicationExitInfo.REASON_EXIT_SELF && info.getStatus() == 0) {
+                        if (handedOn == null) {
+                            handedOn = info;
+                        }
+                        continue;
+                    }
+                    found = info;
+                    break;
                 }
             } catch (Exception e) {
                 Log.w("soulcalibur2", "exit reasons: " + e);
@@ -333,6 +344,9 @@ public class LauncherActivity extends SDLActivity {
                 }
             }
         }
+        if (found == null) {
+            found = handedOn;
+        }
         try (java.io.PrintWriter out = new java.io.PrintWriter(new java.io.FileWriter(log, true))) {
             if (found == null) {
                 out.println("soulcalibur2: the system has no record of why the game ended");
@@ -340,8 +354,9 @@ public class LauncherActivity extends SDLActivity {
             }
             final int reason = found.getReason();
             final String name = reasonName(reason);
-            out.println("soulcalibur2: the system ended the game: " + name + " (status " + found.getStatus() + "): "
-                + found.getDescription());
+            final String words = found.getDescription() == null ? "" : found.getDescription();
+            out.println("soulcalibur2: the system ended the game: " + name + " (status " + found.getStatus() + ")"
+                + (words.isEmpty() ? "" : ": " + words));
             out.println("soulcalibur2: the game's memory then: pss " + found.getPss() / 1024 + " MB, rss "
                 + found.getRss() / 1024 + " MB; the device's now: " + memoryNow());
             if (reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
@@ -362,7 +377,7 @@ public class LauncherActivity extends SDLActivity {
                     out.println("soulcalibur2: the system's report of it couldn't be read: " + e);
                 }
             }
-            out.println("recomp stop: android:" + name + " " + found.getDescription());
+            out.println("recomp stop: android:" + name + (words.isEmpty() ? "" : " " + words));
         } catch (Exception e) {
             Log.w("soulcalibur2", "exit reason into the log: " + e);
         }

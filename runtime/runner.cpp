@@ -886,7 +886,14 @@ static std::vector<std::string> argsAgain()
 [[noreturn]] static void handToOtherRelease()
 {
 #if defined(__ANDROID__)
-    std::fprintf(stderr, "recomp runner: this app plays Soulcalibur II (%s) only\n", SC2_PAL ? "Europe" : "USA");
+    /* (the other release's library, libsoulcalibur2-pal.so or libsoulcalibur2.so, in a new process) */
+    const char *other = SC2_PAL ? "soulcalibur2" : "soulcalibur2-pal";
+    std::fprintf(stderr, "recomp runner: this is Soulcalibur II (%s): handed to %s\n", SC2_PAL ? "USA" : "Europe", other);
+    std::fflush(stderr);
+    if (sc2_android_start_again(runnerArgs, other)) std::_Exit(0);
+    std::fprintf(stderr, "recomp runner: this app has no Soulcalibur II (%s) program (lib%s.so)\n",
+                 SC2_PAL ? "USA" : "Europe", other);
+    std::fprintf(stderr, "recomp stop: no-%s-program\n", SC2_PAL ? "usa" : "european");
     std::_Exit(1);
 #else
     const std::filesystem::path self = std::filesystem::u8path(runnerPath);

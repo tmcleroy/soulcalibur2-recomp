@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Android plays the European disc**: the launcher took it, but the app held only the USA game, which quit as soon
+  as Play was pressed ("stopped with code -1"). The app now has the European game too, with its Language feature.
+- **Android: why the game stopped**, when it ends with no word of its own: the system's reason (out of memory, a crash
+  and the like) is written to the game's log and named in the launcher's message.
 - **Quit to launcher, one key or button**: the launcher's Controllers page has a new row for it, empty until you give it
   one. Pressed, the game quits at once and the launcher is back, as the menu's Quit game does.
 - **The mouse pointer hides while it is still**: two seconds after it last moved, in the game; it comes back as soon as
