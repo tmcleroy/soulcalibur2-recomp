@@ -20,6 +20,7 @@
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
 #include "../recomp-common/crt_picture.h"
+#include "../recomp-common/idle_cursor.h"
 #include "../recomp-common/icon.h"
 #include "../assets/icon/icon_png.h"
 
@@ -426,8 +427,14 @@ std::mutex mouse_lock;
 std::vector<SDL_Event> mouse_events;
 std::atomic<bool> mouse_wanted{false};
 
+/* The mouse pointer hidden while it is still (recomp-common's idle_cursor.h). Every SDL event passes the watch below on
+   the presenter's pump, the same thread as OnPresent's frames and the menu's loops, which say each frame whether
+   something that takes the mouse (the menu, the CRT picture) is open. */
+recomp::sdl::IdleMouse idle_mouse;
+
 bool SDLCALL MouseWatch(void *, SDL_Event *event)
 {
+    idle_mouse.Event(*event);
     if ((event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) || event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
         event->type == SDL_EVENT_KEY_UP || event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
         std::lock_guard<std::mutex> hold(hotkey_lock);
@@ -642,6 +649,7 @@ void RunCrtPicture(RecompD3dPresenter *presenter, uint32_t width, uint32_t heigh
     SampleMenuKeys();
     for (size_t i = 0; i < kWays; ++i) before[i] = held(ways[i], recomp_input_host_pad_buttons()); /* (the press that chose it) */
     while (adjust.IsOpen()) {
+        idle_mouse.Frame(true);
         SampleMenuKeys();
         const uint64_t pad = recomp_input_host_pad_buttons();
         for (size_t i = 0; i < kWays && adjust.IsOpen(); ++i) {
@@ -774,6 +782,7 @@ void Run(bool scripted)
         }
     };
     while (menu.IsOpen()) {
+        idle_mouse.Frame(true);
         unsigned pressed = 0u;
         SampleMenuKeys();
         pad = recomp_input_host_pad_buttons();
@@ -1052,6 +1061,7 @@ void OnPresent(uint32_t swap_counter)
 {
     SetWindowIcons(swap_counter);
     WatchEvents();
+    idle_mouse.Frame(false); /* (the game takes no mouse; the menu's own loops keep it) */
     DumpRam(swap_counter);
     SkipOpening();
     ApplyTraining(swap_counter);
