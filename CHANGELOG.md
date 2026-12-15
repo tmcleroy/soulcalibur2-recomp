@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The mouse pointer hides while it is still**: two seconds after it last moved, in the game; it comes back as soon as
+  the mouse moves, and stays while the menu or the CRT picture adjustment is open.
+
 ## 1.3.0
 
 A steady 60 frames a second in a fight on the Steam Deck, and less work for the processor on every system: the drawing
