@@ -308,7 +308,7 @@ void Configure()
     config.value = [](size_t feature) {
         if (feature >= menu_features.size()) {
             const size_t k = feature - menu_features.size();
-            return k < shader_rows.size() ? shader_rows[k].steps.IndexOf(shader_values[k]) : 0;
+            return k < shader_rows.size() && k < shader_values.size() ? shader_rows[k].steps.IndexOf(shader_values[k]) : 0;
         }
         return FeatureValue(Features()[menu_features[feature]].name);
     };
@@ -316,7 +316,9 @@ void Configure()
         if (feature >= menu_features.size()) {
             /* (a Shader settings row: in the picture from the next frame, and kept for its preset) */
             const size_t k = feature - menu_features.size();
-            if (k >= shader_rows.size() || shader_listed_key.empty() || shader_listed_key != shader_asked_key) return;
+            if (k >= shader_rows.size() || k >= shader_values.size() || k >= shader_parameters.size() || shader_listed_key.empty() ||
+                shader_listed_key != shader_asked_key)
+                return;
             shader_values[k] = shader_rows[k].steps.ValueAt(value);
             recomp_d3d_set_shader_parameter(shader_parameters[k].name.c_str(), shader_values[k]);
             if (!settings_path.empty()) {
