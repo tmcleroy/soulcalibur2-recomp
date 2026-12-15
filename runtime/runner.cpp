@@ -1149,6 +1149,11 @@ int main(int argc, char **argv)
         runnerArgs.assign(argv + 1, argv + argc);
     }
     recomp_install_host_diagnostics();
+#ifdef __ANDROID__
+    /* (on a phone each line goes into the log as it is written: the system may end the process with no warning,
+       and lines still held back were lost with it, as a tester's log of one line showed) */
+    setvbuf(stderr, nullptr, _IONBF, 0);
+#endif
     recomp_d3d_frame_breakdown = recomp_kernel_thread_times;
     std::string xbePath, discRoot, expectStop, milestoneLog, settingsPath, storageRoot, discImage, menuShot, exportPictures;
     std::vector<std::string> discFiles;

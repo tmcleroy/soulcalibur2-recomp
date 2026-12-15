@@ -44,8 +44,28 @@ public class GameActivity extends SDLActivity {
         } catch (ErrnoException e) {
             Log.w("soulcalibur2", "setenv: " + e);
         }
+        logJavaErrors(text(intent.getStringExtra(EXTRA_LOG)));
         setResult(RESULT_FIRST_USER);
         super.onCreate(savedInstanceState);
+    }
+
+    // An error on the Java side ends the process with no word in the game's log (the system's report goes only to adb
+    // logcat): it is written there first, then handled as before
+    private static void logJavaErrors(String log) {
+        if (log.isEmpty()) {
+            return;
+        }
+        final Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try (java.io.PrintWriter out = new java.io.PrintWriter(new java.io.FileWriter(log, true))) {
+                out.println("soulcalibur2: Java error on thread " + thread.getName() + ":");
+                error.printStackTrace(out);
+            } catch (Exception ignored) {
+            }
+            if (before != null) {
+                before.uncaughtException(thread, error);
+            }
+        });
     }
 
     // For tests: NAME=VALUE lines of env.txt in the app's folder on the shared storage (adb push), set for the game
