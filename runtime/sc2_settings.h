@@ -61,6 +61,11 @@ std::string ShaderPreset(int choice, const std::string &settings_path);
    (sc2_input.cpp). */
 void ApplyBindings(const std::string &path);
 
+/* Quit to launcher's key or button (the Controllers page's, bound to nothing until chosen) went down just now: true
+   once per press, not for one held as the game started. `sampled` is the menu's own key sample
+   (recomp_input_scancode_sample), nullptr in play. The caller quits as the menu's Quit game does. */
+bool QuitPressed(const uint8_t *sampled);
+
 } // namespace sc2
 
 #endif

@@ -6,6 +6,7 @@
 #include "sc2_settings.h"
 
 #include "input_host_win32.h"
+#include "input_keyboard_win32.h"
 
 #include <cstdio>
 #include <cstring>
@@ -13,6 +14,9 @@
 namespace sc2 {
 
 namespace {
+
+recomp::Bindings g_bindings;                                   // (settings.ini's, as ApplyBindings read them)
+SDL_Gamepad *g_players[recomp::kBindMaxPlayers] = {};          // (each player's own gamepad, AssignPads')
 
 recomp::PadChoices &PadChoices()
 {
@@ -39,6 +43,7 @@ void AssignPads(SDL_Gamepad *const *seats, uint32_t count, SDL_Gamepad **ports)
     }
     recomp::AssignPads(PadChoices(), seats, seatCount, portCount, players);
     for (int port = 0; port < portCount; ++port) ports[port] = players[port];
+    std::memcpy(g_players, players, sizeof g_players);
 }
 
 } // namespace
@@ -56,6 +61,7 @@ void ApplyBindings(const std::string &path)
     };
     const recomp::BindTable &table = BindingTable();
     const recomp::Bindings bindings = recomp::LoadBindings(path, table);
+    g_bindings = bindings;
     RecompInputHostLayout layout;
     for (uint32_t port = 0; port < RECOMP_INPUT_PORT_COUNT; ++port) {
         for (uint32_t control = 0; control < RECOMP_INPUT_CONTROL_COUNT; ++control)
@@ -76,6 +82,22 @@ void ApplyBindings(const std::string &path)
     recomp_input_host_set_layout(&layout);
     PadChoices() = recomp::LoadPadChoices(path);
     recomp_input_host_set_assign(AssignPads);
+}
+
+bool QuitPressed(const uint8_t *sampled)
+{
+    static recomp::QuitPress press;
+    const recomp::BindTable &table = BindingTable();
+    bool keys[RECOMP_INPUT_SCANCODE_COUNT] = {};
+    const int action = recomp::QuitActionOf(table);
+    if (action >= 0) {
+        for (int player = 0; player < table.players && player < recomp::kBindMaxPlayers; ++player) {
+            const SDL_Scancode key = g_bindings.key[player][action];
+            if (key == SDL_SCANCODE_UNKNOWN || key >= RECOMP_INPUT_SCANCODE_COUNT) continue;
+            keys[key] = sampled ? sampled[key] != 0u : recomp_input_scancode_held(key);
+        }
+    }
+    return press.Step(recomp::QuitHeld(g_bindings, table, keys, RECOMP_INPUT_SCANCODE_COUNT, g_players));
 }
 
 } // namespace sc2

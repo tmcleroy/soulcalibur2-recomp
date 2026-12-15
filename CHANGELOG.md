@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Quit to launcher, one key or button**: the launcher's Controllers page has a new row for it, empty until you give it
+  one. Pressed, the game quits at once and the launcher is back, as the menu's Quit game does.
 - **Less work for the processor in a fight** (issues #78, #182, #202): the game's main thread has about a third less to
   do for each frame, for processors that could not keep up. Vertices are gathered, and the Xbox's SSE loads and stores
   made, without a function call for every few bytes; and on Linux and macOS the drawing is prepared on a second thread
