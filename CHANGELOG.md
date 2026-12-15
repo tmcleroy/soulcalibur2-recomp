@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The mouse pointer hides while it is still**: two seconds after it last moved, in the game; it comes back as soon as
+  the mouse moves, and stays while the menu or the CRT picture adjustment is open.
 - **Less work for the processor in a fight** (issues #78, #182, #202): the game's main thread has about a third less to
   do for each frame, for processors that could not keep up. Vertices are gathered, and the Xbox's SSE loads and stores
   made, without a function call for every few bytes; and on Linux and macOS the drawing is prepared on a second thread
