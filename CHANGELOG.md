@@ -10,6 +10,9 @@
   as it has been on Linux and macOS since 1.3.0. South France Mansion, Ostrheinsburg Chapel, Eurydice Shrine and
   Ayutthaya dropped to 55-57 on a 4-core processor with the graphics card mostly idle; the game's own thread now has
   about a fifth less to do there. `RECOMP_RENDER_THREAD=0` turns it off.
+- **A shorter wait at the end of each frame** (issue #214): a frame's vertices go straight into the graphics card's
+  upload memory instead of being copied there in one go at the end of the frame, while the game waited. In a South
+  France Mansion fight that wait is about a fifth shorter.
 
 ## 1.3.0
 
