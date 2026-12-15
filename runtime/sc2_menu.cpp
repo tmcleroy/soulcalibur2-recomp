@@ -19,6 +19,7 @@
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
+#include "../recomp-common/shader_params.h"
 #include "../recomp-common/crt_picture.h"
 #include "../recomp-common/idle_cursor.h"
 #include "../recomp-common/icon.h"
@@ -65,6 +66,38 @@ recomp::Bindings bindings;
 std::string settings_path;
 /* The Shader feature's choice (SetShader) */
 int shader_choice;
+/* The Shader settings page: the drawing preset's own settings (recomp-common/shader_params.h; the runtime's list, d3d_shader_preset.h),
+   their values (the player's kept ones, else the preset's) and the key they are kept by in settings.ini (the Shader choice
+   they were made for: the page's rows are of the preset that draws now, which a Shader changed in the open menu
+   draws only once the game runs again, so such rows are left alone until the menu is opened again) */
+std::vector<recomp::shaders::Parameter> shader_parameters;
+std::vector<float> shader_values;
+std::vector<recomp::shaders::Row> shader_rows;
+std::string shader_asked_key, shader_listed_key;
+unsigned shader_generation;
+
+/* The runtime's parameters again when its preset has changed (each present, and as the menu opens), with the kept
+   values set in it. The list is the chain's, which the presenter made at a present: its values go to the next. */
+void ReadShaderParameters()
+{
+    unsigned count = 0;
+    if (recomp_d3d_shader_parameters(nullptr, 0, &count) == shader_generation) return;
+    std::vector<RecompD3dShaderParameter> list(count);
+    unsigned now = 0;
+    shader_generation = recomp_d3d_shader_parameters(list.data(), count, &now);
+    list.resize(std::min(count, now));
+    shader_parameters.clear();
+    for (const RecompD3dShaderParameter &one : list)
+        shader_parameters.push_back({one.name, one.description, one.value, one.minimum, one.maximum, one.step});
+    shader_listed_key = shader_asked_key;
+    recomp::Ini ini(settings_path);
+    if (!settings_path.empty()) ini.load();
+    shader_values = recomp::shaders::Values(ini, shader_listed_key, shader_parameters);
+    for (size_t i = 0; i < shader_parameters.size(); ++i)
+        if (shader_values[i] != shader_parameters[i].initial)
+            recomp_d3d_set_shader_parameter(shader_parameters[i].name.c_str(), shader_values[i]);
+}
+
 /* The features the menu offers (those that work while playing): their places in Features() */
 std::vector<size_t> menu_features;
 
@@ -264,8 +297,36 @@ void Configure()
         config.features.push_back({MenuCategory(features[i].category), features[i].title, features[i].description,
             features[i].choices});
     }
-    config.value = [](size_t feature) { return FeatureValue(Features()[menu_features[feature]].name); };
+    /* The Shader settings page's rows, after the features' (feature numbers from menu_features.size() on) */
+    ReadShaderParameters();
+    shader_rows = recomp::shaders::RowsOf(shader_parameters);
+    shader_rows.resize(std::min(shader_rows.size(), shader_values.size()));
+    for (const recomp::shaders::Row &row : shader_rows)
+        config.features.push_back({recomp::shaders::kParametersPage, row.title, row.description, row.steps.labels});
+    config.pages.push_back({recomp::shaders::kParametersPage, layout::kDisplay,
+        recomp::shaders::kParametersPageDescription, false});
+    config.value = [](size_t feature) {
+        if (feature >= menu_features.size()) {
+            const size_t k = feature - menu_features.size();
+            return k < shader_rows.size() ? shader_rows[k].steps.IndexOf(shader_values[k]) : 0;
+        }
+        return FeatureValue(Features()[menu_features[feature]].name);
+    };
     config.setValue = [](size_t feature, int value) {
+        if (feature >= menu_features.size()) {
+            /* (a Shader settings row: in the picture from the next frame, and kept for its preset) */
+            const size_t k = feature - menu_features.size();
+            if (k >= shader_rows.size() || shader_listed_key.empty() || shader_listed_key != shader_asked_key) return;
+            shader_values[k] = shader_rows[k].steps.ValueAt(value);
+            recomp_d3d_set_shader_parameter(shader_parameters[k].name.c_str(), shader_values[k]);
+            if (!settings_path.empty()) {
+                recomp::Ini ini(settings_path);
+                ini.load();
+                recomp::shaders::Keep(ini, shader_listed_key, shader_parameters[k], shader_values[k]);
+                ini.save();
+            }
+            return;
+        }
         const size_t index = menu_features[feature];
         SetFeatureValue(Features()[index].name, value);
         /* Kept for the next start, as the launcher keeps it (not the dummy: this run's) */
@@ -375,6 +436,10 @@ void Configure()
         recomp::SetPreset(preset, features, "enhanced");
         std::vector<int> defaults = recomp::FeatureValues(preset, features);
         config.defaultValue = [defaults = std::move(defaults)](size_t feature) {
+            if (feature >= menu_features.size()) {
+                const size_t k = feature - menu_features.size();
+                return k < shader_rows.size() ? shader_rows[k].steps.initial : 0; /* (the preset's own value) */
+            }
             const size_t index = menu_features[feature];
             return index < defaults.size() ? defaults[index] : 0;
         };
@@ -1143,6 +1208,7 @@ void OnPresent(uint32_t swap_counter)
     SetWindowIcons(swap_counter);
     WatchEvents();
     idle_mouse.Frame(false); /* (the game takes no mouse; the menu's own loops keep it) */
+    ReadShaderParameters();  /* (a new shader's kept settings) */
     DumpRam(swap_counter);
     SkipOpening();
     ApplyTraining(swap_counter);
@@ -1247,6 +1313,7 @@ double GameSpeed()
 void SetShader(int choice)
 {
     shader_choice = choice;
+    shader_asked_key = ShaderKey(choice, settings_path);
     recomp_d3d_set_shader_preset(ShaderPreset(choice, settings_path).c_str());
 }
 
