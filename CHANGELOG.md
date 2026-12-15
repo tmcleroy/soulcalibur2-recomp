@@ -4,11 +4,20 @@
 
 - **Quit to launcher, one key or button**: the launcher's Controllers page has a new row for it, empty until you give it
   one. Pressed, the game quits at once and the launcher is back, as the menu's Quit game does.
+- **The mouse pointer hides while it is still**: two seconds after it last moved, in the game; it comes back as soon as
+  the mouse moves, and stays while the menu or the CRT picture adjustment is open.
+
+## 1.3.0
+
+A steady 60 frames a second in a fight on the Steam Deck, and less work for the processor on every system: the drawing
+is now prepared on a second thread on Linux and macOS.
+
 - **Less work for the processor in a fight** (issues #78, #182, #202): the game's main thread has about a third less to
-  do for each frame, for processors that could not keep up. Vertices are gathered, and the Xbox's SSE loads and stores
-  made, without a function call for every few bytes; and on Linux and macOS the drawing is prepared on a second thread
-  while the game makes the rest of the frame, with no frame of delay added (`RECOMP_RENDER_THREAD=0` turns that off,
-  `=1` tries it on Windows and Android).
+  do for each frame, for processors that could not keep up. On a Steam Deck a test fight that missed about 50 frames in
+  1.2.0, its start dipping to 47, now holds 60, on a third less power. Vertices are gathered, and the Xbox's SSE loads
+  and stores made, without a function call for every few bytes; and on Linux and macOS the drawing is prepared on a
+  second thread while the game makes the rest of the frame, with no frame of delay added (`RECOMP_RENDER_THREAD=0` turns
+  that off, `=1` tries it on Windows and Android).
 - **Launcher: messages from the developer**: news about the port (online play being down, say) in a strip like the new
   version's, with Dismiss until the launcher is next opened, or for good with "Do not show again". Read from GitHub when
   the launcher opens, with the update check, and switched off with it.
