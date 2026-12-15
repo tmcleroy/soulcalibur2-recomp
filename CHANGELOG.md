@@ -6,7 +6,7 @@
   one. Pressed, the game quits at once and the launcher is back, as the menu's Quit game does.
 - **The mouse pointer hides while it is still**: two seconds after it last moved, in the game; it comes back as soon as
   the mouse moves, and stays while the menu or the CRT picture adjustment is open.
-- **Windows: the heavier stages hold 60** (issue #214): the drawing is now prepared on a second thread on Windows too,
+- **Windows: less work for the processor on the heavier stages** (issue #214): the drawing is now prepared on a second thread on Windows too,
   as it has been on Linux and macOS since 1.3.0. South France Mansion, Ostrheinsburg Chapel, Eurydice Shrine and
   Ayutthaya dropped to 55-57 on a 4-core processor with the graphics card mostly idle; the game's own thread now has
   about a fifth less to do there. `RECOMP_RENDER_THREAD=0` turns it off.
