@@ -1439,9 +1439,10 @@ int main(int argc, char **argv)
         if (!error) setenv("RECOMP_SHADER_CACHE", cache.u8string().c_str(), 1);
     }
     /* Draws recorded on a thread of their own while the game makes the rest of the frame (d3d_presenter_inline.cpp).
-       On Linux and macOS, where it has been tried; elsewhere RECOMP_RENDER_THREAD=1 asks for it, and =0 here leaves
+       On Linux, macOS and Windows (on Windows the heavier stages, South France Mansion above all, missed frames on a
+       4-core processor without it: issue #214); on Android RECOMP_RENDER_THREAD=1 asks for it, and =0 here leaves
        it off. */
-#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__) || defined(_WIN32)
     if (std::getenv("RECOMP_RENDER_THREAD") == nullptr) setenv("RECOMP_RENDER_THREAD", "1", 1);
 #endif
     sc2::InstallMenu(settingsPath, menuShot);
