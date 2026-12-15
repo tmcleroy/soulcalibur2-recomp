@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 A steady 60 frames a second in a fight on the Steam Deck, and less work for the processor on every system: the drawing
 is now prepared on a second thread on Linux and macOS.
