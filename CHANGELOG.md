@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 Shader settings while playing, save states and quit from a gamepad button, the reverb back in the sound, the
 European disc on Android, and less waiting on the heavier stages.
