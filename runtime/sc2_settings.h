@@ -66,6 +66,10 @@ void ApplyBindings(const std::string &path);
    (recomp_input_scancode_sample), nullptr in play. The caller quits as the menu's Quit game does. */
 bool QuitPressed(const uint8_t *sampled);
 
+/* The save-state keys and buttons the player chose (Controllers page), pressed now: recomp::kStateSave, kStateLoad,
+   kStateSlotPrev and kStateSlotNext, each once per press (recomp-common's StatePresses). For play, the menu closed. */
+unsigned StatePressed();
+
 } // namespace sc2
 
 #endif

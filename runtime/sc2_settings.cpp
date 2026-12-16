@@ -43,6 +43,11 @@ const Control kControls[] = {
     {"start", "Start", SDL_SCANCODE_RETURN, {SDL_GAMEPAD_BUTTON_START, -1}},
     /* Unbound unless chosen: a gamepad's Back opens the in-game menu (sc2_menu.cpp). */
     {"back", "Back", SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    /* Unbound unless chosen: save states without the menu (sc2_input.cpp's StatePressed; F5, F9, F6 and F7 always do). */
+    {recomp::kStateActions[0].name, recomp::kStateActions[0].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    {recomp::kStateActions[1].name, recomp::kStateActions[1].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    {recomp::kStateActions[2].name, recomp::kStateActions[2].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    {recomp::kStateActions[3].name, recomp::kStateActions[3].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
     /* Last, unbound unless chosen: recomp-common's Quit to launcher (sc2_input.cpp's QuitPressed). */
     {recomp::kQuitAction.name, recomp::kQuitAction.title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
 };
