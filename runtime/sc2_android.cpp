@@ -279,14 +279,17 @@ extern "C" void sc2_android_frame(void)
     }
 }
 
-bool sc2_android_start_again(const std::vector<std::string> &args)
+bool sc2_android_start_again(const std::vector<std::string> &args, const char *library)
 {
     // GameActivity.startAgain(String[]): the game in a new process with these arguments, its result the launcher's
+    // (startAs(String, String[]) for another library)
     JNIEnv *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
     jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
     if (!env || !activity) return false;
     jclass activity_class = env->GetObjectClass(activity);
-    jmethodID start_again = activity_class ? env->GetMethodID(activity_class, "startAgain", "([Ljava/lang/String;)Z") : nullptr;
+    jmethodID start_again = !activity_class ? nullptr
+        : library ? env->GetMethodID(activity_class, "startAs", "(Ljava/lang/String;[Ljava/lang/String;)Z")
+                  : env->GetMethodID(activity_class, "startAgain", "([Ljava/lang/String;)Z");
     if (!start_again) {
         if (env->ExceptionCheck()) env->ExceptionClear();
         if (activity_class) env->DeleteLocalRef(activity_class);
@@ -315,8 +318,12 @@ bool sc2_android_start_again(const std::vector<std::string> &args)
         env->SetObjectArrayElement(arguments, static_cast<jsize>(i), arg);
         env->DeleteLocalRef(arg);
     }
-    const bool started = env->CallBooleanMethod(activity, start_again, arguments) != JNI_FALSE;
+    jstring library_name = library ? env->NewStringUTF(library) : nullptr;
+    const bool started = (library && !library_name) ? false
+        : (library ? env->CallBooleanMethod(activity, start_again, library_name, arguments)
+                   : env->CallBooleanMethod(activity, start_again, arguments)) != JNI_FALSE;
     if (env->ExceptionCheck()) env->ExceptionClear();
+    if (library_name) env->DeleteLocalRef(library_name);
     env->DeleteLocalRef(arguments);
     env->DeleteLocalRef(string_class);
     env->DeleteLocalRef(activity_class);
