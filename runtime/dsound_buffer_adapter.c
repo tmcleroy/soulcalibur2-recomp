@@ -205,11 +205,15 @@ static void apply_routing(Buffer *buffer)
     if (!recomp_dsound_mix_matrices(&mix, channels, recomp_audio_output_speakers(), headroom, dry, wet)) {
         recomp_stop(2, "dsound:signal-route-unbound");
     }
-    /* SC2 sends every sound to bin 10 but downloads no DSP image: with no
-       effect there the APU's send is silent, so the wet share is dropped. */
+    /* SC2 sends every sound to bin 10, its I3DL2 reverb's input once its DSP image (dspimg, effect 7) is
+       downloaded; with no effect there the APU's send is silent, so the wet share is dropped. */
     if (!sc2_dsound_reverb_loaded()) memset(wet, 0, sizeof wet);
-    if (!recomp_audio_output_set_voice_routing((uint32_t)(buffer - buffers), channels, dry, wet)) {
-        recomp_stop(2, "dsound:routing-failed");
+    const uint32_t slot = (uint32_t)(buffer - buffers);
+    if (!recomp_audio_output_set_voice_routing(slot, channels, dry, wet)) {
+        /* The slot's voice may still be playing out a released buffer's sound (dispose) in another
+           channel count: that stream can't take this buffer, so it ends here. */
+        recomp_audio_output_reset_voice(slot);
+        if (!recomp_audio_output_set_voice_routing(slot, channels, dry, wet)) recomp_stop(2, "dsound:routing-failed");
     }
 }
 
@@ -280,9 +284,13 @@ static void write_mix(Buffer *buffer)
         buffer->mix.volumes, sizeof buffer->mix.volumes);
 }
 
+/* A sound stops or starts over (Stop, a play from the start, new data, a seek or a new play region). What its
+   voice still has queued is time the game has already played, and the Xbox had played it, so it plays out and
+   the next sound queues after it. Throwing the queue away here cut every stopped or restarted sound short by the
+   queue's cushion (50 ms and more: the title call ended 120 ms early, compared with xemu). Only the 3D filter's
+   state starts over; a voice is reset only when a save state replaces its buffer. */
 static void reset_output(Buffer *buffer)
 {
-    recomp_audio_output_reset_voice((uint32_t)(buffer - buffers));
     const RecompHrtfFilter filter = buffer->hrtf.filter;
     buffer->hrtf = (RecompHrtfVoice){.filter = filter, .rendered = filter};
 }
@@ -478,9 +486,11 @@ void recomp_dsound_buffers_pump(void)
     for (uint32_t i = 0; i < BUFFER_COUNT; ++i) if (buffers[i].root) pump(&buffers[i], now);
 }
 
+/* SC2's sound driver makes a buffer for each sound and releases it when the sound is over: what the voice still
+   has queued then is the end of that sound, time already played, so it plays out (as in reset_output). A buffer
+   made later in this slot queues after it, or starts a new stream if its format differs. */
 static void dispose(Buffer *buffer)
 {
-    recomp_audio_output_reset_voice((uint32_t)(buffer - buffers));
     if (buffer->owned) recomp_kernel_free_pool(buffer->owned);
     if (buffer->settings) recomp_kernel_free_pool(buffer->settings);
     if (buffer->root) recomp_kernel_free_pool(buffer->root);

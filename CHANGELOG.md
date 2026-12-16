@@ -5,6 +5,10 @@
 - **Shader settings while playing**: Display > Shader settings lists the shader's own settings (scanline strength, mask,
   curve, brightness and the rest, as its maker named them) and changes the picture as you step them. Each shader keeps
   its own, and Default puts a row back to the shader's value
+- **Android plays the European disc**: the launcher took it, but the app held only the USA game, which quit as soon
+  as Play was pressed ("stopped with code -1"). The app now has the European game too, with its Language feature.
+- **Android: why the game stopped**, when it ends with no word of its own: the system's reason (out of memory, a crash
+  and the like) is written to the game's log and named in the launcher's message.
 - **Save states from a gamepad button, and what each slot holds**: Save state, Load state and the slot before and after
   are rows on the launcher's Controllers page (empty until you give them a button; F5, F9, F6 and F7 still do). Changing
   slot says what it holds ("SLOT 3: DEC 15 20:41"), and the menu shows each slot's time and a small picture of the
