@@ -44,8 +44,28 @@ public class GameActivity extends SDLActivity {
         } catch (ErrnoException e) {
             Log.w("soulcalibur2", "setenv: " + e);
         }
+        logJavaErrors(text(intent.getStringExtra(EXTRA_LOG)));
         setResult(RESULT_FIRST_USER);
         super.onCreate(savedInstanceState);
+    }
+
+    // An error on the Java side ends the process with no word in the game's log (the system's report goes only to adb
+    // logcat): it is written there first, then handled as before
+    private static void logJavaErrors(String log) {
+        if (log.isEmpty()) {
+            return;
+        }
+        final Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try (java.io.PrintWriter out = new java.io.PrintWriter(new java.io.FileWriter(log, true))) {
+                out.println("soulcalibur2: Java error on thread " + thread.getName() + ":");
+                error.printStackTrace(out);
+            } catch (Exception ignored) {
+            }
+            if (before != null) {
+                before.uncaughtException(thread, error);
+            }
+        });
     }
 
     // For tests: NAME=VALUE lines of env.txt in the app's folder on the shared storage (adb push), set for the game
@@ -146,9 +166,19 @@ public class GameActivity extends SDLActivity {
     // starts afresh, as the program does elsewhere with execv: runtime/runner.cpp startAgain). The new one answers the
     // launcher in this one's place.
     public boolean startAgain(String[] arguments) {
+        return startAs(getIntent().getStringExtra(EXTRA_LIBRARY), arguments);
+    }
+
+    // The same with another library (its id: lib<id>.so): a disc of the other release, given to that release's
+    // program (runtime/runner.cpp handToOtherRelease). False if the app has no such library.
+    public boolean startAs(String library, String[] arguments) {
+        if (!new File(getApplicationInfo().nativeLibraryDir, "lib" + library + ".so").isFile()) {
+            Log.w("soulcalibur2", "no library " + library);
+            return false;
+        }
         Intent intent = getIntent();
         final Intent again = new Intent(this, next());
-        again.putExtra(EXTRA_LIBRARY, intent.getStringExtra(EXTRA_LIBRARY));
+        again.putExtra(EXTRA_LIBRARY, library);
         again.putExtra(EXTRA_ARGUMENTS, arguments);
         again.putExtra(EXTRA_FOLDER, intent.getStringExtra(EXTRA_FOLDER));
         again.putExtra(EXTRA_LOG, intent.getStringExtra(EXTRA_LOG));

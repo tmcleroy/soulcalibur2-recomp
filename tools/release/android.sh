@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Android build (64-bit ARM, Android 10 and later): build/Soulcalibur2Recomp-android.apk, one app with the
-# launcher and the game. The game is a library (libsoulcalibur2.so) that the app starts in a process of its own
-# (android/: GameActivity.java); the launcher is recomp-common's, a library too. SDL 3 is built from source (its Java
+# launcher and the game. The game is a library (libsoulcalibur2.so; libsoulcalibur2-pal.so for the European disc)
+# that the app starts in a process of its own (android/: GameActivity.java); the launcher is recomp-common's, a library too. SDL 3 is built from source (its Java
 # half is compiled into the app) and shaderc from the copy the NDK carries (tools/release/android-shaderc).
 # On the Mac, after the lift (private/program):
 #   brew install openjdk@17 android-commandlinetools ninja
@@ -30,6 +30,10 @@ if [ -z "${KEYSTORE:-}" ] && [ -f "$SIGNING" ]; then
 fi
 if [ -n "${RELEASE:-}" ] && [ -n "${GAME_DISC:-}" ]; then
     echo "error: a release APK can't have the game packed in" >&2
+    exit 1
+fi
+if [ -n "${RELEASE:-}" ] && [ ! -d "$root/private/program-pal" ]; then
+    echo "error: a release APK plays the European disc too: lift it first (tools/build_game.py --pal lift)" >&2
     exit 1
 fi
 if [ -n "${RELEASE:-}" ] && [ -z "${KEYSTORE:-}" ]; then
@@ -79,6 +83,13 @@ export SC2_SRC_DIR=build/src-android SC2_RUNNER_DIR=build/android-runner SC2_LAU
 export SC2_CMAKE_ARGS="$ANDROID -DSDL3_DIR=$deps/sdl-android/lib/cmake/SDL3"
 python3 "$root/tools/build_game.py" build
 python3 "$root/tools/build_game.py" launcher
+# (and the European disc's, libsoulcalibur2-pal.so, when its lift is here: the US library hands that disc to it,
+# runtime/runner.cpp handToOtherRelease)
+if [ -d "$root/private/program-pal" ]; then
+    python3 "$root/tools/build_game.py" --pal build
+else
+    echo "(no private/program-pal: the app plays the US disc only)"
+fi
 
 # The app's libraries, SDL's Java half, the licenses and the Shader feature's presets, staged for Gradle
 staged="$root/build/release-android"
@@ -86,6 +97,9 @@ libs="$staged/jniLibs/arm64-v8a"
 rm -rf "$staged" && mkdir -p "$libs" "$staged/assets"
 cp "$deps/sdl-android/lib/libSDL3.so" "$shaderc/libs/arm64-v8a/libshaderc_shared.so" "$libs/"
 cp "$root/build/android-runner/librecomp_program_runner.so" "$libs/libsoulcalibur2.so"
+if [ -d "$root/private/program-pal" ]; then
+    cp "$root/build/android-runner-pal/librecomp_program_runner.so" "$libs/libsoulcalibur2-pal.so"
+fi
 cp "$root/build/android-launcher/libsoulcalibur2-launcher.so" "$libs/"
 "$STRIP" --strip-unneeded "$libs"/*.so
 mkdir -p "$staged/assets/licenses"

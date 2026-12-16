@@ -72,6 +72,10 @@ upstream as its own PR:
   game's choice of which open gamepad plays each port (SC2's: the launcher's
   Controllers page, `sc2_input.cpp`); without one each seat plays its own
   port, as before.
+- `dsound_effects_image.c` (+ test): effects that use the GP DSP's Y memory
+  are accepted (checked and recorded like code). SC2's `dspimg` gives effects
+  2-8 Y storage, its reverb (7) included; refused, the download failed and
+  the game had no reverb.
 
 The lifter gets every bound address as `--manual-functions`
 (`tools/build_game.py`), so tail jumps into replaced SDK functions go

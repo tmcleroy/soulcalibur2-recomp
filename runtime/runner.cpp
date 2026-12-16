@@ -886,7 +886,14 @@ static std::vector<std::string> argsAgain()
 [[noreturn]] static void handToOtherRelease()
 {
 #if defined(__ANDROID__)
-    std::fprintf(stderr, "recomp runner: this app plays Soulcalibur II (%s) only\n", SC2_PAL ? "Europe" : "USA");
+    /* (the other release's library, libsoulcalibur2-pal.so or libsoulcalibur2.so, in a new process) */
+    const char *other = SC2_PAL ? "soulcalibur2" : "soulcalibur2-pal";
+    std::fprintf(stderr, "recomp runner: this is Soulcalibur II (%s): handed to %s\n", SC2_PAL ? "USA" : "Europe", other);
+    std::fflush(stderr);
+    if (sc2_android_start_again(runnerArgs, other)) std::_Exit(0);
+    std::fprintf(stderr, "recomp runner: this app has no Soulcalibur II (%s) program (lib%s.so)\n",
+                 SC2_PAL ? "USA" : "Europe", other);
+    std::fprintf(stderr, "recomp stop: no-%s-program\n", SC2_PAL ? "usa" : "european");
     std::_Exit(1);
 #else
     const std::filesystem::path self = std::filesystem::u8path(runnerPath);
@@ -1149,6 +1156,11 @@ int main(int argc, char **argv)
         runnerArgs.assign(argv + 1, argv + argc);
     }
     recomp_install_host_diagnostics();
+#ifdef __ANDROID__
+    /* (on a phone each line goes into the log as it is written: the system may end the process with no warning,
+       and lines still held back were lost with it, as a tester's log of one line showed) */
+    setvbuf(stderr, nullptr, _IONBF, 0);
+#endif
     recomp_d3d_frame_breakdown = recomp_kernel_thread_times;
     std::string xbePath, discRoot, expectStop, milestoneLog, settingsPath, storageRoot, discImage, menuShot, exportPictures;
     std::vector<std::string> discFiles;
