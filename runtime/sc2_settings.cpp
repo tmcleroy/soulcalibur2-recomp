@@ -229,6 +229,15 @@ std::string ShaderPreset(int choice, const std::string &settings_path)
     return found.empty() ? std::string() : found.front().string();
 }
 
+std::string ShaderKey(int choice, const std::string &settings_path)
+{
+    const std::string preset = ShaderPreset(choice, settings_path);
+    if (preset.empty()) return {};
+    const std::filesystem::path file = std::filesystem::u8path(preset);
+    if (choice >= 1 && choice <= kPresetCount) return file.stem().u8string();
+    return "own:" + file.filename().u8string();
+}
+
 Settings LoadSettings(const std::string &path)
 {
     recomp::Ini ini(path);

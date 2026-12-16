@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Shader settings while playing**: Display > Shader settings lists the shader's own settings (scanline strength, mask,
+  curve, brightness and the rest, as its maker named them) and changes the picture as you step them. Each shader keeps
+  its own, and Default puts a row back to the shader's value
 - **Android plays the European disc**: the launcher took it, but the app held only the USA game, which quit as soon
   as Play was pressed ("stopped with code -1"). The app now has the European game too, with its Language feature.
 - **Android: why the game stopped**, when it ends with no word of its own: the system's reason (out of memory, a crash

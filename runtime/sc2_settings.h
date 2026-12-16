@@ -55,6 +55,10 @@ constexpr int XboxLanguage(int choice) { return choice == 1 ? 3 : choice == 2 ? 
    shaders/ folder, or Your own's beside settings.ini. */
 std::string ShaderPreset(int choice, const std::string &settings_path);
 
+/* What the Shader settings page keeps a preset's values by in settings.ini ([shader settings: KEY]): the preset's name
+   ("crt-lottes"), or "own:NAME.slangp" for Your own's; "" for Off. */
+std::string ShaderKey(int choice, const std::string &settings_path);
+
 /* Gives the runtime's host input the player's layout from settings.ini (the
    usual one where it says nothing) and which gamepad plays each port (its
    [controllers]: the launcher's Controllers page). The runner's alone
