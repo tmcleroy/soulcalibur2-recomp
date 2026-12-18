@@ -1,14 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.4.1
+
+Menu sounds that no longer crackle, menu fades at the Xbox's speed, the movies at full speed on slower processors, and HD textures back in the in-game
+menu.
 
 - **The movies at full speed on slower processors** (issue #227): the opening fell to under 30 frames a second on an
   older 4-core PC that holds 60 in a fight, with the sound slow and crackling. The movies' decoding is now done
   natively, at about a quarter of the work it was, and the picture is the same to the bit.
-- **No more crackle in the menus' sounds**: scrolling the main menu, the character select, the shop and other places where short
-  sounds follow one another popped, as each new sound began without its cushion and ran dry between frames.
+- **No more crackle in the menus' sounds**: scrolling the main menu, the character select, the shop and other places
+  where short sounds follow one another popped in 1.4.0, as each new sound began without its cushion and ran dry
+  between frames.
 - **The menus' fades at the Xbox's speed**: a screen fading out took twice as long as on the Xbox, about a second in place
   of half of one.
+- **HD textures in the in-game menu again**: on its Display tab, so the pack can be switched against the game's own
+  textures while playing. It stays on the launcher's Settings page too.
+- **The launcher's window shows at once**, with a loading screen while the game answers (on Windows it could take half a
+  minute to appear), and a variable refresh rate screen no longer flickers while it is open.
 
 ## 1.4.0
 
