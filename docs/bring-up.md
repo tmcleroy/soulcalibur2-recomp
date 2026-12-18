@@ -122,6 +122,7 @@ general pixel program. It runs for minutes without a stop. Along the way:
 - Swap takes COPY/BYPASSCOPY/FINISH flags. COPY presents as the default; BYPASSCOPY and FINISH leave the
   picture on screen as it was (the presenter's `keep_shown`): while it loads, SC2 swaps 2, 4, 2, 4... and fades
   the held frame out with the gamma ramp, the next scene's first drawing already in the back buffer (#18).
+  The pair is one frame: only FINISH (4) flips and waits, so BYPASSCOPY (2) presents and counts nothing.
 - It spins on GetRasterStatus until the beam passes mid-frame, so the scan
   line is modelled from the guest clock (525 lines at 59.94 Hz).
 - BeginPush(count) returns the pointer in 5455 (no out parameter).
