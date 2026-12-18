@@ -200,11 +200,11 @@ constexpr bool kHotkeys = false;
 constexpr bool kJoinInMenu = false;
 
 /* What the in-game menu leaves to the launcher, to keep it to what a player changes while playing (as cps2recomp's
-   InGameMenu): the set-once settings (the textures' pack and dump; the online match's display options, which the
-   launcher's Online page has) */
+   InGameMenu): the set-once settings (the textures' dump; the online match's display options, which the launcher's
+   Online page has). HD textures is in both, to see the pack against the game's own while playing */
 bool InGameMenu(const std::string &name)
 {
-    for (const char *one : {"hd_textures", "texture_dump", "online_ping", "online_delay", "online_hide_names",
+    for (const char *one : {"texture_dump", "online_ping", "online_delay", "online_hide_names",
                             "display_borderless"})
         if (name == one) return false;
     return true;
@@ -214,7 +214,7 @@ bool InGameMenu(const std::string &name)
 int MenuRank(const std::string &name)
 {
     static const char *const order[] = {
-        "shader", "full_height", "fps_counter",                                               /* Display */
+        "shader", "hd_textures", "full_height", "fps_counter",                                /* Display */
         "health_refill", "infinite_time", "input_display", "hit_boxes", "frame_data", "combo_readout", "dummy", /* Training */
         "endless",                                                                           /* Modes */
     };
