@@ -6,7 +6,7 @@ add_library(sc2_guest_lib STATIC
     ${SC2_GUEST_DIR}/olnk.cpp ${SC2_GUEST_DIR}/textures.cpp ${SC2_GUEST_DIR}/motion.cpp
     ${SC2_GUEST_DIR}/sound.cpp ${SC2_GUEST_DIR}/vmx.cpp ${SC2_GUEST_DIR}/discs.cpp ${SC2_GUEST_DIR}/build.cpp
     ${SC2_GUEST_DIR}/gs.cpp ${SC2_GUEST_DIR}/ps2tex.cpp ${SC2_GUEST_DIR}/vmp.cpp ${SC2_GUEST_DIR}/profiles.cpp
-    ${SC2_GUEST_DIR}/texture_pack.cpp
+    ${SC2_GUEST_DIR}/texture_pack.cpp ${SC2_GUEST_DIR}/sc3.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/texture_map.cpp)
 # The texture map (tools/textures/build_map.py) built in: names only, for importing a Dolphin pack
 set(SC2_TEXTURE_MAP ${SC2_GUEST_DIR}/../tools/textures/GRSEAF.map)
@@ -18,7 +18,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/texture_map.cpp
 if(NOT MSVC)
     target_compile_options(sc2_guest_lib PRIVATE -ffp-contract=off)
 endif()
-target_include_directories(sc2_guest_lib PUBLIC ${SC2_GUEST_DIR} PRIVATE ${SC2_RUNTIME_DIR})
+target_include_directories(sc2_guest_lib PUBLIC ${SC2_GUEST_DIR} PRIVATE ${SC2_RUNTIME_DIR} ${SC2_GUEST_DIR}/../recomp-common)
 if(NOT TARGET sc2_guest_disc_image)
     add_library(sc2_guest_disc_image STATIC ${SC2_RUNTIME_DIR}/disc_image.c)
     target_include_directories(sc2_guest_disc_image PUBLIC ${SC2_RUNTIME_DIR})

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
 
 namespace guest {
@@ -273,7 +274,30 @@ void convert_ps2_record(const Bytes &r, uint32_t data_offset, uint32_t data_size
     put32(b, 0xdc, 1);
 }
 
-void convert_ps2_bank(const Bytes &ph, const Bytes &pdata, Bytes &header, Bytes &data)
+/* A looping sound's loop, in samples: from the frame flagged as its loop start (PS-ADPCM flags bit 2; SC2's) or its
+   first, to the frame flagged as its end (SC3's loops are whole sounds, flagged in their record only). */
+std::pair<uint32_t, uint32_t> ps2_loop(const Bytes &pdata, size_t at, size_t size)
+{
+    uint32_t start = 0, frames = 0;
+    bool started = false;
+    for (size_t frame = 0; frame + 15 < size; frame += 16) {
+        const uint8_t flags = pdata.at(at + frame + 1);
+        if ((flags & 4) && !started) {
+            started = true;
+            start = uint32_t(frame / 16) * 28;
+        }
+        ++frames;
+        if (flags & 1) break;
+    }
+    const uint32_t end = frames * 28;
+    return {start, end > start ? end - start : 0};
+}
+
+/* stage: the bank of a stage's own sounds (an SC2 stage's bank 0), whose records keep the PS2's link to a second
+   record played with them (+8, the stereo pair's other half: the Xbox's +0), their pan (+0x20, +0x21: the Xbox's +3,
+   +4) and their loop (+2 bit 0: the Xbox's +0x1c 1, then the loop's start and length in samples), as every SC2 stage
+   bank has them on both discs. */
+void convert_ps2_bank(const Bytes &ph, const Bytes &pdata, Bytes &header, Bytes &data, bool stage = false)
 {
     if (!starts(ph, "PHDp", 4)) throw Error("not a PHDp bank");
     const uint16_t flags = le16(ph, 6), count = le16(ph, 8);
@@ -308,6 +332,18 @@ void convert_ps2_bank(const Bytes &ph, const Bytes &pdata, Bytes &header, Bytes 
         }
         Bytes a, b;
         convert_ps2_record(r, where.first, where.second, rate, flags, a, b);
+        if (stage) {
+            const uint16_t link = le16(r, 8);
+            a[0] = link < count ? uint8_t(link) : 0xff;
+            a[3] = r.at(0x20);
+            a[4] = r.at(0x21);
+            if (size > 32 && (r.at(2) & 1)) {
+                const auto [start, length] = ps2_loop(pdata, offset, size);
+                put32(b, 0x1c, 1);
+                put32(b, 0x20, start);
+                put32(b, 0x24, length);
+            }
+        }
         recs_a.push_back(a);
         recs_b.push_back(b);
     }
@@ -410,6 +446,120 @@ Bytes convert_sound_container(const Bytes &gc)
         put32(out, 0x24 + 16 * k, uint32_t(p.data.size()));
         std::copy(p.header.begin(), p.header.end(), out.begin() + long(p.h_at));
         std::copy(p.data.begin(), p.data.end(), out.begin() + long(p.d_at));
+    }
+    return out;
+}
+
+
+/* SC2's stage bank: bank 0 (id 0) the stage's own sounds, banks 1 and 2 (id 1) the same 13 step and landing sounds.
+   SC3's: one bank, 19 sounds a floor material from 0 (ten materials), then the stage's own (+3 = 31) from 190. Banks
+   1 and 2 take SC3's first 13 of the material group with the most real sounds (its sounds 0-10 match SC2's bank-1
+   sounds 0-10 in length and pitch). Bank 0 is laid out as every SC2 stage's: sound 0 the stage's ambience (a loop:
+   wind, water), linked to sound 1 (its stereo pair's other half, or a silent stand-in); then the other loops, each
+   before its pair's other half; then the rest of the stage's real sounds; at least 6, silent stand-ins after (SC2's
+   stages have up to 6). The program starts sound 0 when the fight starts. */
+Bytes convert_sc3_stage_sounds(const Bytes &mmp)
+{
+    const uint32_t ho = le32(mmp, 0x18), hs = le32(mmp, 0x1c), d_at = le32(mmp, 0x20), ds = le32(mmp, 0x24);
+    const Bytes h = slice(mmp, ho, hs), data = slice(mmp, d_at, ds);
+    const uint32_t n = le16(h, 8);
+    std::vector<Bytes> recs;
+    for (uint32_t i = 0; i < n; ++i) recs.push_back(slice(h, 0x10 + 0x50 * size_t(i), 0x50));
+    auto real = [](const Bytes &r) { return le32(r, 0x38) > 32; };
+    auto phdp = [](const std::vector<Bytes> &records, uint16_t bank_id) {
+        Bytes body;
+        for (const Bytes &r : records) body.insert(body.end(), r.begin(), r.end());
+        Bytes out = {'P', 'H', 'D', 'p', 1, 0x0a};
+        add16(out, bank_id);
+        add16(out, uint16_t(records.size()));
+        add16(out, uint16_t(0x10 + body.size()));
+        add32(out, 0);
+        out.insert(out.end(), body.begin(), body.end());
+        return out;
+    };
+    auto group = [&](uint32_t g) {
+        std::vector<Bytes> out;
+        for (uint32_t i = 19 * g; i < std::min<uint32_t>(n, 19 * g + 19); ++i) out.push_back(recs[i]);
+        return out;
+    };
+    uint32_t best = 0, best_count = 0;
+    for (uint32_t g = 0; g < 10; ++g) {
+        const auto records = group(g);
+        uint32_t count = 0;
+        for (size_t i = 0; i < std::min<size_t>(13, records.size()); ++i) count += real(records[i]) ? 1 : 0;
+        if (g == 0 || count > best_count) {
+            best = g;
+            best_count = count;
+        }
+    }
+    std::vector<Bytes> steps = group(best);
+    if (steps.size() > 13) steps.resize(13);
+    if (n < 12) throw Error("a Soulcalibur III stage sound bank with too few sounds");
+    auto own = [&](uint32_t i) { return i >= 190 && i < n && real(recs[i]) && recs[i][3] == 31; };
+    auto loops = [&](uint32_t i) { return (recs[i][2] & 1) != 0; };
+    std::vector<int64_t> order;   /* SC3's sound, or -1 a silent stand-in; and each one's pair in the new order */
+    std::vector<int64_t> pair_of;
+    std::vector<bool> used(n, false);
+    auto add = [&](uint32_t i, bool stand_in_pair) {
+        used[i] = true;
+        const uint32_t link = le16(recs[i], 8);
+        const size_t at = order.size();
+        order.push_back(i);
+        pair_of.push_back(-1);
+        if (link < n && !used[link] && own(link)) {
+            used[link] = true;
+            pair_of[at] = int64_t(order.size());
+            order.push_back(link);
+            pair_of.push_back(-1);
+        } else if (stand_in_pair) {
+            pair_of[at] = int64_t(order.size());
+            order.push_back(-1);
+            pair_of.push_back(-1);
+        }
+    };
+    for (int pass = 0; pass < 2; ++pass)
+        for (uint32_t i = 190; i < n; ++i)
+            if (own(i) && !used[i] && loops(i) == (pass == 0)) add(i, order.empty());
+    if (order.empty()) add(11, true);   /* (no sounds of its own: silence) */
+    while (order.size() < 6) {
+        order.push_back(-1);
+        pair_of.push_back(-1);
+    }
+    std::vector<Bytes> stage;
+    for (size_t k = 0; k < order.size(); ++k) {
+        Bytes r = order[k] < 0 ? recs[11] : recs[size_t(order[k])];   /* (recs[11]: a 32-byte stand-in) */
+        put16(r, 8, pair_of[k] < 0 ? 0xffff : uint16_t(pair_of[k]));
+        if (order[k] < 0) r[2] &= uint8_t(~1u);
+        stage.push_back(std::move(r));
+    }
+    struct Bank {
+        Bytes header, body;
+    };
+    Bank banks[3];
+    convert_ps2_bank(phdp(stage, 0), data, banks[0].header, banks[0].body, true);
+    convert_ps2_bank(phdp(steps, 1), data, banks[1].header, banks[1].body);
+    banks[2] = banks[1];
+    size_t at = align(0x18 + 16 * 3, 0x20);
+    size_t places[3][2];
+    for (int k = 0; k < 3; ++k) {
+        places[k][0] = at;
+        at = align(at + banks[k].header.size(), 0x20);
+        places[k][1] = at;
+        at = align(at + banks[k].body.size(), 0x20);
+    }
+    Bytes out(at);
+    std::memcpy(out.data(), "mmx", 4);
+    put32(out, 4, uint32_t(at));
+    std::copy(mmp.begin() + 8, mmp.begin() + 16, out.begin() + 8);
+    put32(out, 0x10, 0x100);
+    put32(out, 0x14, 3);
+    for (int k = 0; k < 3; ++k) {
+        put32(out, 0x18 + 16 * k, uint32_t(places[k][0]));
+        put32(out, 0x1c + 16 * k, uint32_t(banks[k].header.size()));
+        put32(out, 0x20 + 16 * k, uint32_t(places[k][1]));
+        put32(out, 0x24 + 16 * k, uint32_t(banks[k].body.size()));
+        std::copy(banks[k].header.begin(), banks[k].header.end(), out.begin() + long(places[k][0]));
+        std::copy(banks[k].body.begin(), banks[k].body.end(), out.begin() + long(places[k][1]));
     }
     return out;
 }

@@ -51,6 +51,25 @@ private:
     std::map<uint32_t, std::unique_ptr<GsMemory>> memories_;
 };
 
+/* Soulcalibur III's banks (version 3, its stage models' and its pictures'): each upload list is a chain of
+   20-byte records, one an upload phase (the next record's place in the second word); a texture reads the memory
+   its list's phase leaves (byte 9 of its register list header the list, byte 11's high half the phase), after the
+   first list's first phase. The port of sc3tex.py's Bank3. */
+class Ps2Bank3 {
+public:
+    Ps2Bank3(const Bytes &data, size_t base);
+    uint32_t count() const { return uint32_t(table_.size()); }
+    Ps2Texture texture(uint32_t k) { return texture_at(base_ + table_.at(k)); }
+    Ps2Texture texture_at(size_t at);
+private:
+    const GsMemory &memory(uint32_t list, uint32_t phase);
+    const Bytes &data_;
+    size_t base_;
+    std::vector<std::vector<uint32_t>> lists_;
+    std::vector<uint32_t> table_;
+    std::map<std::pair<uint32_t, uint32_t>, std::unique_ptr<GsMemory>> memories_;
+};
+
 } // namespace guest
 
 #endif

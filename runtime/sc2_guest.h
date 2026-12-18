@@ -84,6 +84,12 @@ bool sc2_rankings_kind(uint32_t kind);
 int sc2_guest_extra_picture(unsigned which);
 /* The GameCube's music for Link (an ADX stream), or NULL in a guests' file built before it or without that disc */
 const uint8_t *sc2_guest_link_theme(uint32_t *size);
+/* Soulcalibur III's stages in the guests' file (runtime/sc2_sc3_stages.c) */
+unsigned sc2_guest_sc3_stages(void);
+unsigned sc2_guest_sc3_first_picture(void);
+/* ... their music, the AFS beside the guests' file, as the runner gives it to the game (D:\sc3-music.afs): 1 if
+   there is one */
+int sc2_sc3_music_given(void);
 
 /* The Art Gallery's Hi-Res pictures: 20, or more with the guests' (sc2_guest.cpp, ApplyGallery). */
 void sc2_guest_gallery_open(uint32_t object, uint32_t gallery);

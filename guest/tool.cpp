@@ -7,6 +7,7 @@
    game's (texture_pack.h), by the built-in map or MAP; DISC (the Xbox disc image, or its Default.xbe) gives the
    menu font's colours the pack does not have. */
 #include "build.h"
+#include "sc3.h"
 #include "texture_pack.h"
 #include "sound.h"
 #include "vmp.h"
@@ -20,13 +21,14 @@
 
 namespace {
 
-/* (tests) one part converted: --ps2-model IN OUT, --sound IN OUT */
+/* (tests) one part converted: --ps2-model IN OUT, --sc3-stage IN OUT, --sound IN OUT */
 int convert_one(const char *mode, const char *in, const char *out)
 {
     std::ifstream file(in, std::ios::binary);
     const guest::Bytes data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    const guest::Bytes converted = std::strcmp(mode, "--ps2-model") == 0 ? guest::convert_ps2_model(data)
-                                                                          : guest::convert_sound_container(data);
+    const guest::Bytes converted = std::strcmp(mode, "--ps2-model") == 0   ? guest::convert_ps2_model(data)
+                                   : std::strcmp(mode, "--sc3-stage") == 0 ? guest::convert_sc3_stage(data)
+                                                                           : guest::convert_sound_container(data);
     std::ofstream(out, std::ios::binary).write(reinterpret_cast<const char *>(converted.data()), long(converted.size()));
     return 0;
 }
@@ -35,7 +37,8 @@ int convert_one(const char *mode, const char *in, const char *out)
 
 int main(int argc, char **argv)
 {
-    if (argc == 4 && (std::strcmp(argv[1], "--ps2-model") == 0 || std::strcmp(argv[1], "--sound") == 0)) {
+    if (argc == 4 && (std::strcmp(argv[1], "--ps2-model") == 0 || std::strcmp(argv[1], "--sc3-stage") == 0 ||
+                      std::strcmp(argv[1], "--sound") == 0)) {
         try {
             return convert_one(argv[1], argv[2], argv[3]);
         } catch (const std::exception &error) {
@@ -66,17 +69,22 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc >= 4 && std::strcmp(argv[1], "--roster") == 0) {
-        /* sc2_guest --roster XBOX_DISC OTHER_DISC [OTHER_DISC] OUTPUT: Link and Heihachi beside Spawn */
+        /* sc2_guest --roster XBOX_DISC OTHER_DISC [OTHER_DISC] [SC3_DISC] OUTPUT: Link and Heihachi beside Spawn, and
+           with the Soulcalibur III disc (its image, or its ROOT.OLK with BGM.AFS beside) its stages */
         try {
             const guest::DiscFile xbox = guest::open_xbox_root(argv[2]);
-            std::unique_ptr<guest::DiscFile> gamecube, ps2disc;
+            std::unique_ptr<guest::DiscFile> gamecube, ps2disc, sc3disc;
             for (int i = 3; i + 1 < argc; ++i) {
+                if (guest::is_sc3_disc(argv[i])) {
+                    sc3disc = std::make_unique<guest::DiscFile>(guest::open_sc3_root(argv[i]));
+                    continue;
+                }
                 bool ps2 = false;
                 auto disc = std::make_unique<guest::DiscFile>(guest::open_other_root(argv[i], ps2));
                 (ps2 ? ps2disc : gamecube) = std::move(disc);
             }
             auto progress = [](int done, int total) { std::fprintf(stderr, "\r%d/%d", done, total); };
-            guest::build_guests_root(xbox, gamecube.get(), ps2disc.get(), argv[argc - 1], progress);
+            guest::build_guests_root(xbox, gamecube.get(), ps2disc.get(), argv[argc - 1], progress, sc3disc.get());
             std::fprintf(stderr, "\n");
         } catch (const std::exception &error) {
             std::fprintf(stderr, "sc2_guest: %s\n", error.what());
