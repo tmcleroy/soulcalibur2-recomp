@@ -64,11 +64,11 @@ back, the wheel moves). On it, as in the other ports:
   state loads in the scene it was saved in), **Reset game** (the game started again as if switched off and on: the
   window closes and opens again), **Quit game** and **Resume**.
 - **Tabs**, changed with Q and E (or LB and RB): **Game** (the **Speed**, from 1/8 up to 8x, **Mute**, **Reset all
-  options**: every option back to the launcher's Enhanced preset, the speed to full), **Display** (the shader, the
-  picture's height, the FPS counter), **Online** (**Host a match**), **Training** (below), **Modes** (the endless
+  options**: every option back to the launcher's Enhanced preset, the speed to full), **Display** (the shader, **HD
+  textures**, the picture's height, the FPS counter), **Online** (**Host a match**), **Training** (below), **Modes** (the endless
   battle), **Cheats** and **Capture** (**Pictures**, below), the options changed most often first. X (or Delete) puts
-  an option back as the Enhanced preset has it. What is set once, not while playing, is on the launcher: HD textures,
-  Dump textures and the online display options.
+  an option back as the Enhanced preset has it. What is set once, not while playing, is on the launcher: Dump textures
+  and the online display options (HD textures is on both).
 
 While playing (not online):
 
@@ -177,7 +177,7 @@ launcher's Settings page, under **Arcade monitor**, as in CPS-2 Recomp; the in-g
 ## HD textures
 
 The game draws textures from a `textures` folder beside your settings (below) in place of its own, while **HD
-textures** is on (the launcher's Settings page).
+textures** is on (the launcher's Settings page, or the in-game menu's Display tab while playing).
 
 - **The GameCube's HD pack**: *Soulcalibur 2 Complete HD Textures*, an AI upscale (ESRGAN, 4x) made for Dolphin and
   the GameCube disc (GRSEAF), shared on the
