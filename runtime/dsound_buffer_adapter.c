@@ -45,6 +45,7 @@ typedef struct Buffer {
     double eg_time, eg_release_time;
     float eg_release_from;
     bool eg_releasing;
+    bool begins; /* played from a stop or from the start, and nothing of it submitted yet */
 } Buffer;
 static Buffer buffers[BUFFER_COUNT];
 static void update_3d(Buffer *buffer);
@@ -405,6 +406,10 @@ static void pump(Buffer *buffer, uint64_t now)
     if (!recomp_audio_output_ready()) recomp_stop(2, "dsound:audio-output-failed");
     apply_routing(buffer);
     const uint32_t slot = (uint32_t)(buffer - buffers);
+    if (buffer->begins) {
+        recomp_audio_output_begin_sound(slot);
+        buffer->begins = false;
+    }
     if (!buffer->is3d) {
         recomp_audio_output_submit(slot, pcm, bytes, buffer->model.sample_rate, buffer->channels,
             buffer->format == 0x69u ? 16u : buffer->bits, buffer->volume);
@@ -753,6 +758,7 @@ static void buffer_call(enum Operation operation, uint32_t arguments)
         result = recomp_dsound_buffer_play(&buffer->model, flags, now);
         if (!result && !continuing) {
             reset_output(buffer);
+            buffer->begins = true;
             buffer->eg_time = 0.0;
             buffer->eg_releasing = false;
         }
