@@ -5,6 +5,8 @@
 - **The movies at full speed on slower processors** (issue #227): the opening fell to under 30 frames a second on an
   older 4-core PC that holds 60 in a fight, with the sound slow and crackling. The movies' decoding is now done
   natively, at about a quarter of the work it was, and the picture is the same to the bit.
+- **No more crackle in the menus' sounds**: scrolling the main menu, the character select, the shop and other places where short
+  sounds follow one another popped, as each new sound began without its cushion and ran dry between frames.
 
 ## 1.4.0
 
