@@ -239,12 +239,23 @@ int Post(const std::string& url, const std::string& body, std::string* answer) {
     return run_program(curl_program(), {"-sS", "--max-time", "8", "-X", "POST", "-H", "content-type: application/json", "--data-binary", body, url}, answer);
 }
 
+// "key":true in json[from, end)
+bool Flag(const std::string& json, size_t from, size_t end, const char* key) {
+    const size_t at = json.find(std::string("\"") + key + "\":true", from);
+    return at != std::string::npos && at < end;
+}
+
 // The players of a waiting room check-in's answer: "players", or "others" (on another version)
 std::vector<RoomPlayer> Players(const std::string& json, const char* key) {
     std::vector<RoomPlayer> players;
     for (const auto& [at, end] : Objects(json, key)) {
         RoomPlayer player{Text(json, at, end, "id"), Text(json, at, end, "name"), Strings(json, at, end, "games"),
                           Text(json, at, end, "country"), Text(json, at, end, "version")};
+        const size_t ping = json.find("\"ping\":", at);
+        player.ping = ping != std::string::npos && ping < end ? std::atoi(json.c_str() + ping + 7) : -1;
+        player.asks = Flag(json, at, end, "asks");
+        player.away = Flag(json, at, end, "away");
+        player.busy = Flag(json, at, end, "busy");
         if (!player.id.empty()) {
             players.push_back(player);
         }
@@ -252,7 +263,7 @@ std::vector<RoomPlayer> Players(const std::string& json, const char* key) {
     return players;
 }
 
-// {"matches":[{"game","title","version","code","name","waiting"}, ...]}: the lobby's list in the service's answer (cps2recomp's
+// {"matches":[{"game","title","version","code","name","waiting","ping"}, ...]}: the lobby's list in the service's answer (cps2recomp's
 // online/), alone or in a waiting room check-in's
 std::vector<OpenMatch> Matches(const std::string& json) {
     std::vector<OpenMatch> matches;
@@ -263,6 +274,8 @@ std::vector<OpenMatch> Matches(const std::string& json) {
         match.waiting = waiting != std::string::npos && waiting < end ? std::atoi(json.c_str() + waiting + 10) : 0;
         const size_t watching = json.find("\"watching\":true", at);
         match.watching = watching != std::string::npos && watching < end;
+        const size_t ping = json.find("\"ping\":", at);
+        match.ping = ping != std::string::npos && ping < end ? std::atoi(json.c_str() + ping + 7) : -1;
         if (!match.code.empty()) {
             matches.push_back(match);
         }
@@ -285,17 +298,34 @@ bool fetch_lobby(const std::string& url, std::vector<OpenMatch>& matches) {
     return true;
 }
 
+std::vector<Invitation> Invitations(const std::string& json) {
+    std::vector<Invitation> invitations;
+    for (const auto& [at, end] : Objects(json, "invitations")) {
+        Invitation invitation{Text(json, at, end, "code"),  Text(json, at, end, "from"),  Text(json, at, end, "name"),
+                              Text(json, at, end, "game"),  Text(json, at, end, "title"), Text(json, at, end, "version"),
+                              Text(json, at, end, "set")};
+        invitation.ask = Flag(json, at, end, "ask");
+        if (!invitation.code.empty()) {
+            invitations.push_back(invitation);
+        }
+    }
+    return invitations;
+}
+
 Room room_check_in(const std::string& url, const RoomCheckIn& me) {
     Room room;
     const std::string body = "{\"secret\":" + Quoted(me.secret) + ",\"name\":" + Quoted(me.name) + (me.country.empty() ? "" : ",\"country\":" + Quoted(me.country)) + ",\"games\":" + QuotedList(me.games) +
                              ",\"protocol\":" + std::to_string(me.protocol) + ",\"version\":" + Quoted(me.version) +
                              ",\"invitable\":" + (me.invitable ? "true" : "false") + ",\"blocked\":" + QuotedList(me.blocked) +
+                             ",\"asks\":true" + (me.away ? ",\"away\":true" : "") +
+                             (me.ask_to.empty() ? "" : ",\"ask\":{\"to\":" + Quoted(me.ask_to) + ",\"game\":" + Quoted(me.ask_game) +
+                                                           ",\"title\":" + Quoted(me.ask_title) + "}") +
                              (me.lobby ? ",\"lobby\":true}" : "}");
     std::string json;
     if (Post(url, body, &json) != 0 || json.find("\"players\"") == std::string::npos) {
         return room;
     }
-    // {"id":"...","players":[{"id","name","games":[...],"country","version"}],"invitations":[{"code","from","name","game","title","version"}],"others":[as players]}:
+    // {"id":"...","players":[{"id","name","games":[...],"country","version","ping"}],"invitations":[{"code","from","name","game","title","version","set"}],"others":[as players]}:
     // the service's answer (cps2recomp's online/)
     room.ok = true;
     // (the lobby's list too, asked for: from a service that says it)
@@ -305,12 +335,12 @@ Room room_check_in(const std::string& url, const RoomCheckIn& me) {
     room.id = Text(json, 0, players, "id");
     room.players = Players(json, "players");
     room.others = Players(json, "others");
-    for (const auto& [at, end] : Objects(json, "invitations")) {
-        Invitation invitation{Text(json, at, end, "code"),  Text(json, at, end, "from"),  Text(json, at, end, "name"),
-                              Text(json, at, end, "game"),  Text(json, at, end, "title"), Text(json, at, end, "version")};
-        if (!invitation.code.empty()) {
-            room.invitations.push_back(invitation);
-        }
+    room.invitations = Invitations(json);
+    // (the player's own challenge: "ask":{"to","game","state"}, outside the lists)
+    const size_t ask = json.find("\"ask\":{");
+    if (ask != std::string::npos) {
+        const size_t end = json.find('}', ask);
+        room.ask = {Text(json, ask, end, "to"), Text(json, ask, end, "game"), Text(json, ask, end, "state")};
     }
     return room;
 }
@@ -321,6 +351,12 @@ void room_leave(const std::string& url, const std::string& secret) {
 
 void room_decline(const std::string& url, const std::string& secret, const std::string& code) {
     PostAway(url + "/decline", "{\"secret\":" + Quoted(secret) + ",\"code\":" + Quoted(code) + "}");
+}
+
+bool room_accept(const std::string& url, const std::string& secret, const std::string& from) {
+    std::string json;
+    return Post(url + "/accept", "{\"secret\":" + Quoted(secret) + ",\"from\":" + Quoted(from) + "}", &json) == 0 &&
+           json.find("\"accepted\":true") != std::string::npos;
 }
 
 std::string new_room_secret() {

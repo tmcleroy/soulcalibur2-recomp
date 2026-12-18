@@ -17,6 +17,7 @@
 //   <id>-launcher --play ID                            (a collection's: straight into that game)
 //   <id>-launcher --play [ID] -- ARGS...               (and ARGS given to the game after the launcher's own)
 //   <id>-launcher --page ID                            (a collection's: opens on that game's page)
+//   <id>-launcher --big-picture                        (a collection's: opens in Big Picture, big_picture.cpp)
 // <ID>_HOME=folder (LAUNCHER_HOME_ENV) uses that folder instead of the player's (settings, launcher.ini; a
 // collection's games each in a folder named by its id in it).
 // portable.txt beside the launcher (on macOS beside the app) keeps the player's folders in user/ there (folders.h).
@@ -30,6 +31,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -307,8 +309,10 @@ int main(int argc, char** argv) {
     bool pressing = false;
     bool play = false;
     std::string play_id, page_id;
+    bool big_picture = false;
     std::vector<std::string> extra;  // (after --: the game's)
     int width = 980, height = 660;
+    bool sized = false;  // (--size: exactly that, as the pictures for a test are)
     for (int i = 1; i < argc; i++) {
         if (std::strcmp(argv[i], "--") == 0) {
             extra.assign(argv + i + 1, argv + argc);
@@ -319,6 +323,7 @@ int main(int argc, char** argv) {
             if (std::sscanf(argv[++i], "%dx%d", &width, &height) != 2 || width < 320 || height < 240) {
                 width = 980, height = 660;
             }
+            sized = true;
         } else if (std::strcmp(argv[i], "--press") == 0 && i + 1 < argc) {
             press = argv[++i];
             pressing = true;
@@ -329,6 +334,8 @@ int main(int argc, char** argv) {
             }
         } else if (std::strcmp(argv[i], "--page") == 0 && i + 1 < argc) {
             page_id = argv[++i];
+        } else if (std::strcmp(argv[i], "--big-picture") == 0) {
+            big_picture = true;
         }
     }
     recomp::UseSystemProxy();  // (Windows' proxy, for the curl the launcher and the game start: proxy.h)
@@ -365,6 +372,15 @@ int main(int argc, char** argv) {
     int least_width = static_cast<int>(600 * scale), least_height = static_cast<int>(400 * scale);
     SDL_Rect usable;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable)) {
+        // (opened by a player: three quarters of the screen where that is more, as on a large screen at its own resolution
+        // (a 4K one at 100%), where 980 x 660 is a small window in a corner of it; its shape kept)
+        if (!sized && screenshot_prefix.empty()) {
+            const float grow = std::min(usable.w * 0.75f / window_width, usable.h * 0.75f / window_height);
+            if (grow > 1.0f) {
+                window_width = static_cast<int>(window_width * grow);
+                window_height = static_cast<int>(window_height * grow);
+            }
+        }
         window_width = std::min(window_width, usable.w);
         window_height = std::min(window_height, usable.h);
         least_width = std::min(least_width, usable.w);
@@ -400,13 +416,54 @@ int main(int argc, char** argv) {
 
     ui::set_dark(system_dark());
     ui::apply_style(content_scale(window));
-    App app(window);
+    // The window shown before the games' programs are asked for their features (App::App), with "Loading games…"
+    // drawn while they answer: a collection's dozens of programs took half a minute on Windows, where each one's first
+    // start is scanned, and the window was not there until they were done. (Pictures: nothing shown, nothing drawn.)
+    bool closed_while_loading = false;
+    std::function<void()> waiting;
+    if (screenshot_prefix.empty()) {
+        SDL_ShowWindow(window);
+        Uint64 drawn = SDL_GetTicksNS();
+        bool drawn_once = false;
+        waiting = [&] {
+            SDL_Event event;
+            while (SDL_PollEvent(&event)) {
+                if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+                    closed_while_loading = true;
+                }
+                ImGui_ImplSDL3_ProcessEvent(&event);
+            }
+            if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
+                SDL_Delay(50);  // (nothing to draw; VSync would not wait)
+                return;
+            }
+            // (about 30 a second, whatever the refresh: each picture waits for VSync, and the start's work between
+            // two calls is a few milliseconds a game)
+            const Uint64 now = SDL_GetTicksNS();
+            if (now - drawn < 33000000 && drawn_once) {
+                return;
+            }
+            drawn_once = true;
+            ui::begin_frame(static_cast<float>(now - drawn) / 1e9f);
+            drawn = now;
+            ImGui_ImplSDLRenderer3_NewFrame();
+            ImGui_ImplSDL3_NewFrame();
+            ImGui::NewFrame();
+            draw_loading_screen();
+            render(renderer);
+            SDL_RenderPresent(renderer);  // (VSync: one a refresh)
+        };
+    }
+    App app(window, waiting);
     if (!page_id.empty()) {
         app.set_page(page_id);
     }
     if (screenshot_prefix.empty()) {  // (pictures are taken with nothing put on the screen)
         SDL_ShowWindow(window);
         app.set_interactive();
+    }
+    if (big_picture) {
+        app.open_big_picture();
     }
     TouchScroll touch;
     touch.window = window;
@@ -420,9 +477,19 @@ int main(int argc, char** argv) {
     Uint64 previous = SDL_GetTicksNS();
     int shot_page = 0;
     int shot_frames = 0;
-    bool running = true;
+    bool running = !closed_while_loading;
     while (running) {
-        bool idle = screenshot_prefix.empty() && !ui::animating() && !app.busy();
+        // In front, the launcher draws every vsync, moving or not: on a variable refresh screen (VRR, FreeSync,
+        // G-Sync) a launcher that rested between events took the screen down to its lowest rate when the mouse
+        // stopped and back up to its highest when it moved, and the screen flickered with each change. It rests
+        // (a frame each event, or each quarter second) only when it is not in front: behind a game, covered,
+        // hidden. On Android it always rests: a phone's screen changes rate without flicker, and the battery counts.
+        const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+        bool in_front = (flags & SDL_WINDOW_INPUT_FOCUS) && !(flags & (SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN));
+#ifdef __ANDROID__
+        in_front = false;
+#endif
+        bool idle = screenshot_prefix.empty() && !in_front && !ui::animating() && !app.busy();
         SDL_Event event;
         if (idle && SDL_WaitEventTimeout(&event, 250)) {
             back_is_escape(event);

@@ -55,11 +55,24 @@ constexpr int XboxLanguage(int choice) { return choice == 1 ? 3 : choice == 2 ? 
    shaders/ folder, or Your own's beside settings.ini. */
 std::string ShaderPreset(int choice, const std::string &settings_path);
 
+/* What the Shader settings page keeps a preset's values by in settings.ini ([shader settings: KEY]): the preset's name
+   ("crt-lottes"), or "own:NAME.slangp" for Your own's; "" for Off. */
+std::string ShaderKey(int choice, const std::string &settings_path);
+
 /* Gives the runtime's host input the player's layout from settings.ini (the
    usual one where it says nothing) and which gamepad plays each port (its
    [controllers]: the launcher's Controllers page). The runner's alone
    (sc2_input.cpp). */
 void ApplyBindings(const std::string &path);
+
+/* Quit to launcher's key or button (the Controllers page's, bound to nothing until chosen) went down just now: true
+   once per press, not for one held as the game started. `sampled` is the menu's own key sample
+   (recomp_input_scancode_sample), nullptr in play. The caller quits as the menu's Quit game does. */
+bool QuitPressed(const uint8_t *sampled);
+
+/* The save-state keys and buttons the player chose (Controllers page), pressed now: recomp::kStateSave, kStateLoad,
+   kStateSlotPrev and kStateSlotNext, each once per press (recomp-common's StatePresses). For play, the menu closed. */
+unsigned StatePressed();
 
 } // namespace sc2
 

@@ -6,6 +6,7 @@
 #include "ui.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <unordered_map>
@@ -227,7 +228,13 @@ float animate(ImGuiID id, float target, float rate) {
 }
 
 void set_value(ImGuiID id, float value) {
-    g_values[id] = value;
+    // (only a change is drawn: the update banner sets its hidden slide to 0 every frame, and drawing for that kept the
+    // launcher at the screen's rate all the time, behind a game too)
+    auto [it, inserted] = g_values.try_emplace(id, value);
+    if (!inserted && it->second == value) {
+        return;
+    }
+    it->second = value;
     g_animating = true;
 }
 
@@ -274,27 +281,62 @@ void text(const char* value, Font font, float value_size, ImU32 text_color, floa
     pop_font();
 }
 
-void pieces(const std::vector<Piece>& list, const char* between, float value_size, ImU32 color, ImU32 strong_color, float wrap) {
+int pieces(const std::vector<Piece>& list, const char* between, float value_size, ImU32 color, ImU32 strong_color, float wrap) {
+    const Palette& p = palette();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float line = std::round(value_size * scale() * 1.3f);
     float x = 0.0f, y = 0.0f, widest = 0.0f;
+    int clicked = -1;
+    ImGui::PushID("##pieces");
     for (size_t n = 0; n < list.size(); n++) {
         const Piece& piece = list[n];
-        const std::string shown = piece.text + (n + 1 < list.size() ? between : "");
+        const bool has_sep = n + 1 < list.size() && between && *between;
         const Font font = piece.strong ? Font::Semibold : Font::Regular;
         push_font(font, value_size);
-        const float width = ImGui::CalcTextSize(shown.c_str()).x;
+        const ImVec2 text_sz = ImGui::CalcTextSize(piece.text.c_str());
+        const float sep_w = has_sep ? ImGui::CalcTextSize(between).x : 0.0f;
+        const float width = text_sz.x + sep_w;
         if (x > 0.0f && wrap > 0.0f && x + width > wrap) {
             x = 0.0f;
             y += line;
         }
-        draw->AddText(origin + ImVec2(x, y), piece.strong ? strong_color : color, shown.c_str());
+        const ImVec2 pos = origin + ImVec2(x, y);
+        const ImU32 base_color = piece.strong ? strong_color : color;
+        ImU32 draw_color = base_color;
+        if (piece.clickable) {
+            ImGui::SetCursorScreenPos(pos);
+            ImGui::PushID(static_cast<int>(n));
+            if (ImGui::InvisibleButton("##piece", ImVec2(std::max(1.0f, text_sz.x), line), ImGuiButtonFlags_EnableNav)) {
+                clicked = static_cast<int>(n);
+            }
+            ImGui::PopID();
+            const bool hovered = ImGui::IsItemHovered();
+            const bool focused = ImGui::IsItemFocused() && focus_shown();
+            if (focused) {
+                draw->AddRect(pos - ImVec2(px(2), px(1)), pos + ImVec2(text_sz.x, line) + ImVec2(px(2), px(1)), p.accent, px(4), px(2));
+            }
+            if (hovered) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                draw_color = p.text;
+            }
+            if (hovered || focused) {
+                const float uy = std::round(pos.y + text_sz.y - px(1));
+                draw->AddLine(ImVec2(pos.x, uy), ImVec2(pos.x + text_sz.x, uy), draw_color, std::max(1.0f, px(1)));
+            }
+        }
+        draw->AddText(pos, draw_color, piece.text.c_str());
+        if (has_sep) {
+            draw->AddText(pos + ImVec2(text_sz.x, 0.0f), base_color, between);
+        }
         pop_font();
         x += width;
         widest = std::max(widest, x);
     }
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos(origin);
     ImGui::Dummy(ImVec2(wrap > 0.0f ? std::min(widest, wrap) : widest, list.empty() ? 0.0f : y + line));
+    return clicked;
 }
 
 namespace {
@@ -445,6 +487,33 @@ bool toggle(const char* id_text, bool value) {
     return pressed;
 }
 
+float check_box_width(const char* label) {
+    return px(18) + px(8) + text_size(label, Font::Regular, size::kBody).x;
+}
+
+bool check_box(const char* id_text, const char* label, bool value, ImU32 ink) {
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImGuiID id = window->GetID(id_text);
+    const ImRect rect(window->DC.CursorPos, window->DC.CursorPos + ImVec2(check_box_width(label), px(36)));
+    bool hovered = false;
+    bool held = false;
+    const bool pressed = behavior(rect, id, true, hovered, held);
+    const float hover = animate(id + 1, hovered ? 1.0f : 0.0f, 22.0f);
+    const ImVec2 at(rect.Min.x, std::round(rect.GetCenter().y - px(9)));
+    const ImVec2 end = at + ImVec2(px(18), px(18));
+    window->DrawList->AddRectFilled(at, end, fade(ink, 0.16f * hover), px(4));
+    window->DrawList->AddRect(at, end, ink, px(4), px(1.5f));
+    if (value) {
+        check_mark((at + end) * 0.5f, px(10), ink);
+    }
+    const ImVec2 words = text_size(label, Font::Regular, size::kBody);
+    push_font(Font::Regular, size::kBody);
+    window->DrawList->AddText(ImVec2(end.x + px(8), std::round(rect.GetCenter().y - words.y * 0.5f)), ink, Tr(label));
+    pop_font();
+    focus_ring(rect, id, px(6), false, IM_COL32(255, 255, 255, 255));
+    return pressed;
+}
+
 void chevron(ImVec2 center, float value, ImU32 ink, bool down) {
     float h = value * 0.5f;
     ImDrawList* list = ImGui::GetWindowDrawList();
@@ -477,32 +546,137 @@ bool dropdown(const char* id_text, const std::vector<std::string>& labels, int& 
     pop_font();
     chevron(ImVec2(rect.Max.x - px(18), rect.Min.y + box.y * 0.5f), px(8), p.secondary, true);
     focus_ring(rect, id, px(10));
+    // A long list (the games of a collection, the countries) gets a field at its top that narrows it to the labels
+    // with every word typed, as the Games page's search does; Enter takes the first one left. Typed in at once when
+    // opened by mouse or keyboard; a gamepad starts on the list as before (no on-screen keyboard unasked).
+    const bool searchable = labels.size() > kDropdownSearchFrom;
+    static char typed[64] = "";
+    static bool type_now = false;
     if (pressed) {
         ImGui::OpenPopupEx(popup);
         g_values[popup + 1] = 0.0f;
+        typed[0] = '\0';
+        type_now = searchable && !gamepad_in_use();
     }
     bool changed = false;
+    const float item = px(34) + ImGui::GetStyle().ItemSpacing.y;
+    const float field = searchable ? px(36) + ImGui::GetStyle().ItemSpacing.y + px(6) : 0.0f;
+    const float most = searchable ? px(420) : px(320);
     // (under the box, or over it where the list would go past the window's foot and there is more room above)
-    const float tall = std::min(px(320), static_cast<float>(labels.size()) * (px(34) + ImGui::GetStyle().ItemSpacing.y) + px(12));
+    const float tall = std::min(most, static_cast<float>(labels.size()) * item + px(12) + field);
     const ImGuiViewport* view = ImGui::GetMainViewport();
     const float below = view->WorkPos.y + view->WorkSize.y - (rect.Max.y + px(6)), above = rect.Min.y - px(6) - view->WorkPos.y;
     const bool up = tall > below && above > below;
+    const float room = std::min(most, std::max(up ? above : below, px(120)));
+    // (a searchable one wider than its box where the box is narrow, as the long names of a collection's games are cut
+    // off at 260; kept inside the window)
+    const float across = searchable ? std::min(std::max(box.x, px(380)), view->WorkPos.x + view->WorkSize.x - rect.Min.x - px(6)) : box.x;
+    const float popup_width = std::max(box.x, across);
     ImGui::SetNextWindowPos(ImVec2(rect.Min.x, up ? rect.Min.y - px(6) : rect.Max.y + px(6)), ImGuiCond_Always, ImVec2(0.0f, up ? 1.0f : 0.0f));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(box.x, 0), ImVec2(box.x, std::min(px(320), std::max(up ? above : below, px(120)))));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(popup_width, 0), ImVec2(popup_width, room));
     float shown = ease_out(animate(popup + 1, 1.0f, 20.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(6), px(6)));
     if (ImGui::BeginPopupEx(popup, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
+        const bool opening = ImGui::IsWindowAppearing();
+        std::vector<size_t> left;  // (the labels shown, in the list's order)
+        bool take_first = false;
+        if (searchable) {
+            const ImGuiID field_id = ImGui::GetID("##dropdown-search");
+            take_first = ImGui::GetActiveID() == field_id && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
+            if (type_now) {
+                type_now = false;
+                ImGui::SetKeyboardFocusHere();
+            }
+            search_box("##dropdown-search", typed, sizeof typed, "Search", (popup_width - px(12)) / scale());
+            ImGui::Dummy(ImVec2(0, px(6)));
+        }
+        // (letters and digits only, lower case: "x-men" finds "X-Men", "xmen" too)
+        const auto plain = [](const char* text) {
+            std::string out;
+            for (const unsigned char* c = reinterpret_cast<const unsigned char*>(text); *c; c++) {
+                if (std::isalnum(*c) || *c >= 0x80) {
+                    out += static_cast<char>(std::tolower(*c));
+                }
+            }
+            return out;
+        };
+        // (and the words' first letters, numbers whole and II, III and IV as 2, 3 and 4: "sfa3" finds "Street
+        // Fighter Alpha 3", "ssf2t" "Super Street Fighter II Turbo", "xmvsf" "X-Men vs. Street Fighter")
+        const auto initials = [&](const char* text) {
+            std::string out;
+            std::string word;
+            for (const char* c = text;; c++) {
+                const unsigned char at = static_cast<unsigned char>(*c);
+                if (at != 0 && (std::isalnum(at) || at >= 0x80)) {
+                    word += static_cast<char>(std::tolower(at));
+                    continue;
+                }
+                if (!word.empty()) {
+                    out += word == "ii" ? "2" : word == "iii" ? "3" : word == "iv" ? "4" : std::isdigit(static_cast<unsigned char>(word[0])) ? word : word.substr(0, 1);
+                    word.clear();
+                }
+                if (at == 0) {
+                    break;
+                }
+            }
+            return out;
+        };
+        std::vector<std::string> words;
+        {
+            std::string word;
+            for (const char* c = typed;; c++) {
+                if (*c == '\0' || *c == ' ') {
+                    if (!plain(word.c_str()).empty()) {
+                        words.push_back(plain(word.c_str()));
+                    }
+                    word.clear();
+                    if (*c == '\0') {
+                        break;
+                    }
+                } else {
+                    word += *c;
+                }
+            }
+        }
         for (size_t i = 0; i < labels.size(); i++) {
+            const char* shown_label = Tr(labels[i].c_str());
+            const std::string text = plain(shown_label) + " " + initials(shown_label) + " " + plain(labels[i].c_str()) + " " + initials(labels[i].c_str());
+            if (std::all_of(words.begin(), words.end(), [&](const std::string& word) { return text.find(word) != std::string::npos; })) {
+                left.push_back(i);
+            }
+        }
+        if (take_first && !left.empty()) {
+            index = static_cast<int>(left.front());
+            changed = true;
+            ImGui::CloseCurrentPopup();
+        }
+        // (the list scrolls under the field, which stays; its height kept as typing narrows it, so the popup holds still)
+        if (searchable) {
+            const float list_height = std::max(item, std::min(static_cast<float>(labels.size()) * item, room - px(12) - field));
+            ImGui::BeginChild("##dropdown-list", ImVec2(popup_width - px(12), list_height), ImGuiChildFlags_NavFlattened);
+        }
+        for (size_t i : left) {
             ImGui::PushID(static_cast<int>(i));
-            if (list_item(labels[i].c_str(), static_cast<int>(i) == index, box.x - px(12))) {
+            if (list_item(labels[i].c_str(), static_cast<int>(i) == index, popup_width - px(12) - (searchable ? ImGui::GetStyle().ScrollbarSize : 0.0f))) {
                 index = static_cast<int>(i);
                 changed = true;
                 ImGui::CloseCurrentPopup();
             }
             if (static_cast<int>(i) == index) {
                 ImGui::SetItemDefaultFocus();  // (the arrow keys and a gamepad start from the one chosen)
+                if (opening && searchable) {
+                    ImGui::SetScrollHereY(0.5f);
+                }
             }
             ImGui::PopID();
+        }
+        if (left.empty()) {
+            ImGui::Dummy(ImVec2(0, px(4)));
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + px(12));
+            text("No match", Font::Regular, size::kBody, palette().secondary);
+        }
+        if (searchable) {
+            ImGui::EndChild();
         }
         if (shown < 1.0f) {
             ImGuiWindow* popup_window = ImGui::GetCurrentWindow();
@@ -537,7 +711,7 @@ bool search_box(const char* id_text, char* buffer, size_t size, const char* hint
     ImGui::PushStyleColor(ImGuiCol_Text, p.text);
     ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));  // (the ring is ours, round the whole box)
     // (a gamepad's B leaves the box with what was typed kept; Esc, from a keyboard, empties it first)
-    if (active && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+    if (active && ImGui::IsKeyPressed(ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown : ImGuiKey_GamepadFaceRight, false)) {
         ImGui::ClearActiveID();
     }
     ImGui::SetNextItemWidth(box.x - px(34 + 36));
@@ -588,7 +762,7 @@ bool text_field(const char* id_text, char* buffer, size_t size, const char* hint
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, p.tertiary);
     ImGui::PushStyleColor(ImGuiCol_Text, p.text);
     ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));  // (the ring is ours, round the whole box)
-    if (active && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+    if (active && ImGui::IsKeyPressed(ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown : ImGuiKey_GamepadFaceRight, false)) {
         ImGui::ClearActiveID();
     }
     ImGui::SetNextItemWidth(box.x - px(24));

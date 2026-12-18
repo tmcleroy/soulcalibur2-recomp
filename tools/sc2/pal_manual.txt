@@ -10,6 +10,7 @@
 0x00031000 keep   # where the last fight's scenes' pack lies in its buffer (sc2_hooks.c final_scene): the same in PAL 0x53D10
 
 # --- code: shape-only matches, confirmed by callers or by identical shape at the same distance
+0x00032850 0x00033120   # the frame's InsertCallback routine: identical first 40 bytes; pushed by 0x32ab0, PAL 0x33380
 0x00044360 0x000451a0   # weapon bones setter: 1 caller agrees; differs only by fighter-record offsets (+0x20)
 0x0004a090 0x0004af30   # the fight step (sc2_hooks.c fight_step): a 0.84 shape match; its 1 caller agrees
 0x00047a0e 0x0004884e   # return address after the fighter setup's call to 0x44360 (PAL call at 0x48849)

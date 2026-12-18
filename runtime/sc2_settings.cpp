@@ -43,6 +43,13 @@ const Control kControls[] = {
     {"start", "Start", SDL_SCANCODE_RETURN, {SDL_GAMEPAD_BUTTON_START, -1}},
     /* Unbound unless chosen: a gamepad's Back opens the in-game menu (sc2_menu.cpp). */
     {"back", "Back", SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    /* Unbound unless chosen: save states without the menu (sc2_input.cpp's StatePressed; F5, F9, F6 and F7 always do). */
+    {recomp::kStateActions[0].name, recomp::kStateActions[0].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    {recomp::kStateActions[1].name, recomp::kStateActions[1].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    {recomp::kStateActions[2].name, recomp::kStateActions[2].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    {recomp::kStateActions[3].name, recomp::kStateActions[3].title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
+    /* Last, unbound unless chosen: recomp-common's Quit to launcher (sc2_input.cpp's QuitPressed). */
+    {recomp::kQuitAction.name, recomp::kQuitAction.title, SDL_SCANCODE_UNKNOWN, {-1, -1}},
 };
 constexpr int kControlCount = static_cast<int>(sizeof kControls / sizeof kControls[0]);
 
@@ -220,6 +227,15 @@ std::string ShaderPreset(int choice, const std::string &settings_path)
         if (entry.path().extension() == ".slangp") found.push_back(entry.path());
     std::sort(found.begin(), found.end());
     return found.empty() ? std::string() : found.front().string();
+}
+
+std::string ShaderKey(int choice, const std::string &settings_path)
+{
+    const std::string preset = ShaderPreset(choice, settings_path);
+    if (preset.empty()) return {};
+    const std::filesystem::path file = std::filesystem::u8path(preset);
+    if (choice >= 1 && choice <= kPresetCount) return file.stem().u8string();
+    return "own:" + file.filename().u8string();
 }
 
 Settings LoadSettings(const std::string &path)

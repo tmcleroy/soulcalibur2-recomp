@@ -19,8 +19,11 @@
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
+#include "../recomp-common/shader_params.h"
 #include "../recomp-common/crt_picture.h"
+#include "../recomp-common/idle_cursor.h"
 #include "../recomp-common/icon.h"
+#include "../recomp-common/state_slots.h"
 #include "../assets/icon/icon_png.h"
 
 #include "audio_output.h"
@@ -49,6 +52,7 @@ extern "C" {
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -62,6 +66,38 @@ recomp::Bindings bindings;
 std::string settings_path;
 /* The Shader feature's choice (SetShader) */
 int shader_choice;
+/* The Shader settings page: the drawing preset's own settings (recomp-common/shader_params.h; the runtime's list, d3d_shader_preset.h),
+   their values (the player's kept ones, else the preset's) and the key they are kept by in settings.ini (the Shader choice
+   they were made for: the page's rows are of the preset that draws now, which a Shader changed in the open menu
+   draws only once the game runs again, so such rows are left alone until the menu is opened again) */
+std::vector<recomp::shaders::Parameter> shader_parameters;
+std::vector<float> shader_values;
+std::vector<recomp::shaders::Row> shader_rows;
+std::string shader_asked_key, shader_listed_key;
+unsigned shader_generation;
+
+/* The runtime's parameters again when its preset has changed (each present, and as the menu opens), with the kept
+   values set in it. The list is the chain's, which the presenter made at a present: its values go to the next. */
+void ReadShaderParameters()
+{
+    unsigned count = 0;
+    if (recomp_d3d_shader_parameters(nullptr, 0, &count) == shader_generation) return;
+    std::vector<RecompD3dShaderParameter> list(count);
+    unsigned now = 0;
+    shader_generation = recomp_d3d_shader_parameters(list.data(), count, &now);
+    list.resize(std::min(count, now));
+    shader_parameters.clear();
+    for (const RecompD3dShaderParameter &one : list)
+        shader_parameters.push_back({one.name, one.description, one.value, one.minimum, one.maximum, one.step});
+    shader_listed_key = shader_asked_key;
+    recomp::Ini ini(settings_path);
+    if (!settings_path.empty()) ini.load();
+    shader_values = recomp::shaders::Values(ini, shader_listed_key, shader_parameters);
+    for (size_t i = 0; i < shader_parameters.size(); ++i)
+        if (shader_values[i] != shader_parameters[i].initial)
+            recomp_d3d_set_shader_parameter(shader_parameters[i].name.c_str(), shader_values[i]);
+}
+
 /* The features the menu offers (those that work while playing): their places in Features() */
 std::vector<size_t> menu_features;
 
@@ -164,11 +200,11 @@ constexpr bool kHotkeys = false;
 constexpr bool kJoinInMenu = false;
 
 /* What the in-game menu leaves to the launcher, to keep it to what a player changes while playing (as cps2recomp's
-   InGameMenu): the set-once settings (the textures' pack and dump; the online match's display options, which the
-   launcher's Online page has) */
+   InGameMenu): the set-once settings (the textures' dump; the online match's display options, which the launcher's
+   Online page has). HD textures is in both, to see the pack against the game's own while playing */
 bool InGameMenu(const std::string &name)
 {
-    for (const char *one : {"hd_textures", "texture_dump", "online_ping", "online_delay", "online_hide_names",
+    for (const char *one : {"texture_dump", "online_ping", "online_delay", "online_hide_names",
                             "display_borderless"})
         if (name == one) return false;
     return true;
@@ -178,7 +214,7 @@ bool InGameMenu(const std::string &name)
 int MenuRank(const std::string &name)
 {
     static const char *const order[] = {
-        "shader", "full_height", "fps_counter",                                               /* Display */
+        "shader", "hd_textures", "full_height", "fps_counter",                                /* Display */
         "health_refill", "infinite_time", "input_display", "hit_boxes", "frame_data", "combo_readout", "dummy", /* Training */
         "endless",                                                                           /* Modes */
     };
@@ -197,6 +233,54 @@ std::string MenuCategory(const std::string &category)
     return category;
 }
 
+/* What each save-state slot holds, for the menu (MenuConfig::slotInfo). The states are kept in memory while the game
+   runs (sc2_frame.cpp), so this is too: when it was saved and a picture of the screen then, taken from the
+   presenter's frame readback. No "where": nothing here says the stage or the fighters. */
+recomp::MenuSlotInfo slot_info[kStateSlots + 1];
+
+void NoteSlot(int slot, const std::vector<uint32_t> &frame, uint32_t width, uint32_t height)
+{
+    if (slot < 1 || slot > kStateSlots) return;
+    recomp::MenuSlotInfo &info = slot_info[slot];
+    info = recomp::MenuSlotInfo();
+    info.used = true;
+    info.when = recomp::slots::WhenWords(std::time(nullptr));
+    if (width == 0u || height == 0u || frame.size() < static_cast<size_t>(width) * height) return;
+    /* (a reminder, not a screenshot: the shape inside 192 x 192, each pixel the average of those it covers; the
+       frame's pixels are 0xAARRGGBB, the menu's 0xAABBGGRR) */
+    const uint32_t box = recomp::slots::kThumbWidth;
+    const uint32_t tw = width >= height ? std::min(box, width) : std::max(1u, std::min(box, height) * width / height);
+    const uint32_t th = width >= height ? std::max(1u, tw * height / width) : std::min(box, height);
+    info.picture.width = static_cast<int>(tw);
+    info.picture.height = static_cast<int>(th);
+    info.picture.pixels.resize(static_cast<size_t>(tw) * th);
+    for (uint32_t ty = 0; ty < th; ++ty) {
+        const uint32_t y0 = ty * height / th, y1 = std::max(y0 + 1, (ty + 1) * height / th);
+        for (uint32_t tx = 0; tx < tw; ++tx) {
+            const uint32_t x0 = tx * width / tw, x1 = std::max(x0 + 1, (tx + 1) * width / tw);
+            uint32_t r = 0, g = 0, b = 0, count = 0;
+            for (uint32_t y = y0; y < y1; ++y)
+                for (uint32_t x = x0; x < x1; ++x, ++count) {
+                    const uint32_t c = frame[static_cast<size_t>(y) * width + x];
+                    r += c >> 16 & 0xFFu;
+                    g += c >> 8 & 0xFFu;
+                    b += c & 0xFFu;
+                }
+            info.picture.pixels[static_cast<size_t>(ty) * tw + tx] = 0xFF000000u | r / count | (g / count) << 8 | (b / count) << 16;
+        }
+    }
+}
+
+/* A state saved in the slot (asked for here, done at the next frame; not in an online match): its words and picture
+   kept for the menu, which asks again */
+void SaveInSlot(int slot, const std::vector<uint32_t> &frame, uint32_t width, uint32_t height)
+{
+    if (sc2_net_live) return;
+    AskSaveState(slot);
+    NoteSlot(slot, frame, width, height);
+    menu.ForgetSlots();
+}
+
 void Configure()
 {
     namespace layout = recomp::layout;
@@ -213,8 +297,38 @@ void Configure()
         config.features.push_back({MenuCategory(features[i].category), features[i].title, features[i].description,
             features[i].choices});
     }
-    config.value = [](size_t feature) { return FeatureValue(Features()[menu_features[feature]].name); };
+    /* The Shader settings page's rows, after the features' (feature numbers from menu_features.size() on) */
+    ReadShaderParameters();
+    shader_rows = recomp::shaders::RowsOf(shader_parameters);
+    shader_rows.resize(std::min(shader_rows.size(), shader_values.size()));
+    for (const recomp::shaders::Row &row : shader_rows)
+        config.features.push_back({recomp::shaders::kParametersPage, row.title, row.description, row.steps.labels});
+    config.pages.push_back({recomp::shaders::kParametersPage, layout::kDisplay,
+        recomp::shaders::kParametersPageDescription, false});
+    config.value = [](size_t feature) {
+        if (feature >= menu_features.size()) {
+            const size_t k = feature - menu_features.size();
+            return k < shader_rows.size() && k < shader_values.size() ? shader_rows[k].steps.IndexOf(shader_values[k]) : 0;
+        }
+        return FeatureValue(Features()[menu_features[feature]].name);
+    };
     config.setValue = [](size_t feature, int value) {
+        if (feature >= menu_features.size()) {
+            /* (a Shader settings row: in the picture from the next frame, and kept for its preset) */
+            const size_t k = feature - menu_features.size();
+            if (k >= shader_rows.size() || k >= shader_values.size() || k >= shader_parameters.size() || shader_listed_key.empty() ||
+                shader_listed_key != shader_asked_key)
+                return;
+            shader_values[k] = shader_rows[k].steps.ValueAt(value);
+            recomp_d3d_set_shader_parameter(shader_parameters[k].name.c_str(), shader_values[k]);
+            if (!settings_path.empty()) {
+                recomp::Ini ini(settings_path);
+                ini.load();
+                recomp::shaders::Keep(ini, shader_listed_key, shader_parameters[k], shader_values[k]);
+                ini.save();
+            }
+            return;
+        }
         const size_t index = menu_features[feature];
         SetFeatureValue(Features()[index].name, value);
         /* Kept for the next start, as the launcher keeps it (not the dummy: this run's) */
@@ -299,6 +413,9 @@ void Configure()
     config.icon = icon;
     config.confirmName = recomp::sdl::kConfirmName;
     config.closeName = recomp::sdl::kCloseName;
+    config.slotInfo = [](int slot) {
+        return slot >= 1 && slot <= kStateSlots ? slot_info[slot] : recomp::MenuSlotInfo();
+    };
     layout::Rows rows;
     rows.resetDescription = "Starts the game again, as if switched off and on: the window closes and opens again, "
                             "and the game reads your save as it last saved it.";
@@ -321,6 +438,10 @@ void Configure()
         recomp::SetPreset(preset, features, "enhanced");
         std::vector<int> defaults = recomp::FeatureValues(preset, features);
         config.defaultValue = [defaults = std::move(defaults)](size_t feature) {
+            if (feature >= menu_features.size()) {
+                const size_t k = feature - menu_features.size();
+                return k < shader_rows.size() ? shader_rows[k].steps.initial : 0; /* (the preset's own value) */
+            }
             const size_t index = menu_features[feature];
             return index < defaults.size() ? defaults[index] : 0;
         };
@@ -426,8 +547,14 @@ std::mutex mouse_lock;
 std::vector<SDL_Event> mouse_events;
 std::atomic<bool> mouse_wanted{false};
 
+/* The mouse pointer hidden while it is still (recomp-common's idle_cursor.h). Every SDL event passes the watch below on
+   the presenter's pump, the same thread as OnPresent's frames and the menu's loops, which say each frame whether
+   something that takes the mouse (the menu, the CRT picture) is open. */
+recomp::sdl::IdleMouse idle_mouse;
+
 bool SDLCALL MouseWatch(void *, SDL_Event *event)
 {
+    idle_mouse.Event(*event);
     if ((event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) || event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
         event->type == SDL_EVENT_KEY_UP || event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
         std::lock_guard<std::mutex> hold(hotkey_lock);
@@ -642,6 +769,7 @@ void RunCrtPicture(RecompD3dPresenter *presenter, uint32_t width, uint32_t heigh
     SampleMenuKeys();
     for (size_t i = 0; i < kWays; ++i) before[i] = held(ways[i], recomp_input_host_pad_buttons()); /* (the press that chose it) */
     while (adjust.IsOpen()) {
+        idle_mouse.Frame(true);
         SampleMenuKeys();
         const uint64_t pad = recomp_input_host_pad_buttons();
         for (size_t i = 0; i < kWays && adjust.IsOpen(); ++i) {
@@ -728,7 +856,7 @@ void Run(bool scripted)
         }
         if (chosen.kind == recomp::Menu::Chosen::Save || chosen.kind == recomp::Menu::Chosen::Load) {
             /* (done at the start of the game's next frame) */
-            if (chosen.kind == recomp::Menu::Chosen::Save) AskSaveState(menu.Slot());
+            if (chosen.kind == recomp::Menu::Chosen::Save) SaveInSlot(menu.Slot(), frame, width, height);
             else if (StateSaved(menu.Slot())) AskLoadState(menu.Slot());
             if (chosen.kind == recomp::Menu::Chosen::Load && !StateSaved(menu.Slot())) menu.Note("That slot is empty.");
             else menu.Close();
@@ -774,9 +902,13 @@ void Run(bool scripted)
         }
     };
     while (menu.IsOpen()) {
+        idle_mouse.Frame(true);
         unsigned pressed = 0u;
         SampleMenuKeys();
         pad = recomp_input_host_pad_buttons();
+        /* (Quit to launcher's key or button, as the menu's Quit game; not while typing a code) */
+        if (!scripted && !typing_code && menu.Listening() < 0 && QuitPressed(menu_keys)) recomp_stop(0, "quit-button");
+        (void)StatePressed(); /* (read here too: a state button held as the menu closes is no press in the game) */
         if (scripted) {
             if (script < shot.keys.size()) {
                 switch (shot.keys[script++]) {
@@ -965,24 +1097,49 @@ bool Pressed(SDL_Scancode code)
 }
 
 /* The keys while playing (not in an online match): F5 saves a state in the slot, F9 loads it, F6 and F7 choose the
-   slot before or after; Backspace starts the round over; - and = slow the game down and speed it up again. */
+   slot before or after (or the keys and buttons the player chose for them: Controllers); Backspace starts the round
+   over; - and = slow the game down and speed it up again. */
 void PlayKeys()
 {
+    /* (read every frame, online too, so a press held through a match is not one afterwards) */
+    unsigned press = StatePressed();
     if (OnlineInMatch() || OnlineHosting()) return;
-    char note[64];
-    if (Pressed(SDL_SCANCODE_F5)) AskSaveState(menu.Slot());
-    if (Pressed(SDL_SCANCODE_F9)) {
-        if (StateSaved(menu.Slot())) AskLoadState(menu.Slot());
-        else {
-            std::snprintf(note, sizeof note, "State %d is empty", menu.Slot());
-            TrainingNote(note);
-        }
-    }
+    char note[96];
+    if (Pressed(SDL_SCANCODE_F5)) press |= recomp::kStateSave;
+    if (Pressed(SDL_SCANCODE_F9)) press |= recomp::kStateLoad;
     const bool before = Pressed(SDL_SCANCODE_F6), after = Pressed(SDL_SCANCODE_F7);
-    if (before || after) {
-        menu.SetSlot(menu.Slot() + (after ? 1 : -1));
-        std::snprintf(note, sizeof note, "Slot %d%s", menu.Slot(), StateSaved(menu.Slot()) ? "" : " (empty)");
-        TrainingNote(note);
+    if (before) press |= recomp::kStateSlotPrev;
+    if (after) press |= recomp::kStateSlotNext;
+    if (press != 0u) {
+        if (menu_features.empty()) Configure(); /* (the menu's words for SlotLine, before it is first opened) */
+        const int slot = menu.Slot();
+        if (press & recomp::kStateSave) {
+            /* (the picture: the presenter's last frame) */
+            std::vector<uint32_t> frame;
+            uint32_t width = 0u, height = 0u;
+            RecompD3dPresenter *presenter = recomp_d3d8_presenter();
+            if (presenter != nullptr &&
+                recomp_d3d_presenter_read_frame(presenter, nullptr, 0u, &width, &height) == RECOMP_D3D_PRESENTER_OK) {
+                frame.resize(static_cast<size_t>(width) * height);
+                if (recomp_d3d_presenter_read_frame(presenter, frame.data(), static_cast<uint32_t>(frame.size()), &width,
+                        &height) != RECOMP_D3D_PRESENTER_OK)
+                    frame.clear();
+            }
+            SaveInSlot(slot, frame, width, height);
+            std::snprintf(note, sizeof note, "State %d saved", slot);
+            TrainingNote(note);
+        } else if (press & recomp::kStateLoad) {
+            if (StateSaved(slot)) AskLoadState(slot);
+            else {
+                std::snprintf(note, sizeof note, "State %d is empty", slot);
+                TrainingNote(note);
+            }
+        } else if (press & (recomp::kStateSlotPrev | recomp::kStateSlotNext)) {
+            menu.SetSlot(slot + (press & recomp::kStateSlotNext ? 1 : -1));
+            std::string line = menu.SlotLine(menu.Slot());
+            for (char &c : line) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            TrainingNote(line.c_str());
+        }
     }
     if (Pressed(SDL_SCANCODE_BACKSPACE)) TrainingStartOver();
     const bool slower = Pressed(SDL_SCANCODE_MINUS), faster = Pressed(SDL_SCANCODE_EQUALS);
@@ -1052,6 +1209,8 @@ void OnPresent(uint32_t swap_counter)
 {
     SetWindowIcons(swap_counter);
     WatchEvents();
+    idle_mouse.Frame(false); /* (the game takes no mouse; the menu's own loops keep it) */
+    ReadShaderParameters();  /* (a new shader's kept settings) */
     DumpRam(swap_counter);
     SkipOpening();
     ApplyTraining(swap_counter);
@@ -1156,6 +1315,7 @@ double GameSpeed()
 void SetShader(int choice)
 {
     shader_choice = choice;
+    shader_asked_key = ShaderKey(choice, settings_path);
     recomp_d3d_set_shader_preset(ShaderPreset(choice, settings_path).c_str());
 }
 

@@ -35,6 +35,8 @@ public class LauncherActivity extends SDLActivity {
     private int nextSlot = 0;
     private volatile int result = 0;
     private volatile String lastGameLog = null;
+    private String gameProcess = "";  // the game's processes' name before the slot (AndroidManifest.xml: :game0 to :game3) and when it began
+    private long gameStarted;
     private volatile String imported = "";
     private volatile long importCopiedBytes = 0;
     private volatile long importTotalBytes = 0;
@@ -144,6 +146,8 @@ public class LauncherActivity extends SDLActivity {
     // Starts the game whose library is lib<library>.so, with these arguments, in its folder, its output to log
     public boolean startGame(String library, String[] arguments, String folder, String log) {
         final Intent intent = new Intent(this, SLOTS[nextSlot]);
+        gameProcess = getPackageName() + ":game";
+        gameStarted = System.currentTimeMillis();
         nextSlot = (nextSlot + 1) % SLOTS.length;
         intent.putExtra(GameActivity.EXTRA_LIBRARY, library);
         intent.putExtra(GameActivity.EXTRA_ARGUMENTS, arguments);
@@ -262,7 +266,17 @@ public class LauncherActivity extends SDLActivity {
                 // (ended through exit(): the runtime's stop line has the code, a crash leaves none)
                 exit = stopLineExitCode(lastGameLog, -1);
             }
-            result = exit;
+            if (exit == -1) {
+                // (no stop line either: why the system ended it, into the game's log before the launcher reads it)
+                final String process = gameProcess, log = lastGameLog;
+                final long started = gameStarted;
+                new Thread(() -> {
+                    explainEnd(process, log, started);
+                    result = -1;
+                }).start();
+            } else {
+                result = exit;
+            }
         } else if (requestCode == REQUEST_IMPORT) {
             final List<Uri> chosen = new ArrayList<>();
             if (resultCode == RESULT_OK && data != null) {
@@ -286,6 +300,111 @@ public class LauncherActivity extends SDLActivity {
                 imported = paths.toString();
             }).start();
         }
+    }
+
+    // Why the game's process ended with no result and no stop line, as the system recorded it (Android 11 and later):
+    // the reason and the system's words, the memory then, and for a native crash or a hang the system's own report
+    // (beside the log: game-crash.pb, a tombstone, or game-anr.txt). Appended to the game's log, with a
+    // "recomp stop: android:<reason>" line the launcher names in its message (recomp-common/launcher/src/app.cpp).
+    // The record can come a moment after the result: asked again for up to two seconds.
+    private void explainEnd(String process, String log, long started) {
+        if (android.os.Build.VERSION.SDK_INT < 30 || log == null || log.isEmpty()) {
+            return;
+        }
+        android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
+        android.app.ApplicationExitInfo found = null, handedOn = null;
+        for (int tries = 0; tries < 20 && found == null; tries++) {
+            try {
+                for (android.app.ApplicationExitInfo info : manager.getHistoricalProcessExitReasons(getPackageName(), 0, 8)) {
+                    // (the newest of the game's processes since it started: online play and a European disc start
+                    // it again in the next one, GameActivity.startAs, the one before ending with status 0; that
+                    // one is the answer only if no other comes)
+                    String name = info.getProcessName();
+                    if (name == null || !name.startsWith(process) || info.getTimestamp() < started) {
+                        continue;
+                    }
+                    if (info.getReason() == android.app.ApplicationExitInfo.REASON_EXIT_SELF && info.getStatus() == 0) {
+                        if (handedOn == null) {
+                            handedOn = info;
+                        }
+                        continue;
+                    }
+                    found = info;
+                    break;
+                }
+            } catch (Exception e) {
+                Log.w("soulcalibur2", "exit reasons: " + e);
+                return;
+            }
+            if (found == null) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }
+        if (found == null) {
+            found = handedOn;
+        }
+        try (java.io.PrintWriter out = new java.io.PrintWriter(new java.io.FileWriter(log, true))) {
+            if (found == null) {
+                out.println("soulcalibur2: the system has no record of why the game ended");
+                return;
+            }
+            final int reason = found.getReason();
+            final String name = reasonName(reason);
+            final String words = found.getDescription() == null ? "" : found.getDescription();
+            out.println("soulcalibur2: the system ended the game: " + name + " (status " + found.getStatus() + ")"
+                + (words.isEmpty() ? "" : ": " + words));
+            out.println("soulcalibur2: the game's memory then: pss " + found.getPss() / 1024 + " MB, rss "
+                + found.getRss() / 1024 + " MB; the device's now: " + memoryNow());
+            if (reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+                || reason == android.app.ApplicationExitInfo.REASON_ANR) {
+                File trace = new File(new File(log).getParentFile(),
+                    reason == android.app.ApplicationExitInfo.REASON_ANR ? "game-anr.txt" : "game-crash.pb");
+                try (InputStream in = found.getTraceInputStream()) {
+                    if (in != null) {
+                        try (OutputStream copy = new FileOutputStream(trace)) {
+                            byte[] buffer = new byte[1 << 16];
+                            for (int got; (got = in.read(buffer)) > 0;) {
+                                copy.write(buffer, 0, got);
+                            }
+                        }
+                        out.println("soulcalibur2: the system's report of it: " + trace.getName());
+                    }
+                } catch (Exception e) {
+                    out.println("soulcalibur2: the system's report of it couldn't be read: " + e);
+                }
+            }
+            out.println("recomp stop: android:" + name + (words.isEmpty() ? "" : " " + words));
+        } catch (Exception e) {
+            Log.w("soulcalibur2", "exit reason into the log: " + e);
+        }
+    }
+
+    private static String reasonName(int reason) {
+        switch (reason) {
+            case android.app.ApplicationExitInfo.REASON_EXIT_SELF: return "exit-self";
+            case android.app.ApplicationExitInfo.REASON_SIGNALED: return "signaled";
+            case android.app.ApplicationExitInfo.REASON_LOW_MEMORY: return "low-memory";
+            case android.app.ApplicationExitInfo.REASON_CRASH: return "java-crash";
+            case android.app.ApplicationExitInfo.REASON_CRASH_NATIVE: return "native-crash";
+            case android.app.ApplicationExitInfo.REASON_ANR: return "not-responding";
+            case android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE: return "start-failed";
+            case android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE: return "too-much-use";
+            case android.app.ApplicationExitInfo.REASON_USER_REQUESTED: return "user-requested";
+            case android.app.ApplicationExitInfo.REASON_USER_STOPPED: return "user-stopped";
+            case android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED: return "dependency-died";
+            case android.app.ApplicationExitInfo.REASON_OTHER: return "other";
+            default: return "reason-" + reason;
+        }
+    }
+
+    private String memoryNow() {
+        android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+        getSystemService(android.app.ActivityManager.class).getMemoryInfo(info);
+        return (info.availMem >> 20) + " MB free of " + (info.totalMem >> 20) + " MB" + (info.lowMemory ? ", low" : "");
     }
 
     // A document copied into a folder by its own name; its path there, or null

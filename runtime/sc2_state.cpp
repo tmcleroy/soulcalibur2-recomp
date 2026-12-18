@@ -13,6 +13,7 @@ void sc2_dsound_device_state_load(const void *in);
 size_t sc2_dsound_buffers_state_size(void);
 void sc2_dsound_buffers_state_save(void *out);
 void sc2_dsound_buffers_state_load(const void *in);
+void recomp_d3d8_wait_draws(void);
 }
 
 #include <algorithm>
@@ -40,6 +41,7 @@ void SaveFrame(SaveState &state)
 void LoadFrame(const SaveState &state)
 {
     if (!state.valid) return;
+    recomp_d3d8_wait_draws(); // (draws of the memory about to be written over)
     // (left alone: the other threads' memory, and the kernel's page and above)
     std::vector<std::pair<std::uint32_t, std::uint32_t>> kept;
     std::uint32_t base = 0u, size = 0u;

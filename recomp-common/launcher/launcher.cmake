@@ -16,6 +16,9 @@
 #   LAUNCHER_UPDATE_REPO  owner/name                optional: the launcher updates its own folder from this
 #   LAUNCHER_VERSION      0.5.0                     GitHub repository's releases (src/update.h); the version
 #                                                   alone (no updates: an Android app) is shown and matched online
+#   LAUNCHER_MESSAGES_URL https://.../messages.json optional, with LAUNCHER_UPDATE_REPO: the maintainer's messages to
+#                                                   the players (src/messages.h). recomp-common's own when not set, for
+#                                                   its maintainer's ports only; OFF: none
 #   LAUNCHER_ISSUES_REPO  owner/name                optional: where a player reports a game that stopped (GitHub
 #                                                   issues); LAUNCHER_UPDATE_REPO when not set
 #   LAUNCHER_MENU_BUTTON  guide                     optional: the gamepad's buttons that open the in-game menu until
@@ -65,7 +68,13 @@ FetchContent_Declare(inter
         https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
     URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
-FetchContent_MakeAvailable(imgui inter)
+# (stb_image's JPEG reader: a cover kept as a JPEG made the PNG the tiles read, src/jpeg_to_png.cpp)
+FetchContent_Declare(stb
+    URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz
+        https://codeload.github.com/nothings/stb/tar.gz/21866938dc8288aec83f31bb02e655a0d3847cd7
+    URL_HASH SHA256=53acae7521c3456309e5ca44a738819040e2c458b1a8e808d2950abbea5e146c
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+FetchContent_MakeAvailable(imgui inter stb)
 
 add_library(launcher_imgui STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
@@ -98,11 +107,11 @@ else()
     add_executable(launcher)
 endif()
 target_sources(launcher PRIVATE
-    ${RECOMP_LAUNCHER_DIR}/src/main.cpp ${RECOMP_LAUNCHER_DIR}/src/app.cpp ${RECOMP_LAUNCHER_DIR}/src/game_process.cpp ${RECOMP_LAUNCHER_DIR}/src/chime.cpp ${RECOMP_LAUNCHER_DIR}/src/startup.cpp
-    ${RECOMP_LAUNCHER_DIR}/src/steam.cpp ${RECOMP_LAUNCHER_DIR}/src/online.cpp ${RECOMP_LAUNCHER_DIR}/src/flags.cpp ${RECOMP_LAUNCHER_DIR}/src/run_program.cpp ${RECOMP_LAUNCHER_DIR}/src/ui.cpp ${RECOMP_COMMON_SRC}/settings.cpp
+    ${RECOMP_LAUNCHER_DIR}/src/main.cpp ${RECOMP_LAUNCHER_DIR}/src/app.cpp ${RECOMP_LAUNCHER_DIR}/src/big_picture.cpp ${RECOMP_LAUNCHER_DIR}/src/preview.cpp ${RECOMP_LAUNCHER_DIR}/src/clips.cpp ${RECOMP_LAUNCHER_DIR}/src/game_process.cpp ${RECOMP_LAUNCHER_DIR}/src/chime.cpp ${RECOMP_LAUNCHER_DIR}/src/startup.cpp
+    ${RECOMP_LAUNCHER_DIR}/src/steam.cpp ${RECOMP_LAUNCHER_DIR}/src/online.cpp ${RECOMP_LAUNCHER_DIR}/src/covers.cpp ${RECOMP_LAUNCHER_DIR}/src/jpeg_to_png.cpp ${RECOMP_LAUNCHER_DIR}/src/flags.cpp ${RECOMP_LAUNCHER_DIR}/src/run_program.cpp ${RECOMP_LAUNCHER_DIR}/src/ui.cpp ${RECOMP_COMMON_SRC}/settings.cpp
     ${LAUNCHER_PORT_SOURCES} "${LAUNCHER_FONTS}")
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "${LAUNCHER_GAME_EXE}-launcher")
-target_include_directories(launcher PRIVATE ${RECOMP_LAUNCHER_DIR}/src ${RECOMP_COMMON_SRC})
+target_include_directories(launcher PRIVATE ${RECOMP_LAUNCHER_DIR}/src ${RECOMP_COMMON_SRC} ${stb_SOURCE_DIR})
 target_compile_options(launcher PRIVATE -Wall -Wextra)
 target_compile_definitions(launcher PRIVATE
     LAUNCHER_GAME_NAME="${LAUNCHER_GAME_NAME}" LAUNCHER_GAME_EXE="${LAUNCHER_GAME_EXE}" LAUNCHER_APP_ID="${LAUNCHER_APP_ID}"
@@ -138,4 +147,13 @@ endif()
 if(LAUNCHER_UPDATE_REPO)
     target_sources(launcher PRIVATE ${RECOMP_LAUNCHER_DIR}/src/update.cpp)
     target_compile_definitions(launcher PRIVATE LAUNCHER_UPDATE_REPO="${LAUNCHER_UPDATE_REPO}")
+    # (another maintainer's port shows its players none of this one's messages)
+    if(NOT DEFINED LAUNCHER_MESSAGES_URL AND LAUNCHER_UPDATE_REPO MATCHES "^tmcleroy/")
+        set(LAUNCHER_MESSAGES_URL "https://raw.githubusercontent.com/tmcleroy/recomp-common/messages/messages.json")
+    endif()
+    if(LAUNCHER_MESSAGES_URL)
+        string(REGEX REPLACE "^.*/" "" LAUNCHER_PROJECT "${LAUNCHER_UPDATE_REPO}")
+        target_sources(launcher PRIVATE ${RECOMP_LAUNCHER_DIR}/src/messages.cpp)
+        target_compile_definitions(launcher PRIVATE LAUNCHER_MESSAGES_URL="${LAUNCHER_MESSAGES_URL}" LAUNCHER_PROJECT="${LAUNCHER_PROJECT}")
+    endif()
 endif()

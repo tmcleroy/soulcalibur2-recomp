@@ -99,12 +99,13 @@ RecompD3dPresenter *recomp_d3d8_presenter(void)
 int sc2_fast_forward;
 uint32_t sc2_frame_thread;
 
+static unsigned unshown_lately; /* (commands left for which a failed draw is let go: recomp_d3d8_submit) */
+
 void recomp_d3d8_submit(const RecompD3dPresenterCommand *command)
 {
     /* (a frame shown after unshown ones can sample what those would have drawn: a scene change's picture of the
        screen before it, never made. Such a draw is left out for a while after, where alone it would stop the game:
        Weapon Master's missions at any speed above full.) */
-    static unsigned unshown_lately;
     if (sc2_fast_forward && command->type != RECOMP_D3D_PRESENTER_COMMAND_VISIBILITY_BEGIN &&
         command->type != RECOMP_D3D_PRESENTER_COMMAND_VISIBILITY_END &&
         command->type != RECOMP_D3D_PRESENTER_COMMAND_DRAW_COVERAGE) {
@@ -117,13 +118,16 @@ void recomp_d3d8_submit(const RecompD3dPresenterCommand *command)
         (command->type == RECOMP_D3D_PRESENTER_COMMAND_DRAW && !command->data.draw.target.offscreen)) {
         back_buffer_displayed = back_buffer_saved = false;
     }
-    const RecompD3dPresenterError error = recomp_d3d_presenter_submit(presenter, command);
+    RecompD3dPresenterError error = recomp_d3d_presenter_submit(presenter, command);
     if (error == RECOMP_D3D_PRESENTER_CLOSED) recomp_stop(0, "host-window-closed");
-    if (error != RECOMP_D3D_PRESENTER_OK && command->type == RECOMP_D3D_PRESENTER_COMMAND_DRAW && unshown_lately) {
+    if (error != RECOMP_D3D_PRESENTER_OK && unshown_lately) {
         static bool said;
         if (!said) fprintf(stderr, "recomp d3d8: a draw after unshown frames left out (%u)\n", (unsigned)error);
         said = true;
-        return;
+        if (command->type == RECOMP_D3D_PRESENTER_COMMAND_DRAW) return;
+        /* (an earlier draw's error, which the recording thread tells with a later command: that one is still to do;
+           its own error, if it has one, comes again) */
+        error = recomp_d3d_presenter_submit(presenter, command);
     }
     if (error != RECOMP_D3D_PRESENTER_OK) {
         recomp_stop(2, "d3d8:presenter:%u:command=%u:ret=%08x", (unsigned)error, (unsigned)command->type,
@@ -845,7 +849,14 @@ static void flush(bool wait)
     recomp_d3d8_require_device();
     const RecompD3dPresenterError error = recomp_d3d_presenter_flush(presenter, wait);
     if (error == RECOMP_D3D_PRESENTER_CLOSED) recomp_stop(0, "host-window-closed");
+    if (error != RECOMP_D3D_PRESENTER_OK && unshown_lately) return; /* (a queued draw's: recomp_d3d8_submit) */
     if (error != RECOMP_D3D_PRESENTER_OK) recomp_stop(2, "d3d8:flush:%u", (unsigned)error);
+}
+
+/* Queued draws have read the guest memory they name: a saved state may go over it. */
+void recomp_d3d8_wait_draws(void)
+{
+    if (presenter != NULL) flush(true);
 }
 
 static void kick(void) { flush(false); recomp_runtime.registers.esp += 4u; }
@@ -864,9 +875,20 @@ static void insert_fence(void)
 
 static void block_on_fence(void)
 {
-    /* All returned fences have already completed; the queue keeps work ordered. */
-    recomp_d3d8_require_device();
+    /* All returned fences have already completed, but for the draws the presenter's recording thread still reads
+       textures for: the game waits here to write to them. */
+    flush(true);
     recomp_runtime.registers.esp += 8u;
+}
+
+/* SC2 gives every frame four callbacks to one routine (0x32850), the context's top byte saying which: 1 as the GPU
+   starts frame N, 4 a time stamp, 2 and 5 as it is through with the frame, whose memory the game then uses again.
+   Only those two have to wait for queued draws. 1 also ends every frame before N, but a present came after those and
+   waited for them. Waiting at 1 and 4 too left the recording thread no time of its own. */
+static bool callback_only_marks(uint32_t callback, uint32_t context)
+{
+    const uint32_t kind = context >> 24u;
+    return callback == 0x00032850u && (kind == 1u || kind == 4u);
 }
 
 /* D3DDevice_InsertCallback (0x349e10, stdcall type, callback, context).
@@ -880,6 +902,7 @@ static void insert_callback(void)
     uint32_t context = argument(entry, 2u);
     recomp_d3d8_require_device();
     if (type > 1u || callback == 0u) recomp_stop(2, "d3d8:insert-callback:%u", type);
+    if (!callback_only_marks(callback, context)) flush(true);
     kernel_call_guest(callback, &context, 1u);
     recomp_runtime.registers.esp = entry + 16u;
 }

@@ -17,7 +17,7 @@ widescreen, higher resolutions and shaders.
 
 **No game files are included.** Your own Soulcalibur II Xbox disc image is the only one you need to play: the USA
 disc, or the European one (Europe, Australia), which plays in English, German, French, Spanish or Italian (the
-Language feature; on macOS, Windows and Linux, not yet Android).
+Language feature).
 Link and Heihachi are optional: give the launcher your own GameCube disc, PlayStation 2 disc, or both, to add
 them; your own Soulcalibur III disc (PlayStation 2, USA) adds its stages. This project cannot help you get any of
 them.
@@ -92,6 +92,7 @@ steps a frame; H (or Black) hides the life bars and timer; F12 saves a screensho
   with touch controls (a stick, the four attack buttons, Start and the menu) beside any gamepad.
 - **A PC that only plays**: the launcher can open with the computer, full screen, straight into a game, and restart or
   shut the computer down from the game's menu, so a stick is all it needs (the launcher's Start up card).
+  It also starts by itself from a command or a frontend ([more](docs/CABINET.md)).
 - **A launcher** that checks your disc, builds the guests, sets features and both players' keys and buttons, hosts
   and joins online matches, and keeps itself up to date.
 

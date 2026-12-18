@@ -13,8 +13,10 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -62,6 +64,7 @@ struct MenuRow {
         ResetOptions, // "Reset all options": first asks "Are you sure?" (No, Yes; No chosen at first, Back is No);
                       // on Yes, the speed back to full, and Chosen::ResetOptions (the host puts every option back as
                       // it first was)
+        ResetPage,    // "Reset all": resets every option on this page (and its subpages) back to its default
         Restart,  // "Restart the computer": shown only when the launcher offers it (RECOMP_POWER_FILE, set by its Start up
                   // card's "Shut down from the game's menu"); a first press arms it, a second writes "restart" to that
                   // file and gives Chosen::Quit: the game quits as it always does and the launcher restarts the computer
@@ -124,6 +127,15 @@ struct MenuIcon {
     int width = 0, height = 0;
 };
 
+// What a save-state slot holds, as the port tells it (MenuConfig::slotInfo; state_slots.h reads and writes it beside the
+// state): shown with the command row's Save state, Load state and Slot, so a player knows a slot without loading it.
+struct MenuSlotInfo {
+    bool used = false;   // a state is kept there
+    std::string when;    // when it was saved ("Dec 15 20:41")
+    std::string where;   // where in the game, in the port's words ("Stage 3, second loop"; "": the port can't say)
+    MenuIcon picture;    // the screen when it was saved (none: empty)
+};
+
 struct MenuConfig {
     // The first page, in groups; a line is drawn between groups.
     std::vector<std::vector<MenuRow>> groups;
@@ -156,6 +168,9 @@ struct MenuConfig {
     std::string closeName = "Esc";
     // How many save-state slots the Slot row goes through (1 to slots, around)
     int slots = 9;
+    // Optional: what a slot (1 to slots) holds, shown with Save state, Load state and Slot. Asked once a slot each time
+    // the menu opens (Menu::ForgetSlots asks again, after a save).
+    std::function<MenuSlotInfo(int slot)> slotInfo;
     // The tabbed menu: when there are tabs, the menu is a row of commands (Back at its left, Resume at its right, `bar`
     // between), the tabs under it and the tab's rows under them; `groups` is then not shown. Empty: the page menu.
     std::vector<MenuTab> tabs;
@@ -229,6 +244,15 @@ public:
     int SlotCount() const {
         return m_config.slots > 0 ? m_config.slots : 9;
     }
+    // What a slot holds (MenuConfig::slotInfo; nothing known without it), kept until the menu opens again or
+    // ForgetSlots: call that after saving a state, as the menu or a key did
+    const MenuSlotInfo &SlotInfo(int slot) const;
+    void ForgetSlots() {
+        m_slotInfo.clear();
+    }
+    // A slot in a line, for the menu's words and for a port's note in the game when a key changes the slot:
+    // "Slot 3: Stage 2, Dec 15 20:41" or "Slot 3: empty" (translated)
+    std::string SlotLine(int slot) const;
     // The speed chosen, by its place in MenuConfig::speeds (MenuConfig::normalSpeed: full speed)
     int Speed() const {
         return m_speed;
@@ -272,6 +296,9 @@ public:
     // long as the menu; nullptr: the dot font)
     void SetFont(const MenuFont *font) {
         m_font = font;
+    }
+    const MenuFont *Font() const {
+        return m_font;
     }
     bool Tabbed() const {
         return !m_config.tabs.empty();
@@ -342,6 +369,7 @@ private:
     std::vector<int> m_left; // (the rows the pages above this one were left on, the first page's first)
     int m_speed = -1; // (-1: not chosen yet, so full speed)
     int m_slot = 1;
+    mutable std::map<int, MenuSlotInfo> m_slotInfo; // (what slotInfo said, by slot)
     std::string m_note;
     int m_listen = -1;
     std::string m_listenNote;
@@ -358,6 +386,12 @@ private:
     size_t m_confirmIndex = 0;
     int m_confirmFrom = 0;
     bool m_compact = false;
+    // (scrolling for ellipsed text on the focused row and overflowing descriptions: resets when selection/value changes)
+    mutable std::string m_scrollKey;
+    mutable std::chrono::steady_clock::time_point m_scrollFrom{};
+    bool FeatureUnderPage(size_t feature, const std::string &page) const;
+    bool PageHasFeatures(const std::string &page) const;
+    int PageChanges(const std::string &page) const;
 };
 
 } // namespace recomp

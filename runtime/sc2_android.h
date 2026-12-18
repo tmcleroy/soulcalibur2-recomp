@@ -8,6 +8,7 @@
 // Before anything else in main: the player's folder as the current one, the output to the log file
 void sc2_android_start();
 // The game started over with these arguments (no program path) in a new process, as execv does elsewhere; false
-// if the activity could not
-bool sc2_android_start_again(const std::vector<std::string> &args);
+// if the activity could not. With a library (its id: lib<id>.so), that library in this one's place: the other
+// release's program (runner.cpp, handToOtherRelease).
+bool sc2_android_start_again(const std::vector<std::string> &args, const char *library = nullptr);
 #endif

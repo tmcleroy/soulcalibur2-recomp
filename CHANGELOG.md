@@ -1,7 +1,65 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
+Shader settings while playing, save states and quit from a gamepad button, the reverb back in the sound, the
+European disc on Android, and less waiting on the heavier stages.
+
+- **Shader settings while playing**: Display > Shader settings lists the shader's own settings (scanline strength, mask,
+  curve, brightness and the rest, as its maker named them) and changes the picture as you step them. Each shader keeps
+  its own, and Default puts a row back to the shader's value.
+- **The reverb is back, and sounds are no longer cut short**: the game's reverb (its sound processor's effects) now
+  plays as on the Xbox, and sound effects that stopped early now play to their end.
+- **Android plays the European disc**: the launcher took it, but the app held only the USA game, which quit as soon
+  as Play was pressed ("stopped with code -1"). The app now has the European game too, with its Language feature.
+- **Android: why the game stopped**, when it ends with no word of its own: the system's reason (out of memory, a crash
+  and the like) is written to the game's log and named in the launcher's message.
+- **Save states from a gamepad button, and what each slot holds**: Save state, Load state and the slot before and after
+  are rows on the launcher's Controllers page (empty until you give them a button; F5, F9, F6 and F7 still do). Changing
+  slot says what it holds ("SLOT 3: DEC 15 20:41"), and the menu shows each slot's time and a small picture of the
+  screen with Save state, Load state and Slot. Right face button confirming in the menu comes with the same update.
+- **Quit to launcher, one key or button**: the launcher's Controllers page has a new row for it, empty until you give it
+  one. Pressed, the game quits at once and the launcher is back, as the menu's Quit game does.
+- **The mouse pointer hides while it is still**: two seconds after it last moved, in the game; it comes back as soon as
+  the mouse moves, and stays while the menu or the CRT picture adjustment is open.
+- **Windows: less work for the processor on the heavier stages** (issue #214): the drawing is now prepared on a second thread on Windows too,
+  as it has been on Linux and macOS since 1.3.0. South France Mansion, Ostrheinsburg Chapel, Eurydice Shrine and
+  Ayutthaya dropped to 55-57 on a 4-core processor with the graphics card mostly idle; the game's own thread now has
+  about a fifth less to do there. `RECOMP_RENDER_THREAD=0` turns it off.
+- **A shorter wait at the end of each frame** (issue #214): a frame's vertices go straight into the graphics card's
+  upload memory instead of being copied there in one go at the end of the frame, while the game waited. In a South
+  France Mansion fight that wait is about a fifth shorter.
+
+## 1.3.0
+
+A steady 60 frames a second in a fight on the Steam Deck, and less work for the processor on every system: the drawing
+is now prepared on a second thread on Linux and macOS.
+
+- **Less work for the processor in a fight** (issues #78, #182, #202): the game's main thread has about a third less to
+  do for each frame, for processors that could not keep up. On a Steam Deck a test fight that missed about 50 frames in
+  1.2.0, its start dipping to 47, now holds 60, on a third less power. Vertices are gathered, and the Xbox's SSE loads
+  and stores made, without a function call for every few bytes; and on Linux and macOS the drawing is prepared on a
+  second thread while the game makes the rest of the frame, with no frame of delay added (`RECOMP_RENDER_THREAD=0` turns
+  that off, `=1` tries it on Windows and Android).
+- **Launcher: messages from the developer**: news about the port (online play being down, say) in a strip like the new
+  version's, with Dismiss until the launcher is next opened, or for good with "Do not show again". Read from GitHub when
+  the launcher opens, with the update check, and switched off with it.
+
+## 1.2.0
+
+Shadows that no longer flicker on slower computers, a steadier speed on the Steam Deck, anisotropic filtering and
+anti-aliasing, a borderless window, the opening movie and the widescreen effects as they should be, and a launcher that
+can start with the computer.
+
+- **Fighters' shadows on slower machines** (issue #78): the game fades its shadows out when a frame runs past the Xbox's
+  budget, and it measured the computer's frame times, so on the Steam Deck and older PCs the shadows went faint or
+  flickered. They now stay as dark as on a console at full speed.
+- **Fewer dropped frames on the Steam Deck** (issue #78): between frames the game waited in a sleep, which let the Deck's
+  CPU slow down, and the next frame then ran late. On Linux the wait now keeps the CPU busy: about a third fewer
+  dropped frames in a fight on the Deck. Not all of them: the start of a fight still dips below 60 there.
+- **The launcher rests behind the game** (issue #78): it redrew its window at the screen's rate the whole time, behind
+  a running game too (about a tenth of a CPU core on the Steam Deck). It now draws only when something changes, a few
+  times a second while a game runs (recomp-common #171 and #173).
 - **Full screen as a borderless window** (the launcher's Graphics page, **Full screen as**: Full screen, Borderless
   window; recomp-common's borderless.h, as sf3comp has it): a window with no edges as large as the screen, for NVIDIA RTX
   HDR, overlays and recorders, and switching to other windows at once. The launcher's Full screen, F11 and Alt+Enter all
@@ -20,6 +78,15 @@
 - **Steadier speed on the Steam Deck.** Shaders are kept once made (shader-cache beside the settings), so the
   hitches the first time a fighter, stage or effect appears happen only on the very first launch, not every launch
   (issue #182). The game thread also does a little less work in fights.
+- **Windows: no empty console window behind the game** (issue #203): closing that window ended the game, and the launcher
+  then called it a crash ("stopped with code -1073741510"). It no longer opens, and a game ended from outside counts as
+  quit (recomp-common #187).
+- **Shoulder buttons change tabs** (the launcher's Controllers page, on as before): off, LB and RB no longer change the
+  tab in the launcher and the in-game menu, for sticks and cabinets whose game buttons are wired to them.
+- **In-game menu**: a name or choice too long for its row scrolls while it is the one chosen, long descriptions scroll,
+  and Training and Cheats have Reset all at the top.
+- **Launcher**: the search box is at the top of Settings, the buttons come right after Connected on the Controllers page,
+  and the open tab is marked by its underline alone.
 
 ## 1.1.0
 

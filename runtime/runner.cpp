@@ -889,7 +889,14 @@ static std::vector<std::string> argsAgain()
 [[noreturn]] static void handToOtherRelease()
 {
 #if defined(__ANDROID__)
-    std::fprintf(stderr, "recomp runner: this app plays Soulcalibur II (%s) only\n", SC2_PAL ? "Europe" : "USA");
+    /* (the other release's library, libsoulcalibur2-pal.so or libsoulcalibur2.so, in a new process) */
+    const char *other = SC2_PAL ? "soulcalibur2" : "soulcalibur2-pal";
+    std::fprintf(stderr, "recomp runner: this is Soulcalibur II (%s): handed to %s\n", SC2_PAL ? "USA" : "Europe", other);
+    std::fflush(stderr);
+    if (sc2_android_start_again(runnerArgs, other)) std::_Exit(0);
+    std::fprintf(stderr, "recomp runner: this app has no Soulcalibur II (%s) program (lib%s.so)\n",
+                 SC2_PAL ? "USA" : "Europe", other);
+    std::fprintf(stderr, "recomp stop: no-%s-program\n", SC2_PAL ? "usa" : "european");
     std::_Exit(1);
 #else
     const std::filesystem::path self = std::filesystem::u8path(runnerPath);
@@ -1016,6 +1023,8 @@ static bool sampleNetplay(std::uint32_t port, RecompInputGamepad *gamepad)
 
 static bool sampleInput(std::uint32_t port, RecompInputGamepad *gamepad)
 {
+    /* Quit to launcher (the Controllers page's key or button): quits as the menu's Quit game does */
+    if (port == 0u && !scriptedInputOnly && sc2::QuitPressed(nullptr)) recomp_stop(0, "quit-button");
     if (netplay) {
         if (sampleNetplay(port, gamepad)) return true;
         if (netplay && netConnected) return false; // (no controllers 3 and 4 in a match)
@@ -1150,6 +1159,11 @@ int main(int argc, char **argv)
         runnerArgs.assign(argv + 1, argv + argc);
     }
     recomp_install_host_diagnostics();
+#ifdef __ANDROID__
+    /* (on a phone each line goes into the log as it is written: the system may end the process with no warning,
+       and lines still held back were lost with it, as a tester's log of one line showed) */
+    setvbuf(stderr, nullptr, _IONBF, 0);
+#endif
     recomp_d3d_frame_breakdown = recomp_kernel_thread_times;
     std::string xbePath, discRoot, expectStop, milestoneLog, settingsPath, storageRoot, discImage, menuShot, exportPictures;
     std::vector<std::string> discFiles;
@@ -1439,6 +1453,13 @@ int main(int argc, char **argv)
         std::filesystem::create_directories(cache, error);
         if (!error) setenv("RECOMP_SHADER_CACHE", cache.u8string().c_str(), 1);
     }
+    /* Draws recorded on a thread of their own while the game makes the rest of the frame (d3d_presenter_inline.cpp).
+       On Linux, macOS and Windows (on Windows the heavier stages, South France Mansion above all, missed frames on a
+       4-core processor without it: issue #214); on Android RECOMP_RENDER_THREAD=1 asks for it, and =0 here leaves
+       it off. */
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__) || defined(_WIN32)
+    if (std::getenv("RECOMP_RENDER_THREAD") == nullptr) setenv("RECOMP_RENDER_THREAD", "1", 1);
+#endif
     sc2::InstallMenu(settingsPath, menuShot);
     if (!exportPictures.empty()) sc2::ExportPicturesAt(exportPictures);
     sc2::SetShader(shader);
