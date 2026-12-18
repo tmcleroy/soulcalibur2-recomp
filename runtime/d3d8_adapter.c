@@ -768,6 +768,16 @@ static void swap(void)
        background), which the Xbox never shows (#18). */
     const uint32_t flags = argument(entry, 0u);
     if (flags & ~7u) recomp_stop(2, "d3d8:swap-flags:%08x", flags);
+    /* The pair is one frame: the library (0x154240) flips, and so waits for the display, for FINISH only, and
+       counts one of the two. With a wait at each, every fade out ran at half its speed. */
+    if (flags == 2u) {
+        for (uint32_t i = 0; i < 2u; ++i) load(&device_state.color[i], color_header(i), sizeof device_state.color[i]);
+        if (recomp_d3d_device_swap_buffers(&device_state) != RECOMP_D3D_DEVICE_OK) recomp_stop(2, "d3d8:swap-headers");
+        for (uint32_t i = 0; i < 2u; ++i) store(color_header(i), &device_state.color[i], sizeof device_state.color[i]);
+        recomp_runtime.registers.eax = frame_state.swap_counter;
+        recomp_runtime.registers.esp = entry + 8u;
+        return;
+    }
     RecompD3dFrameResult result = recomp_d3d_frame_swap(&frame_state, 0u);
     result.command.data.present.keep_shown = (flags & 6u) != 0u;
     if (result.error != RECOMP_D3D_FRAME_OK) recomp_stop(2, "d3d8:swap:%u", (unsigned)result.error);
