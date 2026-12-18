@@ -199,6 +199,11 @@
 0x0010c830 0x00111a30 call             # sc2_sc3_stages.c:122
 0x0010c860 0x00111a60 exact            # sc2_sc3_stages.c:153
 0x0010c930 0x00111b30 exact            # sc2_guest_music.c:94
+0x001292c0 0x0012e4a0 exact            # sc2_movie.c:45
+0x00134560 0x00139750 exact            # sc2_movie.c:36
+0x001346d0 0x001398c0 call             # sc2_movie.c:37
+0x00134930 0x00139b20 manual           # sc2_movie.c:34
+0x0013be20 0x00141010 manual           # sc2_movie.c:35
 0x00140404 keep constant         # d3d8_draw_adapter.c:2223
 0x00141032 0x00146222 call+inside      # sc2_hooks.c:90
 0x00141983 0x00146b73 call+inside      # sc2_hooks.c:90
@@ -340,6 +345,13 @@
 0x00167d07 0x0016cf07 library          # dsound_effects_adapter.c:84
 0x0016969c 0x0016e89c library          # dsound_api_adapter.c:99
 0x0016a058 0x0016f258 library          # dsound_api_adapter.c:15
+0x0016a8c0 0x0016fac0 library          # sc2_movie.c:38
+0x0016ab70 0x0016fd70 library          # sc2_movie.c:39
+0x0016ae50 0x00170050 library          # sc2_movie.c:40
+0x0016bc30 0x00170e30 library          # sc2_movie.c:44
+0x0016bd50 0x00170f50 library          # sc2_movie.c:43
+0x0016be00 0x00171000 library          # sc2_movie.c:42
+0x0016bea0 0x001710a0 library          # sc2_movie.c:41
 0x0016dfac 0x001731ac library          # input_adapter.c:25
 0x0016e824 0x00173a24 library          # input_adapter.c:17
 0x0016ee92 0x00174092 library          # input_adapter.c:20
@@ -470,3 +482,4 @@
 0x006054a8 0x00617298 data             # sc2_wm_select.c:35
 0x006054d4 0x006172c4 data-between     # sc2_wm_select.c:33
 0x00605540 0x00617330 data-between     # sc2_wm_select.c:36
+0x00622608 0x006343f8 data             # sc2_movie.c:375

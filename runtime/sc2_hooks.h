@@ -13,6 +13,9 @@ extern "C" {
 /* Game hooks that wrap converted functions (sc2_hooks.c). */
 RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address);
 
+/* The movies' decoder (sc2_movie.c). */
+RecompFunction sc2_movie_lookup(uint32_t address);
+
 /* Soulcalibur III's stages as more versions of the stage select's cells (sc2_sc3_stages.c). */
 RecompFunction sc2_sc3_stages_lookup(uint32_t address);
 void sc2_sc3_stages_init(void);

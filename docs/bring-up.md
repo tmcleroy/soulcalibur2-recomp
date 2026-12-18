@@ -136,6 +136,16 @@ not skip it: the movie scene (update `0x90280`) plays before the game
 enumerates controllers. `--skip-intro` sets the scene's done flag (`+0xfc`)
 on its first update, so it ends as a finished movie does (`sc2_hooks.c`).
 
+The movies are MPEG-1, decoded on the game's own thread, and that was most of a
+movie's work (issue #227: under 30 fps on a processor that holds 60 in a
+fight). `runtime/sc2_movie.c` does the busy routines natively: the blocks'
+codes, the inverse DCT, the prediction, the sums and the colours. On the
+Mac the decoder went from about 16.5% of a core to 4%. `SC2_MOVIE_CHECK=1` runs
+the game's routine after each native one, compares what they wrote and logs the
+counts; run it for both discs after changing any of them. `0x1346D0` has a hook
+of its own because it jumps into `0x134560`, and a jump like that goes to the
+converted function without looking for a hook.
+
 ## Title screen and attract mode
 
 As of 2026-10-29, with `--skip-intro`, the runner reaches the title screen
