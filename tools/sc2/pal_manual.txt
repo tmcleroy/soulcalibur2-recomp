@@ -92,3 +92,7 @@
 0x0002cbb8 0x0002d438   # return address after 0x2CA40's draw: likewise
 0x0017a7f0 0x0017f560   # the stage select's cells (sc2_sc3_stages.c CELLS): 0x6E170 stores it to 0x3CA010, PAL 0x6F940 stores 0x17F560 to 0x3DBC90; the same 16 records, pictures +6
 0x000589f0 0x00059fb0   # the 5-byte function beside 0x58980 (sc2_sc3_stages.c lookup): identical bytes, +0x15C0 as 0x58980
+
+# --- the movies' decoder (sc2_movie.c): shape-only matches, the same instructions throughout
+0x00134930 0x00139b20   # named where the USA program names it (0x12e6cc, PAL 0x1338ac)
+0x0013be20 0x00141010   # the same (0x12d802, 0x12e72e, 0x12e73f; PAL 0x1329e2, 0x13390e, 0x13391f)
