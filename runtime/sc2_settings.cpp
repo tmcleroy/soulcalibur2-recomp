@@ -142,6 +142,10 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"full_height", "Graphics", "Fill the screen's height",
             "The picture without the Xbox's black bars at its top and bottom, its 448 lines over the whole height as "
             "the GameCube and PS2 versions show them (a little taller). Off: as the Xbox shows it.", 0, {}},
+        {"chest_motion", "Graphics", "Chest movement",
+            "How far Taki's and Sophitia's chests move, in the costumes the game moves them in. Normal: as the game has "
+            "it. Online matches always use the game's own.", 0,
+            {"Normal (1x)", "1/4x", "1/2x", "2x", "3x", "4x"}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
         {"health_refill", "Training", "Health refills",
@@ -238,6 +242,12 @@ std::string ShaderKey(int choice, const std::string &settings_path)
     return "own:" + file.filename().u8string();
 }
 
+float ChestMotion(int choice)
+{
+    static const float strengths[] = {1.0f, 0.25f, 0.5f, 2.0f, 3.0f, 4.0f};
+    return choice >= 0 && choice < 6 ? strengths[choice] : 1.0f;
+}
+
 Settings LoadSettings(const std::string &path)
 {
     recomp::Ini ini(path);
@@ -249,6 +259,7 @@ Settings LoadSettings(const std::string &path)
         if (features[i].name == "health_refill") settings.health_refill = values[i] != 0;
         else if (features[i].name == "surround") settings.surround = values[i] != 0;
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
+        else if (features[i].name == "chest_motion") settings.chest_motion = values[i];
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;
         else if (features[i].name == "texture_dump") settings.texture_dump = values[i] != 0;

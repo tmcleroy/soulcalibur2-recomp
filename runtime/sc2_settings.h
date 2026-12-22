@@ -40,12 +40,16 @@ struct Settings {
     bool no_damage[2] = {false, false}, one_hit = false;   /* the cheats */
     bool fps_counter = false;
     bool surround = false;   /* the dashboard's surround with Dolby Digital (5.1): RECOMP_AUDIO_SURROUND */
+    int chest_motion = 0;   /* (ChestMotion) */
     bool full_height = false;   /* (d3d8_adapter.c, sc2_full_height) */
     bool hd_textures = false, texture_dump = false;   /* textures/ and textures-dump/ beside settings.ini */
     bool online_ping = true, online_delay = false, online_hide_names = false;   /* (sc2_online.h) */
 };
 
 Settings LoadSettings(const std::string &path);
+
+/* The Chest movement feature's choice as a multiple of the game's own swing (sc2_hooks.h, sc2_chest_motion). */
+float ChestMotion(int choice);
 
 /* The Xbox's language code (XC_LANGUAGE) for the Language feature's choice: English 1, German 3, French 4,
    Spanish 5, Italian 6. */

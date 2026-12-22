@@ -417,6 +417,9 @@ static void orbit_test(float seconds)
     for (unsigned i = 0; i < FIGHTERS; ++i) recomp_guest_load(p[i], FIGHTER_POSITION + i * FIGHTER_STRIDE, 12);
     float m[3];
     for (int i = 0; i < 3; ++i) m[i] = 0.5f * (p[0][i] + p[1][i]);
+    /* (RECOMP_FREE_CAMERA_ORBIT_FIGHTER=0 or 1: round that fighter alone) */
+    const char *const one = getenv("RECOMP_FREE_CAMERA_ORBIT_FIGHTER");
+    if (one && (*one == '0' || *one == '1')) memcpy(m, p[*one - '0'], sizeof m);
     if (!isfinite(m[0]) || !isfinite(m[1]) || !isfinite(m[2])) return;
     a += spin * seconds;
     const float r = a * (TURN / 360.0f);

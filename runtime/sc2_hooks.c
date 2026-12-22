@@ -11,6 +11,7 @@
 #include "sc2_version.h"
 #include "scene_freeze_adapter.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,6 +79,68 @@ static void memory_move(void)
     if (count != 0u) memmove(out, in, count);
     recomp_runtime.registers.eax = to;
     recomp_runtime.registers.esp += 4u;   /* the original's ret (cdecl: the caller pops the arguments) */
+}
+extern void sub_000843B0(void);
+/* Chest movement (Graphics): how far Taki's and Sophitia's chest joints swing, as a multiple of the game's own.
+   0x843B0 (thiscall, the matrices of the fighter's joints) moves one swinging joint (hair, cloth, chest) a frame: its
+   spring keeps its own state (+0x60 on), then the joint's matrix is made to point at it. The matrix alone is turned
+   further from (or nearer to) where the joint rests, so the spring runs as ever and 1 is the game's own to the bit.
+   The object doesn't name its joint, so theirs are known by where they sit (+0x10) and their length (+0x54). */
+float sc2_chest_motion = 1.0f;
+static bool chest_joint(const float *at, float length)
+{
+    static const float joints[][4] = {
+        {0.12506f, 0.04026f, -0.14878f, 0.27360f}, {0.10294f, 0.04629f, -0.13724f, 0.25619f},   /* Taki's costumes */
+        {0.12564f, 0.01833f, -0.11799f, 0.24458f}, {0.09985f, 0.04490f, -0.13312f, 0.24850f},   /* Sophitia's */
+    };
+    for (size_t i = 0; i < sizeof joints / sizeof *joints; ++i)
+        if (fabsf(at[0] - joints[i][0]) < 2e-4f && fabsf(fabsf(at[1]) - joints[i][1]) < 2e-4f &&
+            fabsf(at[2] - joints[i][2]) < 2e-4f && fabsf(length - joints[i][3]) < 2e-4f) return true;
+    return false;
+}
+static void swing_update(void)
+{
+    const uint32_t object = recomp_runtime.registers.ecx;
+    const uint32_t matrices = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    const float strength = sc2_chest_motion;
+    sub_000843B0();
+    if (strength == 1.0f || sc2_net_live) return;
+    const uint8_t *const o = recomp_memory_ram(object, 0x80u);
+    if (o == NULL) return;
+    float at[3], q[4], length;
+    memcpy(at, o + 0x10, sizeof at);
+    memcpy(&length, o + 0x54, sizeof length);
+    if (!chest_joint(at, length)) return;
+    int16_t joint, parent;
+    memcpy(&joint, o + 0x20, 2);
+    memcpy(&parent, o + 0x22, 2);
+    if (joint < 0 || parent < 0 || parent == 0xff) return;
+    float *const m = recomp_memory_ram(matrices + (uint32_t)joint * 64u, 64u);
+    const float *const p = recomp_memory_ram(matrices + (uint32_t)parent * 64u, 64u);
+    if (m == NULL || p == NULL) return;
+    /* Where the joint's own axis (its first row) points at rest: the rest turn (+0x30, x y z w), then the parent's */
+    memcpy(q, o + 0x30, sizeof q);
+    const float r[3] = {1.0f - 2.0f * (q[1] * q[1] + q[2] * q[2]), 2.0f * (q[0] * q[1] + q[2] * q[3]),
+                        2.0f * (q[0] * q[2] - q[1] * q[3])};
+    float rest[3];
+    for (int i = 0; i < 3; ++i) rest[i] = r[0] * p[i] + r[1] * p[4 + i] + r[2] * p[8 + i];
+    float axis[3] = {rest[1] * m[2] - rest[2] * m[1], rest[2] * m[0] - rest[0] * m[2], rest[0] * m[1] - rest[1] * m[0]};
+    const float sine = sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    const float angle = atan2f(sine, rest[0] * m[0] + rest[1] * m[1] + rest[2] * m[2]);
+    if (!(sine > 1e-5f) || !isfinite(angle)) return;
+    const float most = 0.7f;   /* (as far as it goes, unless the game's own swing is further) */
+    float wanted = angle * strength;
+    if (strength > 1.0f && wanted > most) wanted = angle > most ? angle : most;
+    const float turn = wanted - angle, c = cosf(turn), s = sinf(turn);
+    for (int i = 0; i < 3; ++i) axis[i] /= sine;
+    for (int row = 0; row < 3; ++row) {
+        float *const v = m + 4 * row;
+        const float along = (axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2]) * (1.0f - c);
+        const float turned[3] = {v[0] * c + (axis[1] * v[2] - axis[2] * v[1]) * s + axis[0] * along,
+                                 v[1] * c + (axis[2] * v[0] - axis[0] * v[2]) * s + axis[1] * along,
+                                 v[2] * c + (axis[0] * v[1] - axis[1] * v[0]) * s + axis[2] * along};
+        memcpy(v, turned, sizeof turned);
+    }
 }
 extern void sub_0004A090(void);
 /* rand (0x145A40). Online, the calls from 0x140730 and 0x141840 (sound and effects, run as often as the host's
@@ -1077,6 +1140,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x00056250u: return next_opponent;
     case 0x000523a0u: return survival_draw_allowed;
     case 0x00090280u: return movie_scene_update;
+    case 0x000843b0u: return swing_update;
     case 0x00044360u: return weapon_bones_set;
     case 0x0004b420u: return weapon_shape;
     case 0x00036ba0u: return replay_record;
