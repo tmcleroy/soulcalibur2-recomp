@@ -26,6 +26,9 @@ void ApplyGuestHeihachi();
    once the XBE is in memory. */
 bool ApplyGuestRoster(const char *path);
 
+/* More outfits in the disc's root.olk (sc2_guest.cpp). Call once the XBE is in memory. */
+void ApplyMoreOutfits(const char *path);
+
 /* Whether the guests' file at `path` was built from this program's release's disc (US or European: their menus are
    numbered otherwise, guest/build.cpp's Layout). Says why on stderr when not; the game then reads the disc's own
    root.olk, without the guests. */
@@ -46,6 +49,12 @@ extern "C" {
 void sc2_guest_weapon_bones(uint32_t player, uint32_t fighter);
 void sc2_guest_item_weapons(uint32_t player, uint32_t matrices);
 void sc2_guest_replay_stance(uint32_t player, uint32_t frame, bool record);
+
+/* The /4 row of an outfit the program doesn't have, or 0 */
+uint32_t sc2_more_outfits_row(uint32_t character, uint32_t outfit);
+/* Nonzero when any character has more outfits */
+int sc2_more_outfits(void);
+uint32_t sc2_outfit_icon(uint32_t address, uint32_t first);
 
 /* Nonzero when the guests' file has this guest (Link 27, Heihachi 28). */
 int sc2_guest_loaded(uint32_t character);

@@ -1653,6 +1653,8 @@ int main(int argc, char **argv)
         if (!sc2::ApplyGuestRoster(guests.c_str())) std::cerr << "recomp runner: " << guests << " is not a guests' root.olk\n";
     } else if (!guestLink.empty()) sc2::ApplyGuestLink();
     else if (!guestHeihachi.empty()) sc2::ApplyGuestHeihachi();
+    for (const std::string &file : discFiles)
+        if (file.rfind("root.olk=", 0) == 0) sc2::ApplyMoreOutfits(file.substr(9).c_str());
     recomp_runtime_set_lookup(recomp_program_lookup);
     recomp_input_adapter_reset();
     recomp_input_adapter_set_source(sampleInput);

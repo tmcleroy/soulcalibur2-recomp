@@ -834,6 +834,21 @@ static void frame_begins(void)
     sub_00032630();
 }
 
+/* What data_region (below) makes longer for added outfits, and the heap's share of it. */
+enum { REGIONS_SIZE = 0x1E2B080u, MODEL_MORE = 0x40000u };
+static uint32_t region_place(uint32_t offset)   /* (the ends of the two fighters' models) */
+{
+    return offset + (offset >= 0x9D6880u ? (uint32_t)MODEL_MORE : 0u) + (offset >= 0xF6E880u ? (uint32_t)MODEL_MORE : 0u);
+}
+/* 0x20080(size): the game's heap. 0x34A50 takes the memory of all its regions from it at once. */
+extern void sub_00020080(void);
+static void heap_allocate(void)
+{
+    uint32_t *const size = recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    if (*size == REGIONS_SIZE && sc2_more_outfits()) *size += 2u * MODEL_MORE;   /* (data_region) */
+    sub_00020080();
+}
+
 /* 0x344D0(region, name, base, size): one of the regions the game splits its data memory into (0x34520 makes them,
    each a fixed size at a fixed place). The first, "SYSTEM_DATA", holds /2/5 alone (the select screens' small icons
    and, on the European disc, the weapons' effect icons after them); "COMMON MOTION" follows it. The US disc's /2/5
@@ -856,6 +871,15 @@ static void data_region(void)
         }
     }
 #endif
+    /* The fighters' models ("MODEL", 0x260000 bytes each, their motions right after): the disc's largest costume is
+       2.2 MB, but added outfits (sc2_guest.cpp) can be larger with what else goes in there, and wrote over the
+       motions. With any, both areas are longer and all that follows is that much later. */
+    if (sc2_more_outfits()) {
+        const uint32_t frame = recomp_runtime.registers.esp, data = *recomp_memory_u32(0x00398018u);
+        const uint32_t from = *recomp_memory_u32(frame + 0xCu) - data, to = from + *recomp_memory_u32(frame + 0x10u);
+        *recomp_memory_u32(frame + 0xCu) = data + region_place(from);
+        *recomp_memory_u32(frame + 0x10u) = region_place(to) - region_place(from);
+    }
     sub_000344D0();
 }
 
@@ -1130,9 +1154,24 @@ static void final_scene(void)
     if (track != NULL) *track = kept;
 }
 
+/* 0x47440(character, outfit): the outfit's row of /4 */
+extern void sub_00047440(void);
+static void outfit_row(void)
+{
+    const uint32_t esp = recomp_runtime.registers.esp;
+    const uint32_t row = sc2_more_outfits_row(*recomp_memory_u32(esp + 4u), *recomp_memory_u32(esp + 8u));
+    if (row == 0u) {
+        sub_00047440();
+        return;
+    }
+    recomp_runtime.registers.eax = row;
+    recomp_runtime.registers.esp += 4u;   /* the original's ret */
+}
+
 RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
 {
     switch (address) {
+    case 0x00047440u: return outfit_row;
     case 0x00052b40u: return final_scene;
     case 0x00053b40u: return team_member_set;
     case 0x000f3f90u: return mission_fighter;
@@ -1180,6 +1219,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x00032630u: return frame_begins;
     case 0x00029e50u: return load_check;
     case 0x000344d0u: return data_region;
+    case 0x00020080u: return heap_allocate;
     case 0x0002a350u: return leave_for_dashboard;
     case 0x000de480u: return arcade_ending;
     case 0x0004a090u: return fight_step;

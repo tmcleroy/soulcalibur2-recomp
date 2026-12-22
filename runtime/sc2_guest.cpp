@@ -524,6 +524,64 @@ bool ApplyGuestRoster(const char *path)
 
 } // namespace sc2
 
+namespace sc2 {
+/* More outfits: rows after /4's own whose last word is 0x5355ccnn are outfit nn of character cc (nn from the
+   program's count on, without gaps; up to 16 outfits). The profile and the select cell get the new count, and
+   0x47440 (sc2_hooks.c) gives those outfits' rows. */
+static uint16_t g_more_outfits[33][16];
+static bool g_have_more_outfits;
+
+void ApplyMoreOutfits(const char *path)
+{
+    std::FILE *f = std::fopen(path, "rb");
+    if (!f) return;
+    uint64_t characters;
+    uint32_t size, head[8];
+    if (Entry(f, 0, 4, characters, size) && std::fseek(f, long(characters), SEEK_SET) == 0 && std::fread(head, 4, 8, f) == 8) {
+        for (uint32_t row = 982u; row < head[0]; ++row) {
+            uint32_t entry[4];
+            if (std::fseek(f, long(characters + 0x20u + 16u * row), SEEK_SET) || std::fread(entry, 4, 4, f) != 4) break;
+            const uint32_t character = entry[3] >> 8 & 0xffu, outfit = entry[3] & 0xffu;
+            if (entry[3] >> 16 != 0x5355u || character > 32u || outfit > 15u || entry[1] == 0u) continue;
+            const uint32_t count = kProfiles + 0xf8u * character + 0x8au;
+            const uint32_t cell = kGrid + 36u * Get<uint8_t>(kCellOf + character);
+            if (Get<int16_t>(count) != int16_t(outfit) || Get<int16_t>(cell) != int16_t(character)) continue;
+            g_more_outfits[character][outfit] = uint16_t(row);
+            g_have_more_outfits = true;
+            Put<int16_t>(count, int16_t(outfit + 1u));
+            Put<int16_t>(cell + 2u, int16_t(outfit + 1u));
+        }
+        for (int character = 0; character < 33; ++character) {
+            int more = 0;
+            for (uint16_t row : g_more_outfits[character]) more += row != 0u;
+            if (more) std::fprintf(stderr, "recomp sc2: character %d has %d more outfits\n", character, more);
+        }
+    }
+    std::fclose(f);
+}
+} // namespace sc2
+
+extern "C" int sc2_more_outfits(void)
+{
+    return sc2::g_have_more_outfits;
+}
+
+extern "C" uint32_t sc2_more_outfits_row(uint32_t character, uint32_t outfit)
+{
+    return character < 33u && outfit < 16u ? sc2::g_more_outfits[character][outfit] : 0u;
+}
+
+/* The select screens' icon of an outfit past the cell's own (8 small ones at +8, 8 large at +16): the first outfit's.
+   `address` is where the program reads it, `first` 8 or 16 (tools/outfit_icons.py puts the call in the lifted code). */
+extern "C" uint32_t sc2_outfit_icon(uint32_t address, uint32_t first)
+{
+    using namespace sc2;
+    const uint32_t at = address - kGrid, cell = at / 36u;
+    if (at >= 30u * 36u || at % 36u < first) return address;
+    const uint32_t outfit = at % 36u - first, character = uint32_t(uint16_t(Get<int16_t>(kGrid + 36u * cell)));
+    return sc2_more_outfits_row(character, outfit) ? address - outfit : address;
+}
+
 /* 0xDCFA0(gallery object, gallery) has set the gallery's grid (sc2_hooks.c, gallery_grid): with the guests' pictures
    a gallery may have more rows, and the table gets the gallery opened, in full (Illustrations' cells past the 45 over
    Special's first slots, which are written back when Special opens). */
