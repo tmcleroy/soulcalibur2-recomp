@@ -40,6 +40,7 @@
      is 6 while guarding. A move's startup is its frames up to its first live
      one, its recovery those after its last; the advantage, the frames
      between the attacker's being free again and the other's. */
+#include "../recomp-common/frame_time.h"
 #include "sc2_training.h"
 #include "sc2_guest.h"
 #include "sc2_fighter.h"
@@ -691,6 +692,30 @@ void FpsText(char *out, size_t size)
     if (TrainingState().fps_counter) std::snprintf(out, size, "%.0f FPS", rate);
 }
 
+/* The Frame time graph (recomp-common/frame_time.h), all on the game's thread: from one Swap's end to the next one's
+   start, less what was slept waiting for the display meanwhile */
+struct FrameWork {
+    using Clock = std::chrono::steady_clock;
+    recomp::FrameTimeGraph graph;
+    Clock::time_point from{}, wait_from{};
+    Clock::duration waited{};
+    double gap_ms = 0.0;
+    bool begun = false;
+};
+FrameWork &Work()
+{
+    static FrameWork work;
+    return work;
+}
+void FrameTimePicture(Sc2Panel &panel)
+{
+    using Graph = recomp::FrameTimeGraph;
+    static_assert(SC2_PANEL_FRAME_TIME_WIDTH == Graph::kSmallWidth && SC2_PANEL_FRAME_TIME_HEIGHT == Graph::kSmallHeight);
+    panel.frame_time_shown = TrainingState().frame_time_graph;
+    if (panel.frame_time_shown)
+        Work().graph.DrawSmall({panel.frame_time, SC2_PANEL_FRAME_TIME_WIDTH, SC2_PANEL_FRAME_TIME_HEIGHT}, 0, 0, 255);
+}
+
 void ApplyTraining(uint32_t)
 {
     const Training &training = TrainingState();
@@ -701,6 +726,7 @@ void ApplyTraining(uint32_t)
            streak, read from VS Battle's counts, which both games have alike) */
         Sc2Panel online{};
         std::memcpy(online.fps, fps, sizeof fps);
+        FrameTimePicture(online);
         int player = -1;
         const unsigned streak = OnlineStreak(player);
         if (streak >= 2u && player >= 0)
@@ -735,6 +761,7 @@ void ApplyTraining(uint32_t)
     /* The panels */
     Sc2Panel panel{};
     std::memcpy(panel.fps, fps, sizeof fps);
+    FrameTimePicture(panel);
     if (note_frames != 0u) {
         --note_frames;
         std::snprintf(panel.note, sizeof panel.note, "%s", note);
@@ -796,3 +823,28 @@ void ApplyTraining(uint32_t)
 } // namespace sc2
 
 extern "C" void sc2_training_hit_boxes(void) { sc2::TrainingHitBoxes(); }
+
+extern "C" void sc2_frame_work_done(bool counted)
+{
+    sc2::FrameWork &work = sc2::Work();
+    const auto worked = sc2::FrameWork::Clock::now() - work.from - work.waited;
+    const double ms = counted && work.begun ? std::chrono::duration<double, std::milli>(worked).count() : 0.0;
+    work.graph.Frame(ms, 1000.0 / 60.0, work.gap_ms);
+    if (!counted) work.begun = false;
+}
+extern "C" void sc2_frame_work_next(void)
+{
+    sc2::FrameWork &work = sc2::Work();
+    const auto now = sc2::FrameWork::Clock::now();
+    work.gap_ms = work.begun ? std::chrono::duration<double, std::milli>(now - work.from).count() : 0.0;
+    work.from = now;
+    work.waited = {};
+    work.begun = true;
+}
+extern "C" void sc2_frame_work_wait(bool ended)
+{
+    sc2::FrameWork &work = sc2::Work();
+    const auto now = sc2::FrameWork::Clock::now();
+    if (ended) work.waited += now - work.wait_from;
+    else work.wait_from = now;
+}

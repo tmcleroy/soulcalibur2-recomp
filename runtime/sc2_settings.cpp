@@ -144,6 +144,11 @@ const std::vector<recomp::FeatureInfo> &Features()
             "the GameCube and PS2 versions show them (a little taller). Off: as the Xbox shows it.", 0, {}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
+        {"frame_time_graph", "Graphics", "Frame time graph",
+            "In the top right corner: how long this machine works on each frame, in milliseconds, as bars against the 16.7 "
+            "the game gives one (the line): green with time to spare, yellow, then red where frames begin to drop. It is "
+            "the time of the game's own thread on the processor: where the graphics chip or the drawing is what falls "
+            "behind, the late frame is marked red over the line.", 0, {}},
         {"health_refill", "Training", "Health refills",
             "A fighter's health fills again once a combo is over (when it has stayed put for a moment).", 0, {}},
         {"infinite_time", "Training", "Infinite time", "The round's clock stays where it started.", 0, {}},
@@ -249,6 +254,7 @@ Settings LoadSettings(const std::string &path)
         if (features[i].name == "health_refill") settings.health_refill = values[i] != 0;
         else if (features[i].name == "surround") settings.surround = values[i] != 0;
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
+        else if (features[i].name == "frame_time_graph") settings.frame_time_graph = values[i] != 0;
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;
         else if (features[i].name == "texture_dump") settings.texture_dump = values[i] != 0;

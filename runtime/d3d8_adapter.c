@@ -9,6 +9,7 @@
 #include "d3d_frame_model.h"
 #include "d3d_tile_model.h"
 #include "d3d_vblank.h"
+#include "sc2_panel.h"
 #include "kernel_abi.h"
 #include "sc2_crossfade.h"
 #include "scene_freeze_adapter.h"
@@ -783,6 +784,7 @@ static void swap(void)
     if (result.error != RECOMP_D3D_FRAME_OK) recomp_stop(2, "d3d8:swap:%u", (unsigned)result.error);
     for (uint32_t i = 0; i < 2u; ++i) load(&device_state.color[i], color_header(i), sizeof device_state.color[i]);
     if (recomp_d3d_device_swap_buffers(&device_state) != RECOMP_D3D_DEVICE_OK) recomp_stop(2, "d3d8:swap-headers");
+    sc2_frame_work_done(!sc2_fast_forward && !result.command.data.present.keep_shown);
     if (!sc2_fast_forward) {
         sc2_crt_arrived(); /* (the arcade monitor's frame delay measures the frame's work to here: sc2_crt.cpp) */
         recomp_d3d_wait_present();
@@ -799,6 +801,7 @@ static void swap(void)
     recomp_d3d8_submit(&result.command);
     /* (on an arcade monitor: the window full screen on it at the first, then synced to its refreshes) */
     if (!sc2_fast_forward) sc2_crt_swapped();
+    sc2_frame_work_next();
     frame_wide = scene_wide();
     follow_frame_shape();
     back_buffer_displayed = true;
@@ -845,12 +848,15 @@ static void block_until_vertical_blank(void)
 {
     recomp_d3d8_require_device();
     recomp_d3d_note_block(*recomp_memory_u32(recomp_runtime.registers.esp));
+    const bool frame_thread = recomp_kernel_current_thread_id() == sc2_frame_thread;
+    if (frame_thread) sc2_frame_work_wait(false);
     /* (online play: the other threads' vblank, CRI's sound and movie servers, is the next frame by the virtual
        clock, the same on both machines) */
     if (recomp_kernel_virtual_reader()) recomp_kernel_wait_for_vblank((recomp_kernel_virtual_time + 1u) * 100u);
     /* (unshown frames: only the main thread's wait goes; the others', the sound server's, still wait for the
        display's vblank, or they run on and on without a wait, and the main thread never again) */
     else if (!sc2_fast_forward || recomp_kernel_current_thread_id() != sc2_frame_thread) recomp_d3d_wait_vblank();
+    if (frame_thread) sc2_frame_work_wait(true);
     recomp_runtime.registers.esp += 4u;
 }
 

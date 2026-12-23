@@ -7,6 +7,7 @@
 #define SC2_PANEL_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,6 +19,8 @@ enum {
     SC2_PANEL_TEXT = 48,
     SC2_PANEL_SHAPES = 64,
     SC2_PANEL_METER = 80,
+    SC2_PANEL_FRAME_TIME_WIDTH = 64,
+    SC2_PANEL_FRAME_TIME_HEIGHT = 28,
 };
 
 /* A frame meter's cell: what a fighter did that frame */
@@ -40,12 +43,22 @@ typedef struct Sc2Panel {
     char note[96];
     /* The FPS counter (top right), "" when off */
     char fps[16];
+    /* The Frame time graph (top right, under it): recomp-common's small one as it draws it, red in the low byte */
+    bool frame_time_shown;
+    uint32_t frame_time[SC2_PANEL_FRAME_TIME_WIDTH * SC2_PANEL_FRAME_TIME_HEIGHT];
     unsigned shape_count;
     Sc2PanelShape shapes[SC2_PANEL_SHAPES];
     /* The frame meter: a row for each fighter, oldest cell first */
     unsigned meter_length;
     unsigned char meter[2][SC2_PANEL_METER];
 } Sc2Panel;
+
+/* The frame's work, for the Frame time graph (sc2_training.cpp): Swap's thread says when a frame is done (`counted`: one
+   shown, at the game's pace), before the wait for its turn, and when it goes on to the next; and what it sleeps in
+   between, waiting for the display (began, ended) */
+void sc2_frame_work_done(bool counted);
+void sc2_frame_work_next(void);
+void sc2_frame_work_wait(bool ended);
 
 void sc2_panel_publish(const Sc2Panel *panel);
 void sc2_panel_take(Sc2Panel *panel);
