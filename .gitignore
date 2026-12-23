@@ -7,6 +7,8 @@ dumps/
 disc/
 game/
 games/
+# (but recomp-common's made-up games, its launcher catalog's tests)
+!recomp-common/launcher/catalog/tests/*/games/
 media/
 generated/
 **/generated/
