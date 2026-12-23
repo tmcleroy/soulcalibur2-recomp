@@ -7,6 +7,7 @@
 #include "kernel_abi.h"
 #include "program_manual.h"
 #include "sc2_guest.h"
+#include "sc2_suits.h"
 #include "sc2_fighter.h"
 #include "sc2_version.h"
 #include "scene_freeze_adapter.h"
@@ -1158,8 +1159,9 @@ static void final_scene(void)
 extern void sub_00047440(void);
 static void outfit_row(void)
 {
-    const uint32_t esp = recomp_runtime.registers.esp;
-    const uint32_t row = sc2_more_outfits_row(*recomp_memory_u32(esp + 4u), *recomp_memory_u32(esp + 8u));
+    const uint32_t esp = recomp_runtime.registers.esp, character = *recomp_memory_u32(esp + 4u);
+    uint32_t row = sc2_suits_row(character, recomp_memory_u32(esp + 8u));   /* (the wardrobe, sc2_suits.h) */
+    if (row == 0u && !sc2_suits_character(character)) row = sc2_more_outfits_row(character, *recomp_memory_u32(esp + 8u));
     if (row == 0u) {
         sub_00047440();
         return;

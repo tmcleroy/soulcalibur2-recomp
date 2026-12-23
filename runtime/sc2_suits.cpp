@@ -1,0 +1,351 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The wardrobe (sc2_suits.h).
+
+   suits.pack, little-endian: "SC2SUIT1", u32 suits, u32 fighters, u32 picture width, u32 picture height; a Fighter for
+   each; a Suit for each. A costume in root.olk's /4 is a numbered pack whose first part is the model and whose others
+   (textures of the select screens, motions) are the fighter's own: suits.pack has each suit's model, and those others
+   once a fighter.
+
+   The game's file has, for each such fighter, rows past /4's own tagged 0x5357ccnn (character, outfit), all of one
+   size: places a suit is written to when the game is about to load that outfit (0x47440, sc2_hooks.c). So the
+   directory the game read as it started stays true whatever the player chooses. */
+#include "sc2_suits.h"
+
+#include "../recomp-common/settings.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+
+extern "C" {
+#include "runtime.h"
+}
+
+namespace sc2 {
+namespace {
+
+constexpr uint32_t kProfiles = 0x0019d438u, kCellOf = 0x0017a7c8u, kGrid = 0x0017a390u; /* (sc2_guest.cpp) */
+constexpr uint32_t kDiscRows = 982u, kOutfits = 16u, kPart = 0x80u;
+
+struct FighterRecord {
+    char name[16];
+    uint32_t character, parts;
+    uint64_t rest;
+    uint32_t rest_size, zero;
+};
+struct SuitRecord {
+    uint32_t fighter, number;
+    uint64_t model, picture;
+    uint32_t model_size, zero;
+    char name[32];
+};
+static_assert(sizeof(FighterRecord) == 40 && sizeof(SuitRecord) == 64, "suits.pack's records");
+
+struct Suit {
+    int number;
+    std::string name;
+    uint64_t model, picture;
+    uint32_t model_size;
+    std::vector<uint32_t> pixels;
+    bool read = false;
+};
+struct Place {
+    uint32_t row = 0, size = 0;
+    uint64_t at = 0;
+    int holds = -1; /* (the suit written there by this run) */
+};
+struct Fighter {
+    std::string name, key;
+    uint32_t character, parts, rest_size;
+    uint64_t rest;
+    int16_t own = 0; /* (how many outfits the game has) */
+    std::vector<Suit> suits;
+    size_t worn = 0;
+    std::vector<size_t> favourites; /* (by number) */
+    Place places[kOutfits];
+};
+
+std::vector<Fighter> fighters;
+std::string pack_path, olk_path, settings;
+uint32_t picture_width, picture_height;
+
+template <typename T> T Get(uint32_t address)
+{
+    T value;
+    std::memcpy(&value, recomp_memory(address, sizeof value), sizeof value);
+    return value;
+}
+template <typename T> void Put(uint32_t address, T value) { std::memcpy(recomp_memory(address, sizeof value), &value, sizeof value); }
+
+struct File {
+    std::FILE *f;
+    File(const std::string &path, const char *mode) : f(std::fopen(path.c_str(), mode)) {}
+    ~File() { if (f) std::fclose(f); }
+    bool Seek(uint64_t at)
+    {
+#ifdef _WIN32
+        return f && _fseeki64(f, static_cast<long long>(at), SEEK_SET) == 0;
+#else
+        return f && fseeko(f, static_cast<off_t>(at), SEEK_SET) == 0;
+#endif
+    }
+    bool Read(uint64_t at, void *to, size_t size) { return Seek(at) && std::fread(to, 1, size, f) == size; }
+    bool Write(uint64_t at, const void *from, size_t size) { return Seek(at) && std::fwrite(from, 1, size, f) == size; }
+};
+
+/* The game's counts: the profile's and the select cell's, unless another fighter has the cell */
+void SetCount(const Fighter &fighter)
+{
+    const int16_t count = static_cast<int16_t>(fighter.own + 1 + static_cast<int>(fighter.favourites.size()));
+    const uint32_t cell = kGrid + 36u * Get<uint8_t>(kCellOf + fighter.character);
+    Put<int16_t>(kProfiles + 0xf8u * fighter.character + 0x8au, count);
+    if (Get<int16_t>(cell) == static_cast<int16_t>(fighter.character)) Put<int16_t>(cell + 2u, count);
+}
+
+void Keep(const Fighter &fighter)
+{
+    if (settings.empty()) return;
+    std::string list;
+    for (size_t suit : fighter.favourites) list += (list.empty() ? "" : ",") + std::to_string(fighter.suits[suit].number);
+    recomp::Ini ini(settings);
+    ini.load();
+    ini.set("suits", fighter.key, std::to_string(fighter.suits[fighter.worn].number));
+    ini.set("suits", fighter.key + "_favourites", list);
+    ini.save();
+}
+
+int SuitOf(const Fighter &fighter, int number)
+{
+    for (size_t i = 0; i < fighter.suits.size(); ++i)
+        if (fighter.suits[i].number == number) return static_cast<int>(i);
+    return -1;
+}
+
+bool ReadPack()
+{
+    File pack(pack_path, "rb");
+    char magic[8];
+    uint32_t head[4];
+    if (!pack.Read(0, magic, 8) || std::memcmp(magic, "SC2SUIT1", 8) != 0 || !pack.Read(8, head, 16) || head[1] == 0u ||
+        head[1] > 8u || head[0] > 65536u || head[2] == 0u || head[2] > 1024u || head[3] == 0u || head[3] > 1024u)
+        return false;
+    picture_width = head[2];
+    picture_height = head[3];
+    std::vector<FighterRecord> who(head[1]);
+    std::vector<SuitRecord> suits(head[0]);
+    if (!pack.Read(24, who.data(), who.size() * sizeof who[0]) ||
+        (!suits.empty() && !pack.Read(24 + who.size() * sizeof who[0], suits.data(), suits.size() * sizeof suits[0])))
+        return false;
+    for (const FighterRecord &one : who) {
+        if (one.character > 32u || one.parts == 0u || one.parts > 28u || one.rest_size > 0x400000u) return false;
+        Fighter fighter;
+        fighter.name.assign(one.name, strnlen(one.name, sizeof one.name));
+        fighter.key = fighter.name;
+        for (char &c : fighter.key) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        fighter.character = one.character;
+        fighter.parts = one.parts;
+        fighter.rest = one.rest;
+        fighter.rest_size = one.rest_size;
+        fighters.push_back(std::move(fighter));
+    }
+    for (const SuitRecord &one : suits) {
+        if (one.fighter >= fighters.size() || one.model_size > 0x400000u) return false;
+        Suit suit;
+        suit.number = static_cast<int>(one.number);
+        suit.name.assign(one.name, strnlen(one.name, sizeof one.name));
+        suit.model = one.model;
+        suit.picture = one.picture;
+        suit.model_size = one.model_size;
+        fighters[one.fighter].suits.push_back(std::move(suit));
+    }
+    return true;
+}
+
+/* The places for them in the game's file */
+bool FindPlaces()
+{
+    File olk(olk_path, "rb");
+    uint32_t head[8], entry[4];
+    if (!olk.Read(0, head, 32) || !olk.Read(0x20u + 16u * 4u, entry, 16)) return false;
+    const uint64_t base = uint64_t(head[4]) + entry[0];
+    if (!olk.Read(base, head, 32)) return false;
+    for (uint32_t row = kDiscRows; row < head[0]; ++row) {
+        if (!olk.Read(base + 0x20u + 16u * row, entry, 16)) return false;
+        const uint32_t character = entry[3] >> 8 & 0xffu, outfit = entry[3] & 0xffu;
+        if (entry[3] >> 16 != 0x5357u || outfit >= kOutfits) continue;
+        for (Fighter &fighter : fighters)
+            if (fighter.character == character) {
+                Place &place = fighter.places[outfit];
+                place.row = row;
+                place.size = entry[1];
+                place.at = base + head[4] + entry[0];
+            }
+    }
+    return true;
+}
+
+/* The suit's costume put in the place */
+bool Fill(const Fighter &fighter, Place &place, size_t suit)
+{
+    if (place.row == 0u) return false;
+    if (place.holds == static_cast<int>(suit)) return true;
+    const Suit &one = fighter.suits[suit];
+    const uint32_t model = (one.model_size + kPart - 1u) / kPart * kPart, size = kPart + model + fighter.rest_size;
+    if (size > place.size) {
+        std::fprintf(stderr, "recomp sc2: suit %d of %s is too large (%u of %u)\n", one.number, fighter.name.c_str(), size, place.size);
+        return false;
+    }
+    std::vector<uint8_t> costume(size);
+    std::vector<uint32_t> ends(fighter.parts), head(3u + fighter.parts); /* (parts: those after the model) */
+    File pack(pack_path, "rb");
+    if (!pack.Read(fighter.rest, ends.data(), 4u * ends.size()) ||
+        !pack.Read(fighter.rest + 4u * ends.size(), &costume[kPart + model], fighter.rest_size) ||
+        !pack.Read(one.model, &costume[kPart], one.model_size))
+        return false;
+    /* (the count, where each part starts, where the last ends) */
+    head[0] = fighter.parts + 1u;
+    head[1] = kPart;
+    head[2] = kPart + model;
+    for (uint32_t i = 0; i < fighter.parts; ++i) head[3u + i] = kPart + model + ends[i];
+    std::memcpy(costume.data(), head.data(), 4u * head.size());
+    place.holds = -1;
+    File olk(olk_path, "r+b");
+    if (!olk.Write(place.at, costume.data(), costume.size()) || std::fflush(olk.f) != 0) return false;
+    place.holds = static_cast<int>(suit);
+    std::fprintf(stderr, "recomp sc2: %s's suit %d put in the game's file for outfit %d\n", fighter.name.c_str(), one.number,
+        static_cast<int>(&place - fighter.places) + 1);
+    return true;
+}
+
+Fighter *Of(uint32_t character)
+{
+    for (Fighter &fighter : fighters)
+        if (fighter.character == character) return &fighter;
+    return nullptr;
+}
+
+} // namespace
+
+void LoadSuits(const std::string &root_olk, const std::string &settings_path)
+{
+    olk_path = root_olk;
+    settings = settings_path;
+    pack_path = (std::filesystem::u8path(root_olk).parent_path() / "suits.pack").u8string();
+    std::error_code fault;
+    if (!std::filesystem::is_regular_file(std::filesystem::u8path(pack_path), fault)) return;
+    const bool read = ReadPack() && FindPlaces();
+    fighters.erase(std::remove_if(fighters.begin(), fighters.end(),
+        [&](const Fighter &one) { return !read || one.suits.empty() || one.places[0].row == 0u; }), fighters.end());
+    if (fighters.empty()) {
+        std::fprintf(stderr, "recomp sc2: %s has no suits this game's file has places for\n", pack_path.c_str());
+        return;
+    }
+    recomp::Ini ini(settings);
+    if (!settings.empty()) ini.load();
+    for (Fighter &fighter : fighters) {
+        fighter.own = Get<int16_t>(kProfiles + 0xf8u * fighter.character + 0x8au);
+        const int worn = SuitOf(fighter, std::atoi(ini.get("suits", fighter.key).c_str()));
+        fighter.worn = worn < 0 ? 0u : static_cast<size_t>(worn);
+        const std::string list = ini.get("suits", fighter.key + "_favourites");
+        for (size_t at = 0; at < list.size() && fighter.favourites.size() < kMostFavourites;) {
+            const size_t comma = std::min(list.find(',', at), list.size());
+            const int suit = SuitOf(fighter, std::atoi(list.substr(at, comma - at).c_str()));
+            if (suit >= 0) fighter.favourites.push_back(static_cast<size_t>(suit));
+            at = comma + 1;
+        }
+        std::sort(fighter.favourites.begin(), fighter.favourites.end());
+        fighter.favourites.erase(std::unique(fighter.favourites.begin(), fighter.favourites.end()), fighter.favourites.end());
+        SetCount(fighter);
+        std::fprintf(stderr, "recomp sc2: %s has %zu suits, %zu of them favourites\n", fighter.name.c_str(),
+            fighter.suits.size(), fighter.favourites.size());
+    }
+}
+
+bool HaveSuits() { return !fighters.empty(); }
+size_t SuitFighters() { return fighters.size(); }
+const std::string &SuitFighterName(size_t fighter) { return fighters[fighter].name; }
+size_t SuitCount(size_t fighter) { return fighters[fighter].suits.size(); }
+int SuitNumber(size_t fighter, size_t suit) { return fighters[fighter].suits[suit].number; }
+const std::string &SuitName(size_t fighter, size_t suit) { return fighters[fighter].suits[suit].name; }
+int SuitPictureWidth() { return static_cast<int>(picture_width); }
+int SuitPictureHeight() { return static_cast<int>(picture_height); }
+size_t SuitWorn(size_t fighter) { return fighters[fighter].worn; }
+size_t SuitFavourites(size_t fighter) { return fighters[fighter].favourites.size(); }
+
+const std::vector<uint32_t> &SuitPicture(size_t fighter, size_t suit)
+{
+    Suit &one = fighters[fighter].suits[suit];
+    if (!one.read) {
+        one.read = true;
+        std::vector<uint16_t> raw(static_cast<size_t>(picture_width) * picture_height); /* (5:6:5, red highest) */
+        File pack(pack_path, "rb");
+        if (pack.Read(one.picture, raw.data(), 2u * raw.size())) {
+            one.pixels.resize(raw.size());
+            for (size_t i = 0; i < raw.size(); ++i) {
+                const uint32_t r = raw[i] >> 11, g = raw[i] >> 5 & 63u, b = raw[i] & 31u;
+                one.pixels[i] = 0xFF000000u | (b << 3 | b >> 2) << 16 | (g << 2 | g >> 4) << 8 | (r << 3 | r >> 2);
+            }
+        }
+    }
+    return one.pixels;
+}
+
+int SuitOutfit(size_t fighter, size_t suit)
+{
+    const Fighter &one = fighters[fighter];
+    const auto at = std::find(one.favourites.begin(), one.favourites.end(), suit);
+    return at == one.favourites.end() ? 0 : one.own + 1 + static_cast<int>(at - one.favourites.begin());
+}
+
+void WearSuit(size_t fighter, size_t suit)
+{
+    fighters[fighter].worn = suit;
+    Keep(fighters[fighter]);
+}
+
+bool MarkSuit(size_t fighter, size_t suit, bool favourite)
+{
+    Fighter &one = fighters[fighter];
+    const auto at = std::lower_bound(one.favourites.begin(), one.favourites.end(), suit);
+    const bool is = at != one.favourites.end() && *at == suit;
+    if (is == favourite) return true;
+    if (favourite && one.favourites.size() >= kMostFavourites) return false;
+    if (favourite) one.favourites.insert(at, suit);
+    else one.favourites.erase(at);
+    SetCount(one);
+    Keep(one);
+    return true;
+}
+
+} // namespace sc2
+
+extern "C" int sc2_suits_character(uint32_t character)
+{
+    return sc2::Of(character) != nullptr;
+}
+
+/* Outfits: 0 the suit worn; the game's own from 1; the favourites; then the game's first, and it too for one past the
+   last (a favourite taken away while the select screen was on it). */
+extern "C" uint32_t sc2_suits_row(uint32_t character, uint32_t *outfit)
+{
+    using namespace sc2;
+    Fighter *fighter = Of(character);
+    if (!fighter) return 0u;
+    const uint32_t own = static_cast<uint32_t>(fighter->own), asked = *outfit;
+    if (asked != 0u && asked < own) return 0u;
+    size_t suit = fighter->worn;
+    if (asked != 0u) {
+        if (asked - own >= fighter->favourites.size()) {
+            *outfit = 0u;
+            return 0u;
+        }
+        suit = fighter->favourites[asked - own];
+    }
+    Place &place = fighter->places[asked];
+    if (Fill(*fighter, place, suit)) return place.row;
+    std::fprintf(stderr, "recomp sc2: suit %d of %s could not be put in the game's file\n", fighter->suits[suit].number, fighter->name.c_str());
+    *outfit = 0u;
+    return 0u;
+}

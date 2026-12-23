@@ -23,6 +23,7 @@
    reads. Which of his items show is sc2_guest_item_weapons' work. The PS2 has no case for
    Heihachi: the default is his. */
 #include "sc2_guest.h"
+#include "sc2_suits.h"
 #include "sc2_fighter.h"
 #include "sc2_version.h"
 
@@ -563,7 +564,7 @@ void ApplyMoreOutfits(const char *path)
 
 extern "C" int sc2_more_outfits(void)
 {
-    return sc2::g_have_more_outfits;
+    return sc2::g_have_more_outfits || sc2::HaveSuits();
 }
 
 extern "C" uint32_t sc2_more_outfits_row(uint32_t character, uint32_t outfit)
@@ -579,6 +580,7 @@ extern "C" uint32_t sc2_outfit_icon(uint32_t address, uint32_t first)
     const uint32_t at = address - kGrid, cell = at / 36u;
     if (at >= 30u * 36u || at % 36u < first) return address;
     const uint32_t outfit = at % 36u - first, character = uint32_t(uint16_t(Get<int16_t>(kGrid + 36u * cell)));
+    if (sc2_suits_character(character)) return outfit >= 3u ? address - outfit : address; /* (its own three have theirs) */
     return sc2_more_outfits_row(character, outfit) ? address - outfit : address;
 }
 

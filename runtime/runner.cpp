@@ -40,6 +40,7 @@
 #include "sc2_menu.h"
 #include "sc2_training.h"
 #include "sc2_guest.h"
+#include "sc2_suits.h"
 #include "sc2_hooks.h"
 #include "sc2_netplay.h"
 #include "sc2_version.h"
@@ -1654,7 +1655,10 @@ int main(int argc, char **argv)
     } else if (!guestLink.empty()) sc2::ApplyGuestLink();
     else if (!guestHeihachi.empty()) sc2::ApplyGuestHeihachi();
     for (const std::string &file : discFiles)
-        if (file.rfind("root.olk=", 0) == 0) sc2::ApplyMoreOutfits(file.substr(9).c_str());
+        if (file.rfind("root.olk=", 0) == 0) {
+            sc2::ApplyMoreOutfits(file.substr(9).c_str());
+            sc2::LoadSuits(std::filesystem::absolute(std::filesystem::u8path(file.substr(9))).u8string(), settingsPath);
+        }
     recomp_runtime_set_lookup(recomp_program_lookup);
     recomp_input_adapter_reset();
     recomp_input_adapter_set_source(sampleInput);
