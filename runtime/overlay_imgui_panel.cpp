@@ -145,6 +145,20 @@ void recomp_overlay_imgui_build(const RecompOverlayText &text, float width, floa
         ImGui::TextUnformatted(panel.fps);
         ImGui::End();
     }
+    if (panel.frame_time_shown) {
+        /* (each run of one colour in a row as a rectangle; a dot is a line and a half of a 480-line picture) */
+        const float dot = height / 320.0f;
+        const float left = width * 0.98f - SC2_PANEL_FRAME_TIME_WIDTH * dot, top = height * (panel.fps[0] != '\0' ? 0.09f : 0.02f);
+        ImDrawList *draw = ImGui::GetBackgroundDrawList();
+        for (int y = 0; y < SC2_PANEL_FRAME_TIME_HEIGHT; ++y) {
+            const uint32_t *row = panel.frame_time + y * SC2_PANEL_FRAME_TIME_WIDTH;
+            for (int x = 0, to = 0; x < SC2_PANEL_FRAME_TIME_WIDTH; x = to) {
+                for (to = x + 1; to < SC2_PANEL_FRAME_TIME_WIDTH && row[to] == row[x];) ++to;
+                draw->AddRectFilled(ImVec2(left + x * dot, top + y * dot), ImVec2(left + to * dot, top + (y + 1) * dot),
+                    IM_COL32(row[x] & 0xffu, row[x] >> 8 & 0xffu, row[x] >> 16 & 0xffu, 235));
+            }
+        }
+    }
     if (panel.note[0] != '\0') {
         ImGui::SetNextWindowPos(ImVec2(width * 0.5f, height * (text.hint[0] != '\0' ? 0.86f : 0.95f)), 0, ImVec2(0.5f, 1.0f));
         ImGui::Begin("sc2-note", nullptr, kFlags);
