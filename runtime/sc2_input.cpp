@@ -5,6 +5,7 @@
    input. */
 #include "sc2_settings.h"
 
+#include "../recomp-common/gamepads.h"
 #include "input_host_win32.h"
 #include "input_keyboard_win32.h"
 
@@ -79,7 +80,18 @@ void ApplyBindings(const std::string &path)
             }
         }
     }
+    static_assert(recomp::StickInput(SDL_GAMEPAD_AXIS_RIGHTY, true) == RECOMP_INPUT_STICK_WAY(SDL_GAMEPAD_AXIS_RIGHTY, 1),
+        "a stick's way is the same number in the bindings and in the runtime");
     recomp_input_host_set_layout(&layout);
+    /* A controller's layout set in the launcher (Controllers, Set up buttons): the last folder with one. The runtime
+       starts SDL's gamepads later, on the thread that polls them, and SDL reads the file this names then. */
+    for (const std::filesystem::path &folder : recomp::GamepadMappingFolders(path)) {
+        std::error_code error;
+        const std::filesystem::path file = folder / recomp::kGamepadMappingsFile;
+        if (folder.empty() || !std::filesystem::is_regular_file(file, error)) continue;
+        const auto name = file.u8string();
+        SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, std::string(name.begin(), name.end()).c_str());
+    }
     PadChoices() = recomp::LoadPadChoices(path);
     recomp_input_host_set_assign(AssignPads);
 }
