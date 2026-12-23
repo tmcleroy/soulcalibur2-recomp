@@ -110,6 +110,38 @@ void Meter(const Sc2Panel &panel, float width, float height)
     }
 }
 
+/* A side's suits on character select, over the grid beside its fighter */
+void Suits(const Sc2Panel &panel, int player, float width, float height)
+{
+    if (panel.suit_rows[player] == 0u) return;
+    const ImVec4 gold(1.0f, 0.86f, 0.35f, 1.0f), dim(0.72f, 0.75f, 0.80f, 1.0f);
+    /* (from the grid's outer edge inwards, clear of the fighter; with both sides' open they meet in the middle) */
+    const bool both = panel.suit_rows[1 - player] != 0u;
+    const float edge = both ? 0.005f : -0.27f, x = width * 0.5f + (player == 0 ? edge : -edge) * height * (both ? -1.0f : 1.0f);
+    ImGui::SetNextWindowPos(ImVec2(x, height * 0.5f), 0, ImVec2((player == 0) == both ? 1.0f : 0.0f, 0.5f));
+    const float wide = ImGui::CalcTextSize("A keep   B put back   X favorite").x + ImGui::GetStyle().WindowPadding.x * 2.0f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(wide, 0.0f), ImVec2(wide, height));
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    char name[32];
+    snprintf(name, sizeof name, "sc2-suits-%d", player);
+    ImGui::Begin(name, nullptr, kFlags);
+    ImGui::TextColored(gold, "%s", panel.suit_title[player]);
+    ImGui::Separator();
+    for (unsigned i = 0u; i < panel.suit_rows[player]; ++i) {
+        const bool at = i == panel.suit_at[player], mark = (panel.suit_marks[player] >> i & 1u) != 0u;
+        if (at) {
+            const ImVec2 from = ImGui::GetCursorScreenPos();
+            const float left = ImGui::GetWindowPos().x, line = ImGui::GetTextLineHeightWithSpacing(), space = ImGui::GetStyle().ItemSpacing.y;
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(left, from.y - space * 0.5f),
+                ImVec2(left + ImGui::GetWindowWidth(), from.y + line - space * 0.5f), IM_COL32(200, 60, 40, 235));
+        }
+        ImGui::TextColored(at ? ImVec4(1, 1, 1, 1) : dim, "%s%s", mark ? "* " : "  ", panel.suit[player][i]);
+    }
+    ImGui::Separator();
+    ImGui::TextColored(dim, "%s", panel.suit_foot[player]);
+    ImGui::End();
+}
+
 }  // namespace
 
 void recomp_overlay_imgui_style(float target_height)
@@ -139,6 +171,14 @@ void recomp_overlay_imgui_build(const RecompOverlayText &text, float width, floa
     Meter(panel, width, height);
     Side(panel, 0, width, height);
     Side(panel, 1, width, height);
+    Suits(panel, 0, width, height);
+    Suits(panel, 1, width, height);
+    if (panel.suit_hint[0] != '\0') {
+        ImGui::SetNextWindowPos(ImVec2(width * 0.5f, height * 0.985f), 0, ImVec2(0.5f, 1.0f));
+        ImGui::Begin("sc2-suits-hint", nullptr, kFlags);
+        ImGui::TextUnformatted(panel.suit_hint);
+        ImGui::End();
+    }
     if (panel.fps[0] != '\0') {
         ImGui::SetNextWindowPos(ImVec2(width * 0.98f, height * 0.02f), 0, ImVec2(1.0f, 0.0f));
         ImGui::Begin("sc2-fps", nullptr, kFlags);

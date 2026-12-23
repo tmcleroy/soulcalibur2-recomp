@@ -7,6 +7,9 @@
 #include <stdint.h>
 
 #ifdef __cplusplus
+extern "C" {
+#include "input_model.h"
+}
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -39,6 +42,18 @@ void WearSuit(size_t fighter, size_t suit);
 /* False: there are kMostFavourites already */
 bool MarkSuit(size_t fighter, size_t suit, bool favourite);
 
+/* Character select's own chooser: a button (White: RB, or Q) opens a fighter's suits beside the grid while the game goes
+   on, and the fighter puts each on as it is chosen. SuitsPad takes the player's controls while it is open (call with
+   each read of them); SuitsPanel says what to show, false for nothing. */
+struct SuitsList {
+    static constexpr int kRows = 13;
+    int rows = 0, at = 0;         /* (rows shown, and which is the one worn) */
+    std::string title, row[kRows], foot;
+    bool favourite[kRows] = {};
+};
+bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled);
+bool SuitsPanel(int player, SuitsList &list, std::string &hint);
+
 } // namespace sc2
 
 extern "C" {
@@ -48,6 +63,13 @@ extern "C" {
 int sc2_suits_character(uint32_t character);
 /* The /4 row to load for an outfit, its suit put there first; 0: the game's own, for *outfit (which may change) */
 uint32_t sc2_suits_row(uint32_t character, uint32_t *outfit);
+
+/* Nonzero when `player`'s fighter is to be loaded again: another suit was put on since it was. *outfit becomes 0 (the
+   one worn) when the player chose the suit on character select while on another outfit. */
+/* A press the game gave a side's cursor on character select (0x6B000's: 0x40 A; it gives none to a side whose fighter is
+   chosen) */
+void sc2_suits_cursor_pressed(uint32_t player, uint32_t pressed);
+int sc2_suits_changed(uint32_t player, uint32_t character, uint32_t *outfit);
 
 #ifdef __cplusplus
 }

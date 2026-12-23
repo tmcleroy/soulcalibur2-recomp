@@ -389,6 +389,7 @@ static void cursor_move(void)
     const uint32_t esp = recomp_runtime.registers.esp, cursor = recomp_runtime.registers.ecx;
     const uint32_t player = *recomp_memory_u32(esp + 4u), pressed = *recomp_memory_u32(esp + 8u);
     const int16_t *c = (const int16_t *)recomp_memory(cursor + 4u, 0x12u);   /* +4 first, +6 last, +8 cell, +0x14 live */
+    if (player < 2u) sc2_suits_cursor_pressed(player, pressed);
     if (!sc2_select_grid_balanced() || !c[8] || c[0] != 0 || c[1] < 29 || !(pressed & (PAD_UP | PAD_DOWN))) {
         sub_0006B000();
         return;
@@ -836,7 +837,7 @@ static void frame_begins(void)
 }
 
 /* What data_region (below) makes longer for added outfits, and the heap's share of it. */
-enum { REGIONS_SIZE = 0x1E2B080u, MODEL_MORE = 0x40000u };
+enum { REGIONS_SIZE = 0x1E2B080u, MODEL_MORE = 0x100000u };
 static uint32_t region_place(uint32_t offset)   /* (the ends of the two fighters' models) */
 {
     return offset + (offset >= 0x9D6880u ? (uint32_t)MODEL_MORE : 0u) + (offset >= 0xF6E880u ? (uint32_t)MODEL_MORE : 0u);
@@ -1170,9 +1171,29 @@ static void outfit_row(void)
     recomp_runtime.registers.esp += 4u;   /* the original's ret */
 }
 
+/* 0x43AB0(model, player, character, outfit): whether the costume that player has loaded is that one. The fighters'
+   loaders (0x4C8C0 on character select, each frame; 0x4D610) start again when it is not, giving up a load under way, so
+   a suit put on while the fighter is shown is worn a few frames later. */
+extern void sub_00043AB0(void);
+static void costume_is(void)
+{
+    const uint32_t esp = recomp_runtime.registers.esp, player = *recomp_memory_u32(esp + 8u);
+    const uint32_t before = *recomp_memory_u32(esp + 16u);
+    const int changed = sc2_suits_changed(player, *recomp_memory_u32(esp + 12u), recomp_memory_u32(esp + 16u));
+    if (player < 2u && *recomp_memory_u32(esp + 16u) != before)
+        *recomp_memory_u16(SC2_FIGHTER_RECORD + player * SC2_FIGHTER_STRIDE + 0x64u) = 0u;
+    if (!changed) {
+        sub_00043AB0();
+        return;
+    }
+    recomp_runtime.registers.eax = 0u;
+    recomp_runtime.registers.esp += 4u;   /* the original's ret */
+}
+
 RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
 {
     switch (address) {
+    case 0x00043ab0u: return costume_is;
     case 0x00047440u: return outfit_row;
     case 0x00052b40u: return final_scene;
     case 0x00053b40u: return team_member_set;

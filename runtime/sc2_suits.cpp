@@ -20,8 +20,11 @@
 #include <filesystem>
 
 extern "C" {
+#include "input_model.h"
 #include "runtime.h"
 }
+#include "sc2_fighter.h"
+#include "sc2_hooks.h"
 
 namespace sc2 {
 namespace {
@@ -57,6 +60,7 @@ struct Place {
     int holds = -1; /* (the suit written there by this run) */
 };
 struct Fighter {
+    unsigned changes = 0; /* (suits put on this run) */
     std::string name, key;
     uint32_t character, parts, rest_size;
     uint64_t rest;
@@ -301,7 +305,9 @@ int SuitOutfit(size_t fighter, size_t suit)
 
 void WearSuit(size_t fighter, size_t suit)
 {
+    if (fighters[fighter].worn == suit) return;
     fighters[fighter].worn = suit;
+    ++fighters[fighter].changes;
     Keep(fighters[fighter]);
 }
 
@@ -319,7 +325,152 @@ bool MarkSuit(size_t fighter, size_t suit, bool favourite)
     return true;
 }
 
+/* Character select's chooser */
+namespace {
+
+enum : uint32_t { kScene = 0x00398700u, kCharacterSelect = 10u };
+enum : uint16_t { kUp = 1u, kDown = 2u, kLeft = 4u, kRight = 8u };
+enum : unsigned { kAccept = 0x10u, kCancel = 0x20u, kMark = 0x40u, kOpen = 0x80u };
+
+struct Chooser {
+    bool open = false;
+    uint32_t port = 0u;    /* (whose controls it takes) */
+    size_t before = 0;     /* (worn as it opened: B puts it back on) */
+    uint32_t character = 0u;
+} choosers[2]; /* (by the fighter's side) */
+struct PortState {
+    unsigned held = 0u, frames = 0u;
+    bool swallow = false;  /* (what closed it is not the game's until let go) */
+} ports[2];
+bool outfit_first[2];      /* (sc2_suits_changed: to the worn one from another outfit) */
+unsigned loaded[2];        /* (Fighter::changes as each side's was loaded) */
+uint32_t loaded_as[2];
+bool played[2];            /* (whose controls were used on this character select) */
+bool chosen[2];            /* (whose fighter is chosen: A given to its cursor, until B) */
+
+uint32_t SideCharacter(int side)
+{
+    return Get<uint16_t>(SC2_FIGHTER_RECORD + static_cast<uint32_t>(side) * SC2_FIGHTER_STRIDE + 0x62u);
+}
+
+/* The side's fighter, if it is on character select and has suits */
+Fighter *SideFighter(int side)
+{
+    if (fighters.empty() || sc2_net_live || Get<uint32_t>(kScene) != kCharacterSelect) return nullptr;
+    const uint32_t state = Get<uint32_t>(SC2_FIGHTER_RECORD + static_cast<uint32_t>(side) * SC2_FIGHTER_STRIDE + SC2_FIGHTER_FIELD(0x4cf0u));
+    return state == 0u ? nullptr : Of(SideCharacter(side));
+}
+
+unsigned Buttons(const RecompInputGamepad &pad)
+{
+    enum { A, B, X, Y, Black, White };
+    const auto down = [&](int button) { return pad.analog_buttons[button] > 0x40u; };
+    unsigned now = pad.buttons & 0xfu;
+    if (pad.thumb_ly > 16000) now |= kUp;
+    if (pad.thumb_ly < -16000) now |= kDown;
+    if (pad.thumb_lx < -16000) now |= kLeft;
+    if (pad.thumb_lx > 16000) now |= kRight;
+    if (down(A)) now |= kAccept;
+    if (down(B)) now |= kCancel;
+    if (down(X)) now |= kMark;
+    if (down(White)) now |= kOpen;
+    return now;
+}
+
+void Open(int side, uint32_t port)
+{
+    Fighter *fighter = SideFighter(side);
+    if (!fighter) return;
+    choosers[side] = {true, port, fighter->worn, SideCharacter(side)};
+    outfit_first[side] = true;
+    std::fprintf(stderr, "recomp sc2: suits open for player %d (%s)\n", side + 1, fighter->name.c_str());
+}
+
+} // namespace
+
+bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
+{
+    if (port >= 2u || !sampled || fighters.empty()) return sampled;
+    PortState &state = ports[port];
+    const unsigned now = Buttons(*gamepad), pressed = now & ~state.held;
+    state.frames = now == state.held ? state.frames + 1u : 0u;
+    state.held = now;
+    /* (held: again after 24 reads, then every 5) */
+    const unsigned step = pressed | (state.frames >= 24u && (state.frames - 24u) % 5u == 0u ? now & 0xfu : 0u);
+
+    if (Get<uint32_t>(kScene) != kCharacterSelect) played[0] = played[1] = chosen[0] = chosen[1] = false;
+    else if (now != 0u) played[port] = true;
+    if ((pressed & kCancel) && !choosers[0].open && !choosers[1].open) chosen[port] = false;
+    int side = -1;
+    for (int i = 0; i < 2; ++i) {
+        Chooser &one = choosers[i];
+        const Fighter *fighter = one.open ? SideFighter(i) : nullptr;
+        if (one.open && (!fighter || SideCharacter(i) != one.character)) one.open = false;
+        if (one.open && one.port == port) side = i;
+    }
+    if (side < 0) {
+        if (state.swallow && now == 0u) state.swallow = false;
+        if (pressed & kOpen) {
+            /* the player's own fighter; or the other side's, when that is the one this player is choosing now (Practice's
+               opponent, the player's own chosen already) or the only one with suits */
+            const int mine = static_cast<int>(port);
+            const int own = chosen[mine] && !chosen[1 - mine] && !played[1 - mine] ? 1 - mine : mine, other = 1 - own;
+            if (SideFighter(own) && !choosers[own].open) Open(own, port);
+            else if (SideFighter(other) && !choosers[other].open) Open(other, port);
+            else return sampled;
+            state.swallow = true;
+        }
+        if (state.swallow) *gamepad = RecompInputGamepad{};
+        return sampled;
+    }
+
+    Fighter &fighter = *SideFighter(side);
+    const size_t which = static_cast<size_t>(&fighter - fighters.data()), count = fighter.suits.size();
+    state.swallow = true;
+    *gamepad = RecompInputGamepad{};
+    if (pressed & (kAccept | kOpen)) choosers[side].open = false;
+    if (pressed & kCancel) {
+        WearSuit(which, choosers[side].before);
+        choosers[side].open = false;
+    }
+    if (pressed & kMark) MarkSuit(which, fighter.worn, SuitOutfit(which, fighter.worn) == 0);
+    if (step & kUp) WearSuit(which, (fighter.worn + count - 1u) % count);
+    if (step & kDown) WearSuit(which, (fighter.worn + 1u) % count);
+    if ((pressed & (kLeft | kRight)) && !choosers[1 - side].open && SideFighter(1 - side)) {
+        choosers[side].open = false;
+        Open(1 - side, port);
+    }
+    return sampled;
+}
+
+bool SuitsPanel(int player, SuitsList &list, std::string &hint)
+{
+    const Fighter *fighter = SideFighter(player);
+    if (!fighter) return false;
+    const Chooser &one = choosers[player];
+    hint = fighter->name + ": " + std::to_string(fighter->suits.size()) + (fighter->suits.size() == 1u ? " suit" : " suits");
+    if (!one.open) return true;
+    const int count = static_cast<int>(fighter->suits.size()), worn = static_cast<int>(fighter->worn);
+    const int rows = std::min(count, static_cast<int>(SuitsList::kRows));
+    const int first = std::max(0, std::min(worn - rows / 2, count - rows));
+    list.rows = rows;
+    list.at = worn - first;
+    list.title = fighter->name + "  " + std::to_string(worn + 1) + "/" + std::to_string(count);
+    for (int i = 0; i < rows; ++i) {
+        const size_t suit = static_cast<size_t>(first + i);
+        list.row[i] = fighter->suits[suit].name;
+        list.favourite[i] = std::find(fighter->favourites.begin(), fighter->favourites.end(), suit) != fighter->favourites.end();
+    }
+    list.foot = "A keep   B put back   X favorite";
+    return true;
+}
+
 } // namespace sc2
+
+extern "C" void sc2_suits_cursor_pressed(uint32_t player, uint32_t pressed)
+{
+    if (player < 2u && pressed != 0u) sc2::chosen[player] = (pressed & 0x40u) != 0u;
+}
 
 extern "C" int sc2_suits_character(uint32_t character)
 {
@@ -348,4 +499,19 @@ extern "C" uint32_t sc2_suits_row(uint32_t character, uint32_t *outfit)
     std::fprintf(stderr, "recomp sc2: suit %d of %s could not be put in the game's file\n", fighter->suits[suit].number, fighter->name.c_str());
     *outfit = 0u;
     return 0u;
+}
+
+extern "C" int sc2_suits_changed(uint32_t player, uint32_t character, uint32_t *outfit)
+{
+    using namespace sc2;
+    const Fighter *fighter = Of(character);
+    if (!fighter || player >= 2u) return 0;
+    if (outfit_first[player]) {
+        outfit_first[player] = false;
+        *outfit = 0u;
+    }
+    const bool changed = loaded_as[player] == character && loaded[player] != fighter->changes && *outfit == 0u;
+    loaded_as[player] = character;
+    loaded[player] = fighter->changes;
+    return changed;
 }

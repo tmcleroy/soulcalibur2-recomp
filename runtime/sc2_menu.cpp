@@ -844,7 +844,7 @@ struct SuitsPage {
         if ((pressed & recomp::kMenuDown) && at / across < (count - 1u) / across) at = std::min(at + across, count - 1u);
         if (pressed & recomp::kMenuConfirm) {
             WearSuit(fighter, at);
-            note = SuitName(fighter, at) + " is outfit 1 from the next time " + SuitFighterName(fighter) + " is loaded.";
+            note = SuitName(fighter, at) + " is outfit 1: on at once on character select, else from the next match.";
         }
         if (pressed & recomp::kMenuDefault) {
             const bool add = SuitOutfit(fighter, at) == 0;

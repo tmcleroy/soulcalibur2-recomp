@@ -138,7 +138,7 @@ static bool parseScenePress(const std::string &text, ScenePress &press)
     static const struct { const char *name; std::uint16_t buttons; int analog; } keys[] = {
         {"up", 0x1, -1}, {"down", 0x2, -1}, {"left", 0x4, -1}, {"right", 0x8, -1}, {"start", 0x10, -1},
         {"back", 0x20, -1}, {"A", 0, RECOMP_INPUT_ANALOG_A}, {"B", 0, RECOMP_INPUT_ANALOG_B},
-        {"X", 0, RECOMP_INPUT_ANALOG_X}, {"Y", 0, RECOMP_INPUT_ANALOG_Y}};
+        {"X", 0, RECOMP_INPUT_ANALOG_X}, {"Y", 0, RECOMP_INPUT_ANALOG_Y}, {"black", 0, 4}, {"white", 0, 5}};
     for (const auto &k : keys) {
         if (_stricmp(k.name, key) == 0) {
             press = {scene, occurrence, poll, k.buttons, k.analog};
@@ -1079,6 +1079,13 @@ static bool sampleInput(std::uint32_t port, RecompInputGamepad *gamepad)
     return sc2::TrainingPad(0u, gamepad, sampled);
 }
 
+/* (character select's suits take the controls while open, sc2_suits.h) */
+static bool sampleWithSuits(std::uint32_t port, RecompInputGamepad *gamepad)
+{
+    const bool sampled = sampleInput(port, gamepad);
+    return sc2::SuitsPad(port, gamepad, sampled);
+}
+
 #if !defined(__ANDROID__)
 /* Same user folder the launcher uses (recomp-common/folders.h), so running the game directly shares saves and
    settings with the launcher without writing anything beside a disc image. */
@@ -1661,7 +1668,7 @@ int main(int argc, char **argv)
         }
     recomp_runtime_set_lookup(recomp_program_lookup);
     recomp_input_adapter_reset();
-    recomp_input_adapter_set_source(sampleInput);
+    recomp_input_adapter_set_source(sampleWithSuits);
     /* The free camera and the scene freeze run only with RECOMP_FREE_CAMERA=1;
        off, input samples and task switches go unhooked. */
     recomp_free_camera_install();
