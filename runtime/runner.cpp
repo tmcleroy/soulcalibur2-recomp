@@ -70,6 +70,7 @@ RecompFunction recomp_program_lookup(std::uint32_t address);
 }
 
 #include <SDL3/SDL.h>
+#include "../recomp-common/start_launcher.h"
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h> /* (main is the library's SDL_main, which the activity calls) */
 #include "sc2_android.h"
@@ -1124,6 +1125,7 @@ static void printUsage(std::ostream &out, const char *argv0)
 
 int main(int argc, char **argv)
 {
+    if (recomp::StartLauncher(argc, "soulcalibur2")) return 0;
 #ifdef __ANDROID__
     sc2_android_start();
 #endif
