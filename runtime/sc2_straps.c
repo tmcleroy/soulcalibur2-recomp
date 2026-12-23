@@ -1,0 +1,305 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* A swimsuit's straps, taut. Bones alone bend a cord wherever the neck turns against the chest; a real one runs the
+   shortest way between its ties, lying on the skin where it meets it. That is what this does, each frame, with the
+   skin the game has just posed: every ring of the cord goes half way between its neighbours, and is put back on the
+   skin when that takes it inside. (The method of doaxvb-re's tools/chest/strings.py, run live.)
+
+   The block: "XSTR" "PL01", u16 rings, sides, the ring held on the skin (the nape, or the top of a shoulder), triangles; f32 radius, f32 how far the
+   cord's middle lies over the skin, f32 half its width (0: round); 4 spare bytes; then u16 vertex numbers: rings x sides, then triangles x 3. */
+#include "sc2_straps.h"
+
+#include <math.h>
+#include <stdbool.h>
+#include <string.h>
+
+enum { MAX_RINGS = 160, MAX_SIDES = 8, MAX_TRIANGLES = 2400, NEAR = 10 };
+
+typedef struct { uint16_t rings, sides, held, triangles; float radius, lift, wide; } Shape;
+typedef struct { float a[3], b[3], c[3], na[3], nb[3], nc[3], face[3], middle[3], reach; } Triangle;
+
+static bool shape_of(const uint8_t *block, Shape *s)
+{
+    if (memcmp(block, "XSTRPL01", 8) != 0) return false;
+    memcpy(s, block + 8, 20);
+    if (!(s->wide > 0)) s->wide = s->radius;
+    return s->rings >= 9 && s->rings <= MAX_RINGS && s->sides >= 3 && s->sides <= MAX_SIDES && s->held > 0 &&
+           s->held < s->rings - 1 && s->triangles > 0 && s->triangles <= MAX_TRIANGLES;
+}
+
+size_t sc2_strap_size(const uint8_t *block)
+{
+    Shape s;
+    return shape_of(block, &s) ? SC2_STRAP_HEADER + 2u * ((size_t)s.rings * s.sides + 3u * (size_t)s.triangles) : 0u;
+}
+
+static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+static void sub(const float *a, const float *b, float *o) { for (int i = 0; i < 3; ++i) o[i] = a[i] - b[i]; }
+static void cross(const float *a, const float *b, float *o)
+{
+    o[0] = a[1] * b[2] - a[2] * b[1]; o[1] = a[2] * b[0] - a[0] * b[2]; o[2] = a[0] * b[1] - a[1] * b[0];
+}
+static bool unit(float *v)
+{
+    const float n = sqrtf(dot(v, v));
+    if (!(n > 1e-12f)) return false;
+    for (int i = 0; i < 3; ++i) v[i] /= n;
+    return true;
+}
+
+/* The nearest point of a triangle to p, as weights of its corners. */
+static void nearest_on(const Triangle *t, const float *p, float *w)
+{
+    float ab[3], ac[3], ap[3], bp[3], cp[3];
+    sub(t->b, t->a, ab); sub(t->c, t->a, ac); sub(p, t->a, ap);
+    const float d1 = dot(ab, ap), d2 = dot(ac, ap);
+    if (d1 <= 0 && d2 <= 0) { w[0] = 1; w[1] = w[2] = 0; return; }
+    sub(p, t->b, bp);
+    const float d3 = dot(ab, bp), d4 = dot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) { w[1] = 1; w[0] = w[2] = 0; return; }
+    const float vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) { w[1] = d1 / (d1 - d3); w[0] = 1 - w[1]; w[2] = 0; return; }
+    sub(p, t->c, cp);
+    const float d5 = dot(ab, cp), d6 = dot(ac, cp);
+    if (d6 >= 0 && d5 <= d6) { w[2] = 1; w[0] = w[1] = 0; return; }
+    const float vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) { w[2] = d2 / (d2 - d6); w[0] = 1 - w[2]; w[1] = 0; return; }
+    const float va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+        w[2] = (d4 - d3) / ((d4 - d3) + (d5 - d6)); w[1] = 1 - w[2]; w[0] = 0; return;
+    }
+    const float k = 1.0f / (va + vb + vc);
+    w[1] = vb * k; w[2] = vc * k; w[0] = 1 - w[1] - w[2];
+}
+
+typedef struct { uint16_t at[NEAR]; int count; } Close;
+
+static void find_close(const Triangle *t, int n, const float *p, Close *c)
+{
+    float far[NEAR];
+    c->count = 0;
+    for (int i = 0; i < n; ++i) {
+        float d[3];
+        sub(p, t[i].middle, d);
+        const float r = sqrtf(dot(d, d)) - t[i].reach;
+        if (c->count == NEAR && r >= far[NEAR - 1]) continue;
+        int k = c->count < NEAR ? c->count++ : NEAR - 1;
+        for (; k > 0 && far[k - 1] > r; --k) { far[k] = far[k - 1]; c->at[k] = c->at[k - 1]; }
+        far[k] = r; c->at[k] = (uint16_t)i;
+    }
+}
+
+/* How far p is over the skin (below 0: inside), and which way is out there. */
+static float height(const Triangle *t, const Close *c, const float *p, float *out)
+{
+    float best = 1e30f, over = 0.0f;
+    for (int i = 0; i < c->count; ++i) {
+        const Triangle *q = &t[c->at[i]];
+        float w[3], at[3], d[3], n[3];
+        nearest_on(q, p, w);
+        for (int k = 0; k < 3; ++k) {
+            at[k] = w[0] * q->a[k] + w[1] * q->b[k] + w[2] * q->c[k];
+            n[k] = w[0] * q->na[k] + w[1] * q->nb[k] + w[2] * q->nc[k];
+        }
+        sub(p, at, d);
+        const float dd = dot(d, d);
+        if (dd >= best || !unit(n)) continue;
+        best = dd;
+        over = dot(d, n) >= 0 ? sqrtf(dd) : -sqrtf(dd);
+        memcpy(out, n, 12);
+    }
+    return over;
+}
+
+static void keep_out(const Triangle *t, const Close *c, float *p, float lift, bool onto)
+{
+    float n[3] = {0, 0, 0};
+    const float h = height(t, c, p, n);
+    if (h < lift || onto) for (int k = 0; k < 3; ++k) p[k] += (lift - h) * n[k];
+}
+
+void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
+{
+    static Triangle t[MAX_TRIANGLES];
+    static Close close[MAX_RINGS];
+    Shape s;
+    if (!shape_of(block, &s)) return;
+    const uint8_t *const rings = block + SC2_STRAP_HEADER, *const tris = rings + 2u * s.rings * s.sides;
+    float p[MAX_RINGS][3], n[MAX_RINGS][3], m[MAX_RINGS][3];
+    uint16_t v[MAX_RINGS][MAX_SIDES];
+    for (int i = 0; i < s.rings; ++i) {
+        memset(p[i], 0, 12);
+        for (int k = 0; k < s.sides; ++k) {
+            memcpy(&v[i][k], rings + 2u * (size_t)(i * s.sides + k), 2);
+            if (v[i][k] >= count) return;
+            float q[3];
+            memcpy(q, vertices + 32u * v[i][k], 12);
+            for (int a = 0; a < 3; ++a) p[i][a] += q[a] / s.sides;
+        }
+        if (!isfinite(p[i][0] + p[i][1] + p[i][2])) return;
+    }
+    int nt = 0;
+    for (int i = 0; i < s.triangles; ++i) {
+        uint16_t e[3];
+        memcpy(e, tris + 6u * (size_t)i, 6);
+        if (e[0] >= count || e[1] >= count || e[2] >= count) return;
+        Triangle *q = &t[nt];
+        memcpy(q->a, vertices + 32u * e[0], 12); memcpy(q->na, vertices + 32u * e[0] + 16, 12);
+        memcpy(q->b, vertices + 32u * e[1], 12); memcpy(q->nb, vertices + 32u * e[1] + 16, 12);
+        memcpy(q->c, vertices + 32u * e[2], 12); memcpy(q->nc, vertices + 32u * e[2] + 16, 12);
+        q->reach = 0;
+        for (int k = 0; k < 3; ++k) q->middle[k] = (q->a[k] + q->b[k] + q->c[k]) / 3.0f;
+        const float *const corner[3] = {q->a, q->b, q->c};
+        for (int k = 0; k < 3; ++k) {
+            float d[3];
+            sub(corner[k], q->middle, d);
+            const float r = sqrtf(dot(d, d));
+            if (r > q->reach) q->reach = r;
+        }
+        if (isfinite(q->reach + q->middle[0] + q->middle[1] + q->middle[2])) ++nt;
+    }
+    if (nt == 0) return;
+
+    find_close(t, nt, p[s.held], &close[s.held]);
+    keep_out(t, &close[s.held], p[s.held], s.lift, true);
+    /* Every fourth ring first, then every second, then all: a pull travels the whole cord in few rounds. */
+    static const int rounds[3] = {72, 28, 14};
+    const int last = s.rings - 1;
+    for (int level = 0, step = 4; step > 0; ++level, step /= 2) {
+        if (level > 0)
+            for (int i = step; i < last; i += 2 * step)
+                if (i != s.held) for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
+        for (int r = 0; r < rounds[level]; ++r) {
+            if (r % 12 == 0)
+                for (int i = step; i < last; i += step) find_close(t, nt, p[i], &close[i]);
+            for (int i = step; i < last; i += step) {
+                if (i == s.held) continue;
+                for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
+                keep_out(t, &close[i], p[i], s.lift, false);
+            }
+        }
+    }
+
+    /* The cord round that line, its flat of the skin's own slope. */
+    for (int i = 0; i <= last; ++i) {
+        if (i == 0 || i == last) find_close(t, nt, p[i], &close[i]);
+        memset(n[i], 0, 12);
+        height(t, &close[i], p[i], n[i]);
+    }
+    for (int r = 0; r < 4; ++r) {
+        memcpy(m, n, sizeof m);
+        for (int i = 1; i < last; ++i) for (int k = 0; k < 3; ++k) n[i][k] = 0.25f * (m[i - 1][k] + 2 * m[i][k] + m[i + 1][k]);
+    }
+    for (int i = 0; i <= last; ++i) {
+        float along[3], up[3], side[3];
+        sub(p[i < last ? i + 1 : last], p[i > 0 ? i - 1 : 0], along);
+        if (!unit(along)) continue;
+        const float d = dot(n[i], along);
+        for (int k = 0; k < 3; ++k) up[k] = n[i][k] - d * along[k];
+        if (!unit(up)) continue;
+        cross(along, up, side);
+        for (int k = 0; k < s.sides; ++k) {
+            const float a = 6.2831853f * (float)k / s.sides, c = cosf(a), z = sinf(a);
+            float q[8];
+            memcpy(q, vertices + 32u * v[i][k], sizeof q);
+            for (int j = 0; j < 3; ++j) {
+                q[j] = p[i][j] + s.radius * c * up[j] + s.wide * z * side[j];
+                q[4 + j] = s.wide * c * up[j] + s.radius * z * side[j];
+            }
+            unit(q + 4);
+            memcpy(vertices + 32u * v[i][k], q, sizeof q);
+        }
+    }
+}
+
+/* Bones bend skin into steps where one hands over to the next (the top of a raised shoulder, the armpit). Here the
+   posed skin is relaxed, which takes the steps out and the body's shape with them, and the shape is put back from what
+   the same relaxing took from the body at rest, turned with the skin.
+
+   The block: "XSMO" "OT01", u32 points, edges, triangles, vertices, rounds, 4 spare bytes; then
+   points x {u32 vertex, u32 another point beside it, f32 share, f32 shape[3]}, edges x {u32 a, b, f32 pull},
+   triangles x {u32 a, b, c}, vertices x {u32 vertex, u32 point, f32 normal[3]}. A point is one place on the skin,
+   however many vertices meet there; one with no share only holds its neighbours. */
+enum { MAX_POINTS = 4096, MAX_EDGES = 12288, SMOOTH_HEADER = 32 };
+typedef struct { uint32_t vertex, beside; float share, shape[3]; } Point;
+typedef struct { uint32_t a, b; float pull; } Edge;
+typedef struct { uint32_t vertex, point; float normal[3]; } Placed;
+typedef struct { uint32_t points, edges, triangles, vertices, rounds; } Counts;
+
+static bool counts_of(const uint8_t *block, Counts *c)
+{
+    if (memcmp(block, "XSMOOT01", 8) != 0) return false;
+    memcpy(c, block + 8, sizeof *c);
+    return c->points > 0 && c->points <= MAX_POINTS && c->edges > 0 && c->edges <= MAX_EDGES &&
+           c->triangles <= 3u * MAX_POINTS && c->vertices <= 4u * MAX_POINTS && c->rounds <= 64u;
+}
+
+size_t sc2_smooth_size(const uint8_t *block)
+{
+    Counts c;
+    return counts_of(block, &c) ? SMOOTH_HEADER + sizeof(Point) * (size_t)c.points + sizeof(Edge) * (size_t)c.edges +
+                                      12u * (size_t)c.triangles + sizeof(Placed) * (size_t)c.vertices : 0u;
+}
+
+void sc2_smooth_skin(const uint8_t *block, uint8_t *vertices, uint32_t count)
+{
+    static float p[MAX_POINTS][3], sum[MAX_POINTS][3], pull[MAX_POINTS], n[MAX_POINTS][3], turn[MAX_POINTS][3][3];
+    Counts c;
+    if (!counts_of(block, &c)) return;
+    const Point *const at = (const Point *)(const void *)(block + SMOOTH_HEADER);
+    const Edge *const edge = (const Edge *)(const void *)(at + c.points);
+    const uint32_t (*const tri)[3] = (const uint32_t (*)[3])(const void *)(edge + c.edges);
+    const Placed *const placed = (const Placed *)(const void *)(tri + c.triangles);
+    for (uint32_t i = 0; i < c.points; ++i) {
+        if (at[i].vertex >= count || at[i].beside >= c.points) return;
+        memcpy(p[i], vertices + 32u * at[i].vertex, 12);
+        if (!isfinite(p[i][0] + p[i][1] + p[i][2])) return;
+        pull[i] = 0;
+    }
+    for (uint32_t i = 0; i < c.edges; ++i) {
+        if (edge[i].a >= c.points || edge[i].b >= c.points) return;
+        pull[edge[i].a] += edge[i].pull;
+        pull[edge[i].b] += edge[i].pull;
+    }
+    for (uint32_t r = 0; r < c.rounds; ++r) {
+        memset(sum, 0, 12u * c.points);
+        for (uint32_t i = 0; i < c.edges; ++i) {
+            const Edge *const e = &edge[i];
+            for (int k = 0; k < 3; ++k) { sum[e->a][k] += e->pull * p[e->b][k]; sum[e->b][k] += e->pull * p[e->a][k]; }
+        }
+        for (uint32_t i = 0; i < c.points; ++i)
+            if (at[i].share > 0 && pull[i] > 0)
+                for (int k = 0; k < 3; ++k) p[i][k] += 0.5f * at[i].share * (sum[i][k] / pull[i] - p[i][k]);
+    }
+    memset(n, 0, 12u * c.points);
+    for (uint32_t i = 0; i < c.triangles; ++i) {
+        float u[3], v[3], f[3];
+        if (tri[i][0] >= c.points || tri[i][1] >= c.points || tri[i][2] >= c.points) return;
+        sub(p[tri[i][1]], p[tri[i][0]], u); sub(p[tri[i][2]], p[tri[i][0]], v); cross(u, v, f);
+        for (int k = 0; k < 3; ++k) for (int j = 0; j < 3; ++j) n[tri[i][k]][j] += f[j];
+    }
+    for (uint32_t i = 0; i < c.points; ++i) {
+        float e[3];
+        if (!(at[i].share > 0)) continue;
+        sub(p[at[i].beside], p[i], e);
+        if (!unit(n[i])) return;
+        const float d = dot(e, n[i]);
+        for (int k = 0; k < 3; ++k) e[k] -= d * n[i][k];
+        if (!unit(e)) return;
+        memcpy(turn[i][0], e, 12); cross(n[i], e, turn[i][1]); memcpy(turn[i][2], n[i], 12);
+    }
+    for (uint32_t i = 0; i < c.vertices; ++i) {
+        const Placed *const q = &placed[i];
+        if (q->vertex >= count || q->point >= c.points || !(at[q->point].share > 0)) continue;
+        const float (*const t)[3] = (const float (*)[3])turn[q->point];
+        const float *const s = at[q->point].shape, w = fminf(1.0f, 4.0f * at[q->point].share);
+        float v[8], m[3];
+        memcpy(v, vertices + 32u * q->vertex, sizeof v);
+        for (int k = 0; k < 3; ++k) {
+            v[k] = p[q->point][k] + s[0] * t[0][k] + s[1] * t[1][k] + s[2] * t[2][k];
+            m[k] = q->normal[0] * t[0][k] + q->normal[1] * t[1][k] + q->normal[2] * t[2][k];
+            m[k] = w * m[k] + (1 - w) * v[4 + k];
+        }
+        if (unit(m)) memcpy(v + 4, m, 12);
+        memcpy(vertices + 32u * q->vertex, v, sizeof v);
+    }
+}

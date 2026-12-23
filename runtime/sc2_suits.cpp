@@ -10,6 +10,7 @@
    size: places a suit is written to when the game is about to load that outfit (0x47440, sc2_hooks.c). So the
    directory the game read as it started stays true whatever the player chooses. */
 #include "sc2_suits.h"
+#include "sc2_fit.h"
 
 #include "../recomp-common/settings.h"
 
@@ -391,6 +392,7 @@ void Open(int side, uint32_t port)
 bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
 {
     if (port >= 2u || !sampled || fighters.empty()) return sampled;
+    if (port == 0u) sc2_fit_pad((gamepad->buttons & 0xe0u) == 0xe0u);   /* (Back and both sticks pressed in) */
     PortState &state = ports[port];
     const unsigned now = Buttons(*gamepad), pressed = now & ~state.held;
     state.frames = now == state.held ? state.frames + 1u : 0u;

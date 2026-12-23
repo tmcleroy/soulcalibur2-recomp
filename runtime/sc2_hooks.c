@@ -8,6 +8,8 @@
 #include "program_manual.h"
 #include "sc2_guest.h"
 #include "sc2_suits.h"
+#include "sc2_straps.h"
+#include "sc2_fit.h"
 #include "sc2_fighter.h"
 #include "sc2_version.h"
 #include "scene_freeze_adapter.h"
@@ -1190,9 +1192,57 @@ static void costume_is(void)
     recomp_runtime.registers.esp += 4u;   /* the original's ret */
 }
 
+/* 0x23C30(skinning header): poses a model's skinned points into one of its two buffers (+0x14, +0x18; 0x38C4B4 says
+   which), 32 bytes a point, from the joint matrices at *0x38C668. A suit's skin is evened out over the shoulders and
+   its straps pulled tight right after (sc2_straps.c). */
+extern void sub_00023C30(void);
+static void skin_pose(void)
+{
+    enum { HEADER = 0x1c };
+    const uint32_t model = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    sub_00023C30();
+    const uint8_t *smooth = recomp_memory_ram(model + HEADER, SC2_STRAP_HEADER);
+    const size_t smooth_size = smooth != NULL ? sc2_smooth_size(smooth) : 0u;
+    if (smooth_size != 0u) smooth = recomp_memory_ram(model + HEADER, smooth_size);
+    uint32_t at = model + HEADER + (uint32_t)smooth_size;
+    const uint8_t *block = recomp_memory_ram(at, SC2_STRAP_HEADER);
+    size_t size = block != NULL ? sc2_strap_size(block) : 0u;
+    if (size + smooth_size == 0u || smooth == NULL) return;
+    uint32_t count = 0u;
+    for (uint32_t i = 0; i < 4u; ++i) count += *recomp_memory_u32(model + 4u * i);
+    const uint32_t which = *recomp_memory_u32(0x0038c4b4u);
+    if (which > 1u || count > 65535u) return;
+    uint8_t *const points = recomp_memory_ram(*recomp_memory_u32(model + 0x14u + 4u * which), (size_t)count * 32u);
+    if (points == NULL) return;
+    /* SC2_POSE_DUMP=<file>: the joints' matrices of every frame posed (for the suit maker's tests) */
+    static FILE *dump;
+    static int asked;
+    if (!asked) {
+        const char *const name = getenv("SC2_POSE_DUMP");
+        asked = 1;
+        if (name != NULL) dump = fopen(name, "wb");
+    }
+    if (dump != NULL) {
+        const uint8_t *const joints = recomp_memory_ram(*recomp_memory_u32(0x0038c668u), 192u * 64u);
+        if (joints != NULL) fwrite(joints, 64u, 192u, dump);
+        fflush(dump);
+    }
+    if (smooth_size != 0u) sc2_smooth_skin(smooth, points, count);
+    for (int straps = 0; size != 0u && straps < 8; ++straps) {   /* one block after another, each filled up to 4 bytes */
+        block = recomp_memory_ram(at, size);
+        if (block == NULL) return;
+        sc2_strap_pull(block, points, count);
+        at += (uint32_t)((size + 3u) & ~(size_t)3u);
+        block = recomp_memory_ram(at, SC2_STRAP_HEADER);
+        size = block != NULL ? sc2_strap_size(block) : 0u;
+    }
+    sc2_fit_colour(model, points, count);
+}
+
 RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
 {
     switch (address) {
+    case 0x00023c30u: return skin_pose;
     case 0x00043ab0u: return costume_is;
     case 0x00047440u: return outfit_row;
     case 0x00052b40u: return final_scene;
