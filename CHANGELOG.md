@@ -5,6 +5,8 @@
 - **Frame time graph** (Graphics page and the in-game menu, off by default): how long this machine works on each frame, as
   bars against the 16.7 ms the game gives one, in the top right corner: green with time to spare, yellow, then red at the
   line where frames begin to drop.
+- **A red close button in the launcher**, always at its top right: with a gamepad, Right along the tabs gets to it. It was
+  there only in full screen, and not in Steam's game mode, so a gamepad alone could not close the launcher.
 
 ## 1.4.1
 
