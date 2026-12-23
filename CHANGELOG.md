@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **A red close button in the launcher**, always at its top right: with a gamepad, Right along the tabs gets to it. It was
+  there only in full screen, and not in Steam's game mode, so a gamepad alone could not close the launcher.
+
 ## 1.4.1
 
 Menu sounds that no longer crackle, menu fades at the Xbox's speed, the movies at full speed on slower processors, and HD textures back in the in-game
