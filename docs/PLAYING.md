@@ -132,7 +132,8 @@ on the launcher's Game page.
 ## Shaders
 
 The picture through one of RetroArch's [slang shaders](https://github.com/libretro/slang-shaders) (the Graphics
-tab's **Shader** in the in-game menu): CRT Geom (a curved monitor), CRT Lottes, CRT Royale, CRT Guest or a light CRT;
+tab's **Shader** in the in-game menu): CRT Geom (a curved monitor), CRT Lottes, CRT Royale, CRT Guest, a light CRT
+or CRT DOS ([Retro Crisis](https://github.com/RetroCrisis/Retro-Crisis-GDV-NTSC)' presets of a sharp computer monitor);
 scanlines light, strong or as an OSSC draws them; or xBRZ and ScaleFX to smooth edges. The shader always sees the
 game's picture at the Xbox's own 640x480, so its scanlines are the game's 480 lines at any resolution (a higher
 resolution still makes that picture cleaner: it is averaged down). **Your own** takes the first RetroArch slang
