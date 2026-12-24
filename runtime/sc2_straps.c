@@ -5,7 +5,8 @@
    skin when that takes it inside. (The method of doaxvb-re's tools/chest/strings.py, run live.)
 
    The block: "XSTR" "PL01", u16 rings, sides, the ring held on the skin (the nape, or the top of a shoulder), triangles; f32 radius, f32 how far the
-   cord's middle lies over the skin, f32 half its width (0: round); 4 spare bytes; then u16 vertex numbers: rings x sides, then triangles x 3. */
+   cord's middle lies over the skin, f32 half its width (0: round); u32 whether the held ring may slide in the end
+   (0: it stays where her skin carries it); then u16 vertex numbers: rings x sides, then triangles x 3. */
 #include "sc2_straps.h"
 
 #include <math.h>
@@ -14,13 +15,13 @@
 
 enum { MAX_RINGS = 160, MAX_SIDES = 8, MAX_TRIANGLES = 2400, NEAR = 10 };
 
-typedef struct { uint16_t rings, sides, held, triangles; float radius, lift, wide; } Shape;
+typedef struct { uint16_t rings, sides, held, triangles; float radius, lift, wide; uint32_t loose; } Shape;
 typedef struct { float a[3], b[3], c[3], na[3], nb[3], nc[3], face[3], middle[3], reach; } Triangle;
 
 static bool shape_of(const uint8_t *block, Shape *s)
 {
     if (memcmp(block, "XSTRPL01", 8) != 0) return false;
-    memcpy(s, block + 8, 20);
+    memcpy(s, block + 8, 24);
     if (!(s->wide > 0)) s->wide = s->radius;
     return s->rings >= 9 && s->rings <= MAX_RINGS && s->sides >= 3 && s->sides <= MAX_SIDES && s->held > 0 &&
            s->held < s->rings - 1 && s->triangles > 0 && s->triangles <= MAX_TRIANGLES;
@@ -164,17 +165,22 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
     /* Every fourth ring first, then every second, then all: a pull travels the whole cord in few rounds. */
     static const int rounds[3] = {72, 28, 14};
     const int last = s.rings - 1;
-    for (int level = 0, step = 4; step > 0; ++level, step /= 2) {
-        if (level > 0)
-            for (int i = step; i < last; i += 2 * step)
-                if (i != s.held) for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
-        for (int r = 0; r < rounds[level]; ++r) {
-            if (r % 12 == 0)
-                for (int i = step; i < last; i += step) find_close(t, nt, p[i], &close[i]);
-            for (int i = step; i < last; i += step) {
-                if (i == s.held) continue;
-                for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
-                keep_out(t, &close[i], p[i], s.lift, false);
+    /* Where the bones carry the held ring aside, the cord would bend at it: a loose one is then pulled again with that
+       ring let go, and slides to where the pull is even. */
+    for (int pass = 0; pass < (s.loose != 0u ? 2 : 1); ++pass) {
+        const int held = pass == 0 ? s.held : -1;
+        for (int level = 0, step = 4; step > 0; ++level, step /= 2) {
+            if (level > 0)
+                for (int i = step; i < last; i += 2 * step)
+                    if (i != held) for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
+            for (int r = 0; r < rounds[level]; ++r) {
+                if (r % 12 == 0)
+                    for (int i = step; i < last; i += step) find_close(t, nt, p[i], &close[i]);
+                for (int i = step; i < last; i += step) {
+                    if (i == held) continue;
+                    for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
+                    keep_out(t, &close[i], p[i], s.lift, false);
+                }
             }
         }
     }
