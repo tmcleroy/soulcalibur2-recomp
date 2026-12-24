@@ -487,11 +487,19 @@ typedef struct { uint16_t strands, points, triangles, zero; uint32_t bound; floa
 typedef struct { uint16_t vertex, strand; float down; } Hung;
 static struct { uint32_t key, tick, used; bool started; float now[STRANDS][POINTS][3], was[STRANDS][POINTS][3]; } fringes[FRINGES];
 
+/* A skirt, "XSTASL02": the same, but the strands are evenly round it from waist to hem and each vertex lies between two of
+   them: bound x {u16 vertex, u16 strand, f32 how far down, f32 how far over to the next strand}. "zero" is 1. */
+typedef struct { uint16_t vertex, strand; float down, across; } Fold;
+
+static size_t bound_size(const Fringe *f) { return f->zero != 0u ? sizeof(Fold) : sizeof(Hung); }
+
 static bool fringe_of(const uint8_t *block, Fringe *f)
 {
-    if (memcmp(block, "XSTASL01", 8) != 0) return false;
+    const bool skirt = memcmp(block, "XSTASL02", 8) == 0;
+    if (!skirt && memcmp(block, "XSTASL01", 8) != 0) return false;
     memcpy(f, block + 8, sizeof *f);
-    return f->strands > 0 && f->strands <= STRANDS && f->points >= 3 && f->points <= POINTS && f->triangles <= MAX_TRIANGLES &&
+    f->zero = skirt ? 1u : 0u;
+    return f->strands > (skirt ? 5 : 0) && f->strands <= STRANDS && f->points >= 3 && f->points <= POINTS && f->triangles <= MAX_TRIANGLES &&
            f->bound <= 20000u && f->lift >= 0.0f && f->lift < 0.05f;
 }
 
@@ -499,7 +507,89 @@ size_t sc2_tassel_size(const uint8_t *block)
 {
     Fringe f;
     if (!fringe_of(block, &f)) return 0u;
-    return ((SC2_STRAP_HEADER + 2u * ((size_t)f.strands * f.points + 3u * (size_t)f.triangles) + 3u) & ~(size_t)3u) + sizeof(Hung) * f.bound;
+    return ((SC2_STRAP_HEADER + 2u * ((size_t)f.strands * f.points + 3u * (size_t)f.triangles) + 3u) & ~(size_t)3u) + bound_size(&f) * f.bound;
+}
+
+/* One frame of a skirt. The bones already lay it clear of the legs, so that is as far in as it goes; from there it swings out
+   and round: every point keeps going as it went, falls, is drawn a little back to where the bones have it, moves along with its
+   neighbours round the skirt (it is one cloth), and stays at its length down the strand. */
+static void swing_skirt(const Fringe *f, float (*now)[POINTS][3], float (*was)[POINTS][3], float (*hung)[POINTS][3])
+{
+    const float carried = 0.45f, keeps = 0.9f, back = 0.05f, fall = 9.8f / 3600.0f, most = 0.7f;
+    const int n = f->strands;
+    float moved[STRANDS][3], off[STRANDS][3], down[STRANDS] = {0};
+    for (int i = 0; i < n; ++i) {
+        sub(hung[i][0], now[i][0], moved[i]);
+        memcpy(was[i][0], now[i][0], 12);
+        memcpy(now[i][0], hung[i][0], 12);
+    }
+    for (int k = 1; k < f->points; ++k) {
+        float middle[3] = {0, 0, 0};
+        for (int i = 0; i < n; ++i) {
+            for (int c = 0; c < 3; ++c) {
+                const float at = now[i][k][c] + carried * moved[i][c], went = now[i][k][c] - was[i][k][c];
+                middle[c] += hung[i][k][c] / (float)n;
+                was[i][k][c] = at;
+                off[i][c] = at + keeps * went - (c == 1 ? fall : 0.0f) - hung[i][k][c];
+                off[i][c] *= 1.0f - back;
+            }
+        }
+        for (int i = 0; i < n; ++i) {
+            const float *const a = off[(i + n - 1) % n], *const b = off[(i + 1) % n], *const above = now[i][k - 1];
+            float link[3], d[3], out[3], next[3], o[3];
+            sub(hung[i][k], hung[i][k - 1], link);
+            const float length = sqrtf(dot(link, link));
+            down[i] += length;
+            for (int c = 0; c < 3; ++c) next[c] = hung[i][k][c] + 0.5f * off[i][c] + 0.25f * (a[c] + b[c]);
+            sub(hung[i][k], middle, out);
+            if (unit(link)) {
+                const float along = dot(out, link);
+                for (int c = 0; c < 3; ++c) out[c] -= along * link[c];
+            }
+            if (!unit(out)) memset(out, 0, 12);
+            for (int turn = 0; turn < 2; ++turn) {   /* (its length, then not into the legs, then its length again) */
+                sub(next, above, d);
+                if (!unit(d)) memcpy(d, link, 12);
+                for (int c = 0; c < 3; ++c) next[c] = above[c] + length * d[c];
+                sub(next, hung[i][k], o);
+                const float in = dot(o, out);
+                if (in < 0.0f) {
+                    for (int c = 0; c < 3; ++c) { next[c] -= in * out[c]; o[c] -= in * out[c]; }
+                    float into = 0.0f;
+                    for (int c = 0; c < 3; ++c) into += (next[c] - was[i][k][c]) * out[c];
+                    if (into < 0.0f) for (int c = 0; c < 3; ++c) was[i][k][c] += into * out[c];
+                }
+                const float far = sqrtf(dot(o, o));
+                if (far > most * down[i]) for (int c = 0; c < 3; ++c) next[c] = hung[i][k][c] + o[c] * most * down[i] / far;
+            }
+            memcpy(now[i][k], next, 12);
+        }
+    }
+}
+
+/* Where a point beside a strand goes with it: turned the shortest way from how the strand hung to how it is. */
+static bool carry(float (*hung)[3], float (*now)[3], int points, float down, const float *q, float *out)
+{
+    float from[3], to[3], axis[3], off[3];
+    int k = (int)down;
+    if (k > points - 2) k = points - 2;
+    const float along = down - (float)k;
+    const int k0 = along < 0.5f && k > 0 ? k - 1 : k, k1 = along >= 0.5f && k < points - 2 ? k + 2 : k + 1;
+    sub(hung[k1], hung[k0], from);
+    sub(now[k1], now[k0], to);
+    if (!unit(from) || !unit(to)) return false;
+    cross(from, to, axis);
+    const float s = 1.0f / fmaxf(1.0f + dot(from, to), 0.05f);
+    for (int a = 0; a < 3; ++a) off[a] = q[a] - (hung[k][a] + along * (hung[k + 1][a] - hung[k][a]));
+    const float *const in[2] = {off, q + 4};
+    for (int j = 0; j < 2; ++j) {
+        float x[3], y[3];
+        cross(axis, in[j], x);
+        cross(axis, x, y);
+        for (int a = 0; a < 3; ++a) out[4 * j + a] = in[j][a] + x[a] + s * y[a];
+    }
+    for (int a = 0; a < 3; ++a) out[a] += now[k][a] + along * (now[k + 1][a] - now[k][a]);
+    return true;
 }
 
 void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, uint32_t key, uint32_t tick)
@@ -511,7 +601,7 @@ void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, u
     Fringe f;
     if (!fringe_of(block, &f)) return;
     const uint8_t *const lines = block + SC2_STRAP_HEADER, *const tris = lines + 2u * (size_t)f.strands * f.points;
-    const uint8_t *const bound = block + sc2_tassel_size(block) - sizeof(Hung) * f.bound;
+    const uint8_t *const bound = block + sc2_tassel_size(block) - bound_size(&f) * f.bound;
     for (int i = 0; i < f.strands; ++i)
         for (int k = 0; k < f.points; ++k) {
             uint16_t v;
@@ -538,6 +628,8 @@ void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, u
         memcpy(fringes[own].now, hung, sizeof hung);
         memcpy(fringes[own].was, hung, sizeof hung);
         fringes[own].started = true;
+    } else if (fringes[own].tick != tick && f.zero != 0u) {
+        swing_skirt(&f, fringes[own].now, fringes[own].was, hung);
     } else if (fringes[own].tick != tick) {
         int nt = 0;
         for (int i = 0; i < f.triangles; ++i) {
@@ -588,31 +680,19 @@ void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, u
     fringes[own].tick = tick;
     float (*const now)[POINTS][3] = fringes[own].now;
     for (uint32_t i = 0; i < f.bound; ++i) {
-        Hung b;
-        memcpy(&b, bound + sizeof b * i, sizeof b);
+        Fold b = {0, 0, 0, 0};
+        memcpy(&b, bound + bound_size(&f) * i, bound_size(&f));
         if (b.vertex >= count || b.strand >= f.strands || !(b.down >= 0.0f)) continue;
-        float q[8], from[3], to[3], axis[3], off[3], out[8];
+        float q[8], out[8], other[8];
         memcpy(q, vertices + 32u * b.vertex, sizeof q);
         memcpy(out, q, sizeof out);
-        int k = (int)b.down;
-        if (k > f.points - 2) k = f.points - 2;
-        const float along = b.down - (float)k;
-        const int k0 = along < 0.5f && k > 0 ? k - 1 : k, k1 = along >= 0.5f && k < f.points - 2 ? k + 2 : k + 1;
-        /* the way the strand goes there, taken over its neighbours too, so it bends round and not in corners */
-        sub(hung[b.strand][k1], hung[b.strand][k0], from);
-        sub(now[b.strand][k1], now[b.strand][k0], to);
-        if (!unit(from) || !unit(to)) continue;
-        cross(from, to, axis);
-        const float c = dot(from, to), s = 1.0f / fmaxf(1.0f + c, 0.05f);
-        for (int a = 0; a < 3; ++a) off[a] = q[a] - (hung[b.strand][k][a] + along * (hung[b.strand][k + 1][a] - hung[b.strand][k][a]));
-        const float *const in[2] = {off, q + 4};
-        for (int j = 0; j < 2; ++j) {   /* turned the shortest way from the one to the other */
-            float x[3], y[3];
-            cross(axis, in[j], x);
-            cross(axis, x, y);
-            for (int a = 0; a < 3; ++a) out[4 * j + a] = in[j][a] + x[a] + s * y[a];
+        if (!carry(hung[b.strand], now[b.strand], f.points, b.down, q, out)) continue;
+        if (b.across > 0.0f) {
+            const int next = (b.strand + 1) % f.strands;
+            memcpy(other, q, sizeof other);
+            if (!carry(hung[next], now[next], f.points, b.down, q, other)) continue;
+            for (int a = 0; a < 7; ++a) if (a != 3) out[a] += b.across * (other[a] - out[a]);
         }
-        for (int a = 0; a < 3; ++a) out[a] += now[b.strand][k][a] + along * (now[b.strand][k + 1][a] - now[b.strand][k][a]);
         if (isfinite(out[0] + out[1] + out[2]) && unit(out + 4)) memcpy(vertices + 32u * b.vertex, out, sizeof out);
     }
 }

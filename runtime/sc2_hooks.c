@@ -1274,7 +1274,13 @@ static void skin_pose(void)
     }
     block = recomp_memory_ram(at, SC2_STRAP_HEADER);
     size = block != NULL ? sc2_tassel_size(block) : 0u;
-    if (size != 0u && (block = recomp_memory_ram(at, size)) != NULL) sc2_tassel_swing(block, points, count, at, which);
+    for (int parts = 0; size != 0u && parts < 2; ++parts) {   /* a fringe, a skirt */
+        if ((block = recomp_memory_ram(at, size)) == NULL) break;
+        sc2_tassel_swing(block, points, count, at, which);
+        at += (uint32_t)((size + 3u) & ~(size_t)3u);
+        block = recomp_memory_ram(at, SC2_STRAP_HEADER);
+        size = block != NULL ? sc2_tassel_size(block) : 0u;
+    }
     sc2_fit_colour(model, points, count);
 }
 
