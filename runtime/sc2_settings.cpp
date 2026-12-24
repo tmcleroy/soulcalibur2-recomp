@@ -113,6 +113,10 @@ const std::vector<recomp::FeatureInfo> &Features()
             "The language of the game's text: menus, profiles and messages. Only the European disc (Europe, Australia) "
             "has other languages, so this is offered only with it. Takes effect when the game starts.",
             recomp::kFeatureLauncher, {"English", "Deutsch", "Fran\u00e7ais", "Espa\u00f1ol", "Italiano"}},
+        {"mono_sound", "Sound", "Mono sound",
+            "Left and right played together, the same in both ears, so that with one earbud in you hear everything (the "
+            "game puts sounds left or right by where they are). Off: stereo, as the Xbox plays it. Not with Surround sound.",
+            0, {}},
         {"surround", "Sound", "Surround sound",
             "5.1 sound, as the Xbox gave it with its dashboard set to surround and Dolby Digital: the game puts each "
             "fighter's and stage's sounds front or back by where they are. Off: stereo, as with the dashboard's "
@@ -253,6 +257,7 @@ Settings LoadSettings(const std::string &path)
     for (size_t i = 0; i < features.size(); ++i) {
         if (features[i].name == "health_refill") settings.health_refill = values[i] != 0;
         else if (features[i].name == "surround") settings.surround = values[i] != 0;
+        else if (features[i].name == "mono_sound") settings.mono_sound = values[i] != 0;
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
         else if (features[i].name == "frame_time_graph") settings.frame_time_graph = values[i] != 0;
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Mono sound** (Sound): left and right played together, the same in both ears, so that with one earbud in nothing is
+  missed. Not with Surround sound.
 - **The sticks can be given to any action**: each way of the right stick, and of the left one, in the launcher's
   Controllers page. The right stick was not heard at all. A way of the left stick
   given to something does that alone, so a stick can be turned a quarter for a screen held upright.
