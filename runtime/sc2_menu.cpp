@@ -120,6 +120,7 @@ int FeatureValue(const std::string &name)
     if (name == "fps_counter") return training.fps_counter;
     if (name == "frame_time_graph") return training.frame_time_graph;
     if (name == "full_height") return sc2_full_height;
+    if (name == "mono_sound") return recomp_audio_output_mono();
     if (name == "hd_textures") return TexturesHd();
     if (name == "texture_dump") return TexturesDump();
     if (name == "shader") return shader_choice;
@@ -147,6 +148,7 @@ void SetFeatureValue(const std::string &name, int value)
     else if (name == "fps_counter") training.fps_counter = value != 0;
     else if (name == "frame_time_graph") training.frame_time_graph = value != 0;
     else if (name == "full_height") sc2_full_height = value != 0;
+    else if (name == "mono_sound") recomp_audio_output_set_mono(value != 0);
     else if (name == "hd_textures") ApplyTextures(settings_path, value != 0, TexturesDump());
     else if (name == "texture_dump") ApplyTextures(settings_path, TexturesHd(), value != 0);
     else if (name == "shader") SetShader(value);

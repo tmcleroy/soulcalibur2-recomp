@@ -1415,6 +1415,7 @@ int main(int argc, char **argv)
         sc2::TrainingState().fps_counter = settings.fps_counter;
         sc2::TrainingState().frame_time_graph = settings.frame_time_graph;
         sc2_full_height = settings.full_height;
+        recomp_audio_output_set_mono(settings.mono_sound);
         sc2::OnlineDisplay() = {settings.online_ping, settings.online_delay, settings.online_hide_names};
         /* (kernel_config.c: XC_LANGUAGE; the European program's alone, the US disc having English only) */
         if (SC2_PAL && std::getenv("RECOMP_XBOX_LANGUAGE") == nullptr)

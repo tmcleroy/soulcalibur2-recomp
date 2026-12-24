@@ -41,6 +41,7 @@ struct Settings {
     bool fps_counter = false;
     bool frame_time_graph = false;
     bool surround = false;   /* the dashboard's surround with Dolby Digital (5.1): RECOMP_AUDIO_SURROUND */
+    bool mono_sound = false; /* both sides of what is heard made one (audio_output.h) */
     bool full_height = false;   /* (d3d8_adapter.c, sc2_full_height) */
     bool hd_textures = false, texture_dump = false;   /* textures/ and textures-dump/ beside settings.ini */
     bool online_ping = true, online_delay = false, online_hide_names = false;   /* (sc2_online.h) */
