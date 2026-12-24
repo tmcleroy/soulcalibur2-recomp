@@ -122,7 +122,7 @@ struct ScenePress {
     std::uint32_t scene, occurrence;
     std::uint64_t poll;
     std::uint16_t buttons;
-    int analog;   // A, B, X or Y (RECOMP_INPUT_ANALOG_*), or -1
+    int analog;   // A, B, X or Y (RECOMP_INPUT_ANALOG_*), or -1; 20 to 23 the left stick
 };
 static std::vector<ScenePress> scenePresses;
 
@@ -138,7 +138,8 @@ static bool parseScenePress(const std::string &text, ScenePress &press)
     static const struct { const char *name; std::uint16_t buttons; int analog; } keys[] = {
         {"up", 0x1, -1}, {"down", 0x2, -1}, {"left", 0x4, -1}, {"right", 0x8, -1}, {"start", 0x10, -1},
         {"back", 0x20, -1}, {"A", 0, RECOMP_INPUT_ANALOG_A}, {"B", 0, RECOMP_INPUT_ANALOG_B},
-        {"X", 0, RECOMP_INPUT_ANALOG_X}, {"Y", 0, RECOMP_INPUT_ANALOG_Y}, {"black", 0, 4}, {"white", 0, 5}};
+        {"X", 0, RECOMP_INPUT_ANALOG_X}, {"Y", 0, RECOMP_INPUT_ANALOG_Y}, {"black", 0, 4}, {"white", 0, 5},
+        {"LT", 0, 6}, {"RT", 0, 7}, {"stick-right", 0, 20}, {"stick-left", 0, 21}, {"stick-up", 0, 22}, {"stick-down", 0, 23}};
     for (const auto &k : keys) {
         if (_stricmp(k.name, key) == 0) {
             press = {scene, occurrence, poll, k.buttons, k.analog};
@@ -171,7 +172,8 @@ static void applyScenePresses(RecompInputGamepad *gamepad)
             scenePoll >= press.poll + 6u)
             continue;
         gamepad->buttons |= press.buttons;
-        if (press.analog >= 0) gamepad->analog_buttons[press.analog] = 0xff;
+        if (press.analog >= 20) (press.analog < 22 ? gamepad->thumb_lx : gamepad->thumb_ly) = press.analog % 2 ? -32000 : 32000;
+        else if (press.analog >= 0) gamepad->analog_buttons[press.analog] = 0xff;
     }
     ++scenePoll;
 }

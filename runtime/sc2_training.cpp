@@ -787,6 +787,11 @@ void ApplyTraining(uint32_t)
         panel.suit_at[p] = static_cast<unsigned>(list.at);
         std::snprintf(panel.suit_title[p], SC2_PANEL_TEXT, "%s", list.title.c_str());
         std::snprintf(panel.suit_foot[p], SC2_PANEL_TEXT, "%s", list.foot.c_str());
+        panel.wheel[p] = list.wheel;
+        panel.wheel_x[p] = list.x;
+        panel.wheel_y[p] = list.y;
+        panel.wheel_light[p] = list.light;
+        panel.wheel_color[p] = list.color;
         for (int i = 0; i < list.rows; ++i) {
             std::snprintf(panel.suit[p][i], SC2_PANEL_TEXT, "%s", list.row[i].c_str());
             if (list.favourite[i]) panel.suit_marks[p] |= 1u << i;

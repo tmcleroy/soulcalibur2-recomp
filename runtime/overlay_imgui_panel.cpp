@@ -8,6 +8,7 @@
 
 #include "imgui.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -110,6 +111,40 @@ void Meter(const Sc2Panel &panel, float width, float height)
     }
 }
 
+/* A colour wheel: hues around, white in the middle, dimmed as the colour is; the spot chosen, and the colour beside it */
+static void Wheel(const Sc2Panel &panel, int player)
+{
+    constexpr int kSteps = 60;
+    const float radius = 62.0f * panel_scale, light = panel.wheel_light[player];
+    const ImVec2 at = ImGui::GetCursorScreenPos(), middle(at.x + radius + 2.0f, at.y + radius + 2.0f);
+    ImDrawList *const draw = ImGui::GetWindowDrawList();
+    const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
+    const auto rim = [&](int step) {
+        const float a = 6.2831853f * static_cast<float>(step) / kSteps;
+        return ImVec2(middle.x + radius * std::cos(a), middle.y - radius * std::sin(a));
+    };
+    const auto hue = [&](int step) {
+        float r, g, b;
+        ImGui::ColorConvertHSVtoRGB(static_cast<float>(step % kSteps) / kSteps, 1.0f, light, r, g, b);
+        return ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, 1.0f));
+    };
+    const ImU32 centre = ImGui::ColorConvertFloat4ToU32(ImVec4(light, light, light, 1.0f));
+    for (int i = 0; i < kSteps; ++i) {
+        draw->PrimReserve(3, 3);
+        draw->PrimVtx(middle, white, centre);
+        draw->PrimVtx(rim(i), white, hue(i));
+        draw->PrimVtx(rim(i + 1), white, hue(i + 1));
+    }
+    draw->AddCircle(middle, radius, IM_COL32(255, 255, 255, 90), kSteps, panel_scale);
+    const ImVec2 spot(middle.x + radius * panel.wheel_x[player], middle.y - radius * panel.wheel_y[player]);
+    draw->AddCircleFilled(spot, 6.0f * panel_scale, panel.wheel_color[player]);
+    draw->AddCircle(spot, 6.0f * panel_scale, IM_COL32(0, 0, 0, 255), 0, 3.0f * panel_scale);
+    draw->AddCircle(spot, 6.0f * panel_scale, IM_COL32(255, 255, 255, 255), 0, 1.5f * panel_scale);
+    const float left = middle.x + radius + 14.0f * panel_scale, side = 34.0f * panel_scale;
+    draw->AddRectFilled(ImVec2(left, middle.y - side / 2.0f), ImVec2(left + side, middle.y + side / 2.0f), panel.wheel_color[player], 4.0f * panel_scale);
+    ImGui::Dummy(ImVec2(2.0f * radius + 20.0f * panel_scale + side, 2.0f * radius + 6.0f));
+}
+
 /* A side's suits on character select, over the grid beside its fighter */
 void Suits(const Sc2Panel &panel, int player, float width, float height)
 {
@@ -119,7 +154,7 @@ void Suits(const Sc2Panel &panel, int player, float width, float height)
     const bool both = panel.suit_rows[1 - player] != 0u;
     const float edge = both ? 0.005f : -0.27f, x = width * 0.5f + (player == 0 ? edge : -edge) * height * (both ? -1.0f : 1.0f);
     ImGui::SetNextWindowPos(ImVec2(x, height * 0.5f), 0, ImVec2((player == 0) == both ? 1.0f : 0.0f, 0.5f));
-    const float wide = ImGui::CalcTextSize("A keep   B put back   X favorite").x + ImGui::GetStyle().WindowPadding.x * 2.0f;
+    const float wide = ImGui::CalcTextSize("A keep  B put back  X favorite  Y colors").x + ImGui::GetStyle().WindowPadding.x * 2.0f;
     ImGui::SetNextWindowSizeConstraints(ImVec2(wide, 0.0f), ImVec2(wide, height));
     ImGui::SetNextWindowBgAlpha(0.88f);
     char name[32];
@@ -138,6 +173,7 @@ void Suits(const Sc2Panel &panel, int player, float width, float height)
         ImGui::TextColored(at ? ImVec4(1, 1, 1, 1) : dim, "%s%s", mark ? "* " : "  ", panel.suit[player][i]);
     }
     ImGui::Separator();
+    if (panel.wheel[player]) Wheel(panel, player);
     ImGui::TextColored(dim, "%s", panel.suit_foot[player]);
     ImGui::End();
 }

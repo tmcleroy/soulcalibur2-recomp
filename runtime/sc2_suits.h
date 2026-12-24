@@ -50,6 +50,9 @@ struct SuitsList {
     int rows = 0, at = 0;         /* (rows shown, and which is the one worn) */
     std::string title, row[kRows], foot;
     bool favourite[kRows] = {};
+    bool wheel = false;           /* (the suit's colours in place of the list: Sc2Panel's wheel) */
+    float x = 0.0f, y = 0.0f, light = 1.0f;
+    unsigned color = 0u;
 };
 bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled);
 bool SuitsPanel(int player, SuitsList &list, std::string &hint);

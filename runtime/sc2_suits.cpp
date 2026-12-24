@@ -10,11 +10,13 @@
    size: places a suit is written to when the game is about to load that outfit (0x47440, sc2_hooks.c). So the
    directory the game read as it started stays true whatever the player chooses. */
 #include "sc2_suits.h"
+#include "sc2_cloth.h"
 #include "sc2_fit.h"
 
 #include "../recomp-common/settings.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +30,7 @@ extern "C" {
 #include "sc2_hooks.h"
 #include "sc2_training.h"
 
+extern "C" float recomp_d3d_cloth[16][4]; /* (d3d_draw_shader.h) */
 extern "C" int sc2_free_camera_flying(void); /* (free_camera_adapter.c) */
 
 namespace sc2 {
@@ -57,11 +60,14 @@ struct Suit {
     uint32_t model_size;
     std::vector<uint32_t> pixels;
     bool read = false;
+    ClothColour colour[kClothParts]; /* (sc2_cloth.h) */
 };
 struct Place {
     uint32_t row = 0, size = 0;
     uint64_t at = 0;
     int holds = -1; /* (the suit written there by this run) */
+    int cloth = -1; /* (its place among those told apart: worn_cloth) */
+    ClothFacts facts;
 };
 struct Fighter {
     unsigned changes = 0; /* (suits put on this run) */
@@ -76,6 +82,7 @@ struct Fighter {
 };
 
 std::vector<Fighter> fighters;
+struct WornCloth { Fighter *fighter = nullptr; Place *place = nullptr; unsigned used = 0u; } worn_cloth[kClothPlaces];
 std::string pack_path, olk_path, settings;
 uint32_t picture_width, picture_height;
 
@@ -122,6 +129,61 @@ void Keep(const Fighter &fighter)
     ini.set("suits", fighter.key, std::to_string(fighter.suits[fighter.worn].number));
     ini.set("suits", fighter.key + "_favourites", list);
     ini.save();
+}
+
+/* The colours of the suit in a place, to the draw shader */
+void ShowColours(const Fighter &fighter, const Place &place)
+{
+    if (place.cloth < 0 || place.holds < 0) return;
+    for (int part = 0; part < kClothParts; ++part)
+        ClothConstants(fighter.suits[static_cast<size_t>(place.holds)].colour[part], place.facts.light[part],
+            recomp_d3d_cloth[2 * place.cloth + part]);
+}
+
+/* A number among the suits told apart, the one longest not asked for given up: its place is filled again when next used */
+void UseCloth(Fighter &fighter, Place &place)
+{
+    static unsigned uses;
+    if (place.cloth < 0) {
+        int at = 0;
+        for (int i = 1; i < kClothPlaces; ++i) if (worn_cloth[i].used < worn_cloth[at].used) at = i;
+        if (worn_cloth[at].place) worn_cloth[at].place->holds = worn_cloth[at].place->cloth = -1;
+        worn_cloth[at] = {&fighter, &place, 0u};
+        place.cloth = at;
+    }
+    worn_cloth[place.cloth].used = ++uses;
+}
+
+/* settings.ini's [suit_colors]: "taki_220=1,210,80,90;0,0,80,90", the top's mode, hue, saturation and lightness, the bottom's */
+void KeepColours(const Fighter &fighter, const Suit &suit)
+{
+    if (settings.empty()) return;
+    std::string text;
+    for (const ClothColour &one : suit.colour) {
+        char part[48];
+        std::snprintf(part, sizeof part, "%s%d,%d,%d,%d", text.empty() ? "" : ";", one.mode, one.hue, one.saturation, one.value);
+        text += part;
+    }
+    recomp::Ini ini(settings);
+    ini.load();
+    ini.set("suit_colors", fighter.key + "_" + std::to_string(suit.number), text);
+    ini.save();
+}
+
+void ReadColours(const std::string &text, Suit &suit)
+{
+    ClothColour read[kClothParts];
+    const int count = std::sscanf(text.c_str(), "%d,%d,%d,%d;%d,%d,%d,%d", &read[0].mode, &read[0].hue, &read[0].saturation,
+        &read[0].value, &read[1].mode, &read[1].hue, &read[1].saturation, &read[1].value);
+    if (count != 8) return;
+    for (int part = 0; part < kClothParts; ++part) {
+        ClothColour &one = read[part];
+        if (one.mode < 0 || one.mode >= kClothModes) continue;
+        one.hue = (one.hue % 360 + 360) % 360;
+        one.saturation = std::clamp(one.saturation, 0, 100);
+        one.value = std::clamp(one.value, 0, 100);
+        suit.colour[part] = one;
+    }
 }
 
 int SuitOf(const Fighter &fighter, int number)
@@ -195,9 +257,10 @@ bool FindPlaces()
 }
 
 /* The suit's costume put in the place */
-bool Fill(const Fighter &fighter, Place &place, size_t suit)
+bool Fill(Fighter &fighter, Place &place, size_t suit)
 {
     if (place.row == 0u) return false;
+    UseCloth(fighter, place);
     if (place.holds == static_cast<int>(suit)) return true;
     const Suit &one = fighter.suits[suit];
     const uint32_t model = (one.model_size + kPart - 1u) / kPart * kPart, size = kPart + model + fighter.rest_size;
@@ -218,10 +281,13 @@ bool Fill(const Fighter &fighter, Place &place, size_t suit)
     head[2] = kPart + model;
     for (uint32_t i = 0; i < fighter.parts; ++i) head[3u + i] = kPart + model + ends[i];
     std::memcpy(costume.data(), head.data(), 4u * head.size());
+    if (!TagCloth(&costume[kPart], one.model_size, place.cloth, place.facts))
+        std::fprintf(stderr, "recomp sc2: suit %d of %s can't be coloured\n", one.number, fighter.name.c_str());
     place.holds = -1;
     File olk(olk_path, "r+b");
     if (!olk.Write(place.at, costume.data(), costume.size()) || std::fflush(olk.f) != 0) return false;
     place.holds = static_cast<int>(suit);
+    ShowColours(fighter, place);
     std::fprintf(stderr, "recomp sc2: %s's suit %d put in the game's file for outfit %d\n", fighter.name.c_str(), one.number,
         static_cast<int>(&place - fighter.places) + 1);
     return true;
@@ -265,6 +331,7 @@ void LoadSuits(const std::string &root_olk, const std::string &settings_path)
         }
         std::sort(fighter.favourites.begin(), fighter.favourites.end());
         fighter.favourites.erase(std::unique(fighter.favourites.begin(), fighter.favourites.end()), fighter.favourites.end());
+        for (Suit &suit : fighter.suits) ReadColours(ini.get("suit_colors", fighter.key + "_" + std::to_string(suit.number)), suit);
         SetCount(fighter);
         std::fprintf(stderr, "recomp sc2: %s has %zu suits, %zu of them favourites\n", fighter.name.c_str(),
             fighter.suits.size(), fighter.favourites.size());
@@ -335,16 +402,20 @@ namespace {
 enum : uint32_t { kScene = 0x00398700u, kCharacterSelect = 10u, kFight = 7u };
 enum : uint32_t { kLoadAgain = 1u, kLoaded = 5u }; /* (a fighter's +0x4cf0: where its loader, 0x4C8C0, is) */
 enum : uint16_t { kUp = 1u, kDown = 2u, kLeft = 4u, kRight = 8u };
-enum : unsigned { kAccept = 0x10u, kCancel = 0x20u, kMark = 0x40u, kOpen = 0x80u };
+enum : unsigned { kAccept = 0x10u, kCancel = 0x20u, kMark = 0x40u, kOpen = 0x80u, kColours = 0x100u };
 
 struct Chooser {
     bool open = false;
     uint32_t port = 0u;    /* (whose controls it takes) */
     size_t before = 0;     /* (worn as it opened: B puts it back on) */
     uint32_t character = 0u;
+    bool colours = false;  /* (Y: the worn suit's colours) */
+    int part = 0;          /* (the top, the bottom, both) */
+    float x = 0.0f, y = 0.0f, value = 90.0f;
+    ClothColour kept[kClothParts]; /* (as they were: B puts them back) */
 } choosers[2]; /* (by the fighter's side) */
 struct PortState {
-    unsigned held = 0u, frames = 0u;
+    unsigned held = 0u, frames = 0u, cross = 0u;
     bool swallow = false;  /* (what closed it is not the game's until let go) */
 } ports[2];
 bool outfit_first[2];      /* (sc2_suits_changed: to the worn one from another outfit) */
@@ -380,6 +451,7 @@ unsigned Buttons(const RecompInputGamepad &pad)
     if (down(B)) now |= kCancel;
     if (down(X)) now |= kMark;
     if (down(White)) now |= kOpen;
+    if (down(Y)) now |= kColours;
     return now;
 }
 
@@ -424,9 +496,88 @@ void Open(int side, uint32_t port)
 {
     Fighter *fighter = SideFighter(side);
     if (!fighter) return;
-    choosers[side] = {true, port, fighter->worn, SideCharacter(side)};
+    choosers[side] = Chooser{};
+    choosers[side].open = true;
+    choosers[side].port = port;
+    choosers[side].before = fighter->worn;
+    choosers[side].character = SideCharacter(side);
     outfit_first[side] = true;
     std::fprintf(stderr, "recomp sc2: suits open for player %d (%s)\n", side + 1, fighter->name.c_str());
+}
+
+/* The parts the worn suit has: 1 for a one-piece (or while it is still being put on) */
+int Parts(const Fighter &fighter)
+{
+    const Place &place = fighter.places[0];
+    return place.holds == static_cast<int>(fighter.worn) && place.facts.has[kTop] && !place.facts.has[kBottom] ? 1 : 2;
+}
+
+void WheelFrom(Chooser &one, const ClothColour &colour)
+{
+    const float angle = static_cast<float>(colour.hue) * 3.14159265f / 180.0f, out = static_cast<float>(colour.saturation) / 100.0f;
+    one.x = out * std::cos(angle);
+    one.y = out * std::sin(angle);
+    one.value = static_cast<float>(colour.value);
+}
+
+void OpenColours(Chooser &one, Fighter &fighter)
+{
+    Suit &suit = fighter.suits[fighter.worn];
+    one.colours = true;
+    one.part = Parts(fighter) == 1 ? 0 : 2;
+    std::copy(std::begin(suit.colour), std::end(suit.colour), one.kept);
+    WheelFrom(one, suit.colour[0]);
+}
+
+/* The colours' page: the left stick moves the spot on the wheel, the triggers make it darker and lighter, the D-pad
+   chooses the part (left, right) and the way (up, down), X is the suit's own colours */
+void ColoursPad(Chooser &one, Fighter &fighter, const RecompInputGamepad &pad, unsigned pressed, unsigned cross)
+{
+    enum { LeftTrigger = 6, RightTrigger };
+    Suit &suit = fighter.suits[fighter.worn];
+    const ClothColour was[kClothParts] = {suit.colour[0], suit.colour[1]};
+    const bool single = Parts(fighter) == 1;
+    if (single) one.part = 0;
+    const int from = one.part == 1 ? 1 : 0, to = one.part == 0 ? 0 : 1;
+    const auto each = [&](auto &&change) { for (int part = from; part <= to; ++part) change(suit.colour[part]); };
+    if (!single && (cross & (kLeft | kRight))) {
+        one.part = (one.part + (cross & kRight ? 1 : 2)) % 3;
+        WheelFrom(one, suit.colour[one.part == 1 ? 1 : 0]);
+        return;
+    }
+    if (cross & (kUp | kDown)) {
+        const int mode = (suit.colour[from].mode + (cross & kDown ? 1 : kClothModes - 1)) % kClothModes;
+        each([&](ClothColour &colour) { colour.mode = mode; });
+    }
+    if (pressed & kMark) {
+        each([](ClothColour &colour) { colour = ClothColour{}; });
+        WheelFrom(one, suit.colour[from]);
+    }
+    const float sx = static_cast<float>(pad.thumb_lx) / 32768.0f, sy = static_cast<float>(pad.thumb_ly) / 32768.0f;
+    const float push = std::sqrt(sx * sx + sy * sy);
+    const float turn = static_cast<float>(pad.analog_buttons[RightTrigger]) - static_cast<float>(pad.analog_buttons[LeftTrigger]);
+    const bool moved = push > .25f, lit = std::abs(turn) > 40.0f;
+    if (moved) {
+        one.x += .025f * sx * push;
+        one.y += .025f * sy * push;
+        const float out = std::sqrt(one.x * one.x + one.y * one.y);
+        if (out > 1.0f) { one.x /= out; one.y /= out; }
+    }
+    if (lit) one.value = std::clamp(one.value + turn / 255.0f, 0.0f, 100.0f);
+    if (moved || lit) {
+        const int hue = (static_cast<int>(std::lround(std::atan2(one.y, one.x) * 180.0f / 3.14159265f)) + 360) % 360;
+        const int out = std::min(100, static_cast<int>(std::lround(100.0f * std::sqrt(one.x * one.x + one.y * one.y))));
+        const int mode = suit.colour[from].mode == kOwnColours ? kSolid : suit.colour[from].mode;
+        each([&](ClothColour &colour) { colour = {mode, hue, out, static_cast<int>(std::lround(one.value))}; });
+    }
+    if (pressed & kCancel) std::copy(std::begin(one.kept), std::end(one.kept), suit.colour);
+    if (!(suit.colour[0] == was[0] && suit.colour[1] == was[1]))
+        for (Place &place : fighter.places)
+            if (place.holds == static_cast<int>(fighter.worn)) ShowColours(fighter, place);
+    if (pressed & (kAccept | kCancel | kColours)) {
+        one.colours = false;
+        if (!(suit.colour[0] == one.kept[0] && suit.colour[1] == one.kept[1])) KeepColours(fighter, suit);
+    }
 }
 
 } // namespace
@@ -440,6 +591,8 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
     const unsigned now = Buttons(*gamepad), pressed = now & ~state.held;
     state.frames = now == state.held ? state.frames + 1u : 0u;
     state.held = now;
+    const unsigned cross = gamepad->buttons & 0xfu & ~state.cross;
+    state.cross = gamepad->buttons & 0xfu;
     /* (held: again after 24 reads, then every 5) */
     const unsigned step = pressed | (state.frames >= 24u && (state.frames - 24u) % 5u == 0u ? now & 0xfu : 0u);
 
@@ -472,7 +625,16 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
     Fighter &fighter = *SideFighter(side);
     const size_t which = static_cast<size_t>(&fighter - fighters.data()), count = fighter.suits.size();
     state.swallow = true;
+    const RecompInputGamepad pad = *gamepad;
     *gamepad = RecompInputGamepad{};
+    if (choosers[side].colours) {
+        ColoursPad(choosers[side], fighter, pad, pressed, cross);
+        return sampled;
+    }
+    if (pressed & kColours) {
+        OpenColours(choosers[side], fighter);
+        return sampled;
+    }
     if (pressed & (kAccept | kOpen)) choosers[side].open = false;
     if (pressed & kCancel) {
         WearSuit(which, choosers[side].before);
@@ -512,6 +674,28 @@ bool SuitsPanel(int player, SuitsList &list, std::string &hint)
     const Chooser &one = choosers[player];
     hint = fighter->name + ": " + std::to_string(fighter->suits.size()) + (fighter->suits.size() == 1u ? " suit" : " suits");
     if (!one.open) return true;
+    if (one.colours) {
+        static const char *const kModes[] = {"Its own", "Solid", "Shift"};
+        const Suit &suit = fighter->suits[fighter->worn];
+        const ClothColour &colour = suit.colour[one.part == 1 ? 1 : 0];
+        const char *const part = Parts(*fighter) == 1 ? "Whole suit" : one.part == 0 ? "Top" : one.part == 1 ? "Bottom" : "Both";
+        float rgb[3];
+        HueToRgb(static_cast<float>(colour.hue), static_cast<float>(colour.saturation) / 100.0f, static_cast<float>(colour.value) / 100.0f, rgb);
+        list.wheel = true;
+        list.x = one.x;
+        list.y = one.y;
+        list.light = one.value / 100.0f;
+        list.color = 0xff000000u | static_cast<unsigned>(255.0f * rgb[2]) << 16 | static_cast<unsigned>(255.0f * rgb[1]) << 8 |
+            static_cast<unsigned>(255.0f * rgb[0]);
+        list.title = "Colors: " + suit.name;
+        list.rows = 3;
+        list.at = -1;
+        list.row[0] = std::string("Part   < ") + part + " >";
+        list.row[1] = std::string("Style  ^ ") + kModes[colour.mode] + " v";
+        list.row[2] = "Light  " + std::to_string(colour.value) + "%  (LT, RT)";
+        list.foot = "A keep   B put back   X its own";
+        return true;
+    }
     const int count = static_cast<int>(fighter->suits.size()), worn = static_cast<int>(fighter->worn);
     const int rows = std::min(count, static_cast<int>(SuitsList::kRows));
     const int first = std::max(0, std::min(worn - rows / 2, count - rows));
@@ -523,7 +707,7 @@ bool SuitsPanel(int player, SuitsList &list, std::string &hint)
         list.row[i] = fighter->suits[suit].name;
         list.favourite[i] = std::find(fighter->favourites.begin(), fighter->favourites.end(), suit) != fighter->favourites.end();
     }
-    list.foot = "A keep   B put back   X favorite";
+    list.foot = "A keep  B put back  X favorite  Y colors";
     return true;
 }
 
