@@ -544,3 +544,6 @@ RecompFunction recomp_free_camera_lookup_manual(uint32_t guest_address)
     if (!enabled()) return NULL;
     return guest_address == VIEW_BUILD ? view_build : guest_address == VIEW_BUILD_LEVEL ? view_build_level : NULL;
 }
+
+/* Nonzero while the camera flies: the sticks are its own then (sc2_suits.cpp). */
+int sc2_free_camera_flying(void) { return state.active ? 1 : 0; }

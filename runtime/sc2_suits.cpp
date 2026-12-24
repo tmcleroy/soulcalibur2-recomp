@@ -26,6 +26,9 @@ extern "C" {
 }
 #include "sc2_fighter.h"
 #include "sc2_hooks.h"
+#include "sc2_training.h"
+
+extern "C" int sc2_free_camera_flying(void); /* (free_camera_adapter.c) */
 
 namespace sc2 {
 namespace {
@@ -329,7 +332,8 @@ bool MarkSuit(size_t fighter, size_t suit, bool favourite)
 /* Character select's chooser */
 namespace {
 
-enum : uint32_t { kScene = 0x00398700u, kCharacterSelect = 10u };
+enum : uint32_t { kScene = 0x00398700u, kCharacterSelect = 10u, kFight = 7u };
+enum : uint32_t { kLoadAgain = 1u, kLoaded = 5u }; /* (a fighter's +0x4cf0: where its loader, 0x4C8C0, is) */
 enum : uint16_t { kUp = 1u, kDown = 2u, kLeft = 4u, kRight = 8u };
 enum : unsigned { kAccept = 0x10u, kCancel = 0x20u, kMark = 0x40u, kOpen = 0x80u };
 
@@ -346,6 +350,7 @@ struct PortState {
 bool outfit_first[2];      /* (sc2_suits_changed: to the worn one from another outfit) */
 unsigned loaded[2];        /* (Fighter::changes as each side's was loaded) */
 uint32_t loaded_as[2];
+bool reloading[2];         /* (sc2_suits_fight: its costume's load was started again) */
 bool played[2];            /* (whose controls were used on this character select) */
 bool chosen[2];            /* (whose fighter is chosen: A given to its cursor, until B) */
 
@@ -378,6 +383,43 @@ unsigned Buttons(const RecompInputGamepad &pad)
     return now;
 }
 
+/* The side's fighter, if a fight is on and it has suits */
+Fighter *FightFighter(int side)
+{
+    if (fighters.empty() || sc2_net_live || Get<uint32_t>(kScene) != kFight) return nullptr;
+    return Of(SideCharacter(side));
+}
+
+/* The right stick in a fight: a push of it is one suit on or back, held it goes on */
+void FightStick(uint32_t port, const RecompInputGamepad &pad)
+{
+    static unsigned held[2], frames[2];
+    int x = pad.thumb_rx, y = pad.thumb_ry;
+    /* (tests: SC2_SUITS_STICK=N, a push right, then down, every N reads) */
+    static const char *const push = std::getenv("SC2_SUITS_STICK");
+    static unsigned reads;
+    if (push && port == 0u) {
+        const unsigned every = static_cast<unsigned>(std::max(20, std::atoi(push))), turn = reads++;
+        if (turn % every < 10u) (turn / every % 2u ? y : x) = turn / every % 2u ? -32000 : 32000;
+    }
+    unsigned now = 0u;
+    if (std::abs(x) > 24000 && std::abs(x) > 2 * std::abs(y)) now = x > 0 ? kRight : kLeft;
+    else if (std::abs(y) > 24000 && std::abs(y) > 2 * std::abs(x)) now = y > 0 ? kUp : kDown;
+    frames[port] = now == held[port] ? frames[port] + 1u : 0u;
+    held[port] = now;
+    if (now == 0u || frames[port] % 40u != 0u) return;
+    const int side = static_cast<int>(now & (kLeft | kRight) ? port : 1u - port);
+    const Fighter *fighter = FightFighter(side);
+    if (!fighter) return;
+    const size_t count = fighter->suits.size();
+    outfit_first[side] = true;
+    const size_t suit = (fighter->worn + (now & (kRight | kDown) ? 1u : count - 1u)) % count;
+    WearSuit(static_cast<size_t>(fighter - fighters.data()), suit);
+    const std::string text = fighter->name + ": " + fighter->suits[suit].name + "  (" + std::to_string(suit + 1u) + "/" +
+        std::to_string(count) + ")";
+    TrainingNote(text.c_str());
+}
+
 void Open(int side, uint32_t port)
 {
     Fighter *fighter = SideFighter(side);
@@ -393,6 +435,7 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
 {
     if (port >= 2u || !sampled || fighters.empty()) return sampled;
     if (port == 0u) sc2_fit_pad((gamepad->buttons & 0xe0u) == 0xe0u);   /* (Back and both sticks pressed in) */
+    if (Get<uint32_t>(kScene) == kFight && !sc2_free_camera_flying()) FightStick(port, *gamepad);
     PortState &state = ports[port];
     const unsigned now = Buttons(*gamepad), pressed = now & ~state.held;
     state.frames = now == state.held ? state.frames + 1u : 0u;
@@ -443,6 +486,23 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
         Open(1 - side, port);
     }
     return sampled;
+}
+
+bool WearSuitNow(size_t fighter, size_t suit)
+{
+    bool here = false, worn = false;
+    for (int side = 0; side < 2; ++side) {
+        if (FightFighter(side) != &fighters[fighter]) continue;
+        here = true;
+        if (Get<uint16_t>(SC2_FIGHTER_RECORD + static_cast<uint32_t>(side) * SC2_FIGHTER_STRIDE + 0x64u) == 0u) worn = true;
+    }
+    WearSuit(fighter, suit);
+    /* (on another outfit: the first of them puts the suit on) */
+    for (int side = 0; here && !worn && side < 2; ++side) {
+        if (FightFighter(side) != &fighters[fighter]) continue;
+        outfit_first[side] = worn = true;
+    }
+    return here;
 }
 
 bool SuitsPanel(int player, SuitsList &list, std::string &hint)
@@ -516,4 +576,30 @@ extern "C" int sc2_suits_changed(uint32_t player, uint32_t character, uint32_t *
     loaded_as[player] = character;
     loaded[player] = fighter->changes;
     return changed;
+}
+
+extern "C" void sc2_suits_fight(uint32_t record)
+{
+    using namespace sc2;
+    const uint32_t player = (record - SC2_FIGHTER_RECORD) / SC2_FIGHTER_STRIDE, state = record + SC2_FIGHTER_FIELD(0x4cf0u);
+    if (player >= 2u || !FightFighter(static_cast<int>(player)) || Get<uint32_t>(state) != kLoaded) return;
+    if (reloading[player]) {
+        reloading[player] = false;
+        std::fprintf(stderr, "recomp sc2: player %u's suit is on\n", player + 1u);
+    }
+    /* (tests: SC2_SUITS_EVERY=N, the next suit every N frames) */
+    static const char *const every = std::getenv("SC2_SUITS_EVERY");
+    static uint32_t frames;
+    if (every && player == 0u && ++frames % static_cast<uint32_t>(std::max(1, std::atoi(every))) == 0u) {
+        const Fighter *fighter = FightFighter(0);
+        outfit_first[0] = true;
+        WearSuit(static_cast<size_t>(fighter - fighters.data()), (fighter->worn + 1u) % fighter->suits.size());
+    }
+    const uint32_t before = Get<uint16_t>(record + 0x64u);
+    uint32_t outfit = before;
+    const bool changed = sc2_suits_changed(player, SideCharacter(static_cast<int>(player)), &outfit) != 0;
+    if (outfit != before) *reinterpret_cast<uint16_t *>(recomp_memory(record + 0x64u, 2u)) = 0u;
+    if (!changed && outfit == before) return;
+    *recomp_memory_u32(state) = kLoadAgain;
+    reloading[player] = true;
 }

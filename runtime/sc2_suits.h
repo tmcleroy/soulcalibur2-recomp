@@ -53,6 +53,10 @@ struct SuitsList {
 };
 bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled);
 bool SuitsPanel(int player, SuitsList &list, std::string &hint);
+/* In a fight: the suit is put on at once (the fighter is gone for the few frames its costume takes to load). True when a
+   fight is on and one of its fighters is that one. Also by the right stick (SuitsPad): left and right the player's own
+   fighter's, up and down the other's. */
+bool WearSuitNow(size_t fighter, size_t suit);
 
 } // namespace sc2
 
@@ -70,6 +74,8 @@ uint32_t sc2_suits_row(uint32_t character, uint32_t *outfit);
    chosen) */
 void sc2_suits_cursor_pressed(uint32_t player, uint32_t pressed);
 int sc2_suits_changed(uint32_t player, uint32_t character, uint32_t *outfit);
+/* In a fight, once a frame for each fighter's record: starts its costume's load again when another suit was put on. */
+void sc2_suits_fight(uint32_t record);
 
 #ifdef __cplusplus
 }

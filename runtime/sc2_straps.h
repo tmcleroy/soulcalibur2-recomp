@@ -12,5 +12,14 @@ size_t sc2_strap_size(const uint8_t *block);
 /* The other block a suit can carry, before that one: skin evened out over the shoulders after the bones have bent it. */
 size_t sc2_smooth_size(const uint8_t *block);
 void sc2_smooth_skin(const uint8_t *block, uint8_t *vertices, uint32_t count);
+/* The third block, after the straps: a fringe or tassels, each strand a little chain that swings. key: this model's own (its
+   address), for the chains' state; tick: changes with each new frame. */
+size_t sc2_tassel_size(const uint8_t *block);
+void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, uint32_t key, uint32_t tick);
+/* Chest size (Graphics): the points the two chest joints (left, right) carry, skin and cloth alike, made larger or smaller
+   about a spot on the chest behind them. influences: the model's own table, 32 bytes each (position x weight, weight,
+   normal x weight, joint); per: how many points have 1, 2, 3, and 4 or more of them. */
+void sc2_chest_resize(const uint8_t *influences, size_t influences_size, const uint32_t per[4], const int joints[2], float size,
+                      uint8_t *vertices);
 void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count);
 #endif

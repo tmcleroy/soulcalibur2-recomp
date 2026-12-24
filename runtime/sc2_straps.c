@@ -6,22 +6,35 @@
 
    The block: "XSTR" "PL01", u16 rings, sides, the ring held on the skin (the nape, or the top of a shoulder), triangles; f32 radius, f32 how far the
    cord's middle lies over the skin, f32 half its width (0: round); u32 whether the held ring may slide in the end
-   (0: it stays where her skin carries it); then u16 vertex numbers: rings x sides, then triangles x 3. */
+   (0: it stays where her skin carries it); then u16 vertex numbers: rings x sides, then triangles x 3.
+
+   "PL02" is the suit's own strap, still sewn to its cloth, laid along such a line: u16 points on the line, 1, the held
+   one, triangles; f32 bound vertices, f32 lift, f32 half its width, u32 loose; the u16 numbers as above, filled up to 4 bytes;
+   then a Bound for each of the strap's vertices. The points on the line are vertices no triangle uses. */
 #include "sc2_straps.h"
 
 #include <math.h>
 #include <stdbool.h>
 #include <string.h>
 
-enum { MAX_RINGS = 160, MAX_SIDES = 8, MAX_TRIANGLES = 2400, NEAR = 10 };
+enum { MAX_RINGS = 160, MAX_SIDES = 8, MAX_TRIANGLES = 2400, NEAR = 10, MAX_BOUND = 4096 };
 
-typedef struct { uint16_t rings, sides, held, triangles; float radius, lift, wide; uint32_t loose; } Shape;
+typedef struct { uint16_t rings, sides, held, triangles; float radius, lift, wide; uint32_t loose, bound; } Shape;
+typedef struct { uint16_t vertex, point; float along, share, place[3], normal[3]; } Bound;   /* (between which two points of the
+    line and how far; how much it goes with the line, 0 with the bones; where from the line: out of the skin, across, along) */
 typedef struct { float a[3], b[3], c[3], na[3], nb[3], nc[3], face[3], middle[3], reach; } Triangle;
 
 static bool shape_of(const uint8_t *block, Shape *s)
 {
+    if (memcmp(block, "XSTRPL02", 8) == 0) {
+        memcpy(s, block + 8, 24);
+        s->bound = s->radius > 0 && s->radius <= MAX_BOUND ? (uint32_t)s->radius : 0u;
+        return s->rings >= 9 && s->rings <= MAX_RINGS && s->sides == 1 && s->held > 0 && s->held < s->rings - 1 &&
+               s->triangles > 0 && s->triangles <= MAX_TRIANGLES && s->bound > 0;
+    }
     if (memcmp(block, "XSTRPL01", 8) != 0) return false;
     memcpy(s, block + 8, 24);
+    s->bound = 0;
     if (!(s->wide > 0)) s->wide = s->radius;
     return s->rings >= 9 && s->rings <= MAX_RINGS && s->sides >= 3 && s->sides <= MAX_SIDES && s->held > 0 &&
            s->held < s->rings - 1 && s->triangles > 0 && s->triangles <= MAX_TRIANGLES;
@@ -30,7 +43,9 @@ static bool shape_of(const uint8_t *block, Shape *s)
 size_t sc2_strap_size(const uint8_t *block)
 {
     Shape s;
-    return shape_of(block, &s) ? SC2_STRAP_HEADER + 2u * ((size_t)s.rings * s.sides + 3u * (size_t)s.triangles) : 0u;
+    if (!shape_of(block, &s)) return 0u;
+    const size_t numbers = SC2_STRAP_HEADER + 2u * ((size_t)s.rings * s.sides + 3u * (size_t)s.triangles);
+    return s.bound == 0u ? numbers : ((numbers + 3u) & ~(size_t)3u) + sizeof(Bound) * (size_t)s.bound;
 }
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -111,11 +126,57 @@ static float height(const Triangle *t, const Close *c, const float *p, float *ou
     return over;
 }
 
+/* The suit's own strap laid along the line: up, across and along at each of its points. */
+static void lay(const uint8_t *block, const Shape *s, const float (*p)[3], const float (*frame)[3][3], const float (*edge)[2], uint8_t *vertices, uint32_t count)
+{
+    const uint8_t *const bound = block + ((SC2_STRAP_HEADER + 2u * (s->rings + 3u * (size_t)s->triangles) + 3u) & ~(size_t)3u);
+    for (uint32_t i = 0; i < s->bound; ++i) {
+        Bound b;
+        float q[8], at[3], n[3] = {0, 0, 0};
+        memcpy(&b, bound + sizeof b * i, sizeof b);
+        if (b.vertex >= count || b.point >= s->rings - 1) continue;
+        memcpy(q, vertices + 32u * b.vertex, sizeof q);
+        for (int k = 0; k < 3; ++k) at[k] = p[b.point][k] + b.along * (p[b.point + 1][k] - p[b.point][k]);
+        for (int e = 0; e < 2; ++e) {
+            const float w = e ? b.along : 1 - b.along;
+            const float across = fminf(1.0f, fmaxf(0.0f, 0.5f + 0.5f * b.place[1] / s->wide));
+            const float raise = edge[b.point + e][0] + across * (edge[b.point + e][1] - edge[b.point + e][0]);
+            for (int k = 0; k < 3; ++k) at[k] += w * raise * frame[b.point + e][0][k];
+            for (int a = 0; a < 3; ++a) for (int k = 0; k < 3; ++k) {
+                at[k] += w * b.place[a] * frame[b.point + e][a][k];
+                n[k] += w * b.normal[a] * frame[b.point + e][a][k];
+            }
+        }
+        for (int k = 0; k < 3; ++k) {
+            q[k] += b.share * (at[k] - q[k]);
+            q[4 + k] += b.share * (n[k] - q[4 + k]);
+        }
+        if (unit(q + 4)) memcpy(vertices + 32u * b.vertex, q, sizeof q);
+    }
+}
+
 static void keep_out(const Triangle *t, const Close *c, float *p, float lift, bool onto)
 {
     float n[3] = {0, 0, 0};
     const float h = height(t, c, p, n);
     if (h < lift || onto) for (int k = 0; k < 3; ++k) p[k] += (lift - h) * n[k];
+}
+
+static bool triangle_of(Triangle *q, const uint8_t *vertices, const uint16_t *e)
+{
+    memcpy(q->a, vertices + 32u * e[0], 12); memcpy(q->na, vertices + 32u * e[0] + 16, 12);
+    memcpy(q->b, vertices + 32u * e[1], 12); memcpy(q->nb, vertices + 32u * e[1] + 16, 12);
+    memcpy(q->c, vertices + 32u * e[2], 12); memcpy(q->nc, vertices + 32u * e[2] + 16, 12);
+    q->reach = 0;
+    for (int k = 0; k < 3; ++k) q->middle[k] = (q->a[k] + q->b[k] + q->c[k]) / 3.0f;
+    const float *const corner[3] = {q->a, q->b, q->c};
+    for (int k = 0; k < 3; ++k) {
+        float d[3];
+        sub(corner[k], q->middle, d);
+        const float r = sqrtf(dot(d, d));
+        if (r > q->reach) q->reach = r;
+    }
+    return isfinite(q->reach + q->middle[0] + q->middle[1] + q->middle[2]);
 }
 
 void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
@@ -143,20 +204,7 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
         uint16_t e[3];
         memcpy(e, tris + 6u * (size_t)i, 6);
         if (e[0] >= count || e[1] >= count || e[2] >= count) return;
-        Triangle *q = &t[nt];
-        memcpy(q->a, vertices + 32u * e[0], 12); memcpy(q->na, vertices + 32u * e[0] + 16, 12);
-        memcpy(q->b, vertices + 32u * e[1], 12); memcpy(q->nb, vertices + 32u * e[1] + 16, 12);
-        memcpy(q->c, vertices + 32u * e[2], 12); memcpy(q->nc, vertices + 32u * e[2] + 16, 12);
-        q->reach = 0;
-        for (int k = 0; k < 3; ++k) q->middle[k] = (q->a[k] + q->b[k] + q->c[k]) / 3.0f;
-        const float *const corner[3] = {q->a, q->b, q->c};
-        for (int k = 0; k < 3; ++k) {
-            float d[3];
-            sub(corner[k], q->middle, d);
-            const float r = sqrtf(dot(d, d));
-            if (r > q->reach) q->reach = r;
-        }
-        if (isfinite(q->reach + q->middle[0] + q->middle[1] + q->middle[2])) ++nt;
+        if (triangle_of(&t[nt], vertices, e)) ++nt;
     }
     if (nt == 0) return;
 
@@ -191,18 +239,22 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
         memset(n[i], 0, 12);
         height(t, &close[i], p[i], n[i]);
     }
-    for (int r = 0; r < 4; ++r) {
+    for (int r = 0; r < (s.bound != 0u ? 40 : 4); ++r) {   /* (a flat strap turns slowly, over some centimetres) */
         memcpy(m, n, sizeof m);
         for (int i = 1; i < last; ++i) for (int k = 0; k < 3; ++k) n[i][k] = 0.25f * (m[i - 1][k] + 2 * m[i][k] + m[i + 1][k]);
     }
+    static float frame[MAX_RINGS][3][3];
     for (int i = 0; i <= last; ++i) {
         float along[3], up[3], side[3];
+        if (i > 0) memcpy(frame[i], frame[i - 1], sizeof frame[i]);
         sub(p[i < last ? i + 1 : last], p[i > 0 ? i - 1 : 0], along);
         if (!unit(along)) continue;
         const float d = dot(n[i], along);
         for (int k = 0; k < 3; ++k) up[k] = n[i][k] - d * along[k];
         if (!unit(up)) continue;
         cross(along, up, side);
+        memcpy(frame[i][0], up, 12); memcpy(frame[i][1], side, 12); memcpy(frame[i][2], along, 12);
+        if (s.bound != 0u) continue;
         for (int k = 0; k < s.sides; ++k) {
             const float a = 6.2831853f * (float)k / s.sides, c = cosf(a), z = sinf(a);
             float q[8];
@@ -215,6 +267,26 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
             memcpy(vertices + 32u * v[i][k], q, sizeof q);
         }
     }
+    if (s.bound == 0u) return;
+    /* Each edge of the strap is kept off the skin by itself, or one goes under where the body slopes away from the line. */
+    float edge[MAX_RINGS][2], was[MAX_RINGS][2], need[MAX_RINGS][2];
+    memset(edge, 0, sizeof edge);
+    for (int i = 1; i < last; ++i)
+        for (int e = 0; e < 2; ++e) {
+            float q[3], out[3] = {0, 0, 0};
+            Close beside;
+            for (int k = 0; k < 3; ++k) q[k] = p[i][k] + (e ? s.wide : -s.wide) * frame[i][1][k];
+            find_close(t, nt, q, &beside);
+            const float h = height(t, &beside, q, out), slope = dot(out, frame[i][0]);
+            if (h < s.lift && h > -0.02f) edge[i][e] = fminf(0.006f, (s.lift - h) / fmaxf(slope, 0.5f));
+        }
+    memcpy(need, edge, sizeof need);
+    for (int r = 0; r < 16; ++r) {
+        memcpy(was, edge, sizeof was);
+        for (int i = 1; i < last; ++i) for (int e = 0; e < 2; ++e)
+            edge[i][e] = fmaxf(need[i][e], 0.25f * (was[i - 1][e] + 2 * was[i][e] + was[i + 1][e]));
+    }
+    lay(block, &s, (const float (*)[3])p, (const float (*)[3][3])frame, (const float (*)[2])edge, vertices, count);
 }
 
 /* Bones bend skin into steps where one hands over to the next (the top of a raised shoulder, the armpit). Here the
@@ -307,5 +379,240 @@ void sc2_smooth_skin(const uint8_t *block, uint8_t *vertices, uint32_t count)
         }
         if (unit(m)) memcpy(v + 4, m, 12);
         memcpy(vertices + 32u * q->vertex, v, sizeof v);
+    }
+}
+
+/* Chest size. The two swinging joints say where the chest is (each carries the points round its middle a little) and which
+   joints are the trunk's there. How far a point moves then hangs on where it is alone, never on its own weights: skin and
+   cloth in one place move alike, so what lay over the skin still does, at any size. Arms and hands that pass there, on
+   other joints, stay. Sideways takes less of it than out and up. The straps are pulled tight after. */
+static float ease(float x) { x = fminf(fmaxf(x, 0.0f), 1.0f); return x * x * (3.0f - 2.0f * x); }
+
+void sc2_chest_resize(const uint8_t *influences, size_t influences_size, const uint32_t per[4], const int joints[2], float size,
+                      uint8_t *vertices)
+{
+    enum { MOST = 65536 };
+    static float share[MOST][2], trunk[MOST];
+    static uint32_t first[MOST + 1];
+    const uint32_t count = per[0] + per[1] + per[2] + per[3];
+    const float behind = 0.06f, sideways = 0.6f, reach = 0.105f;
+    float top[2] = {0.0f, 0.0f}, middle[2][3] = {{0}}, sum[2] = {0.0f, 0.0f}, out[3] = {0}, side[3], up[3], carries[256] = {0};
+    if (count == 0u || count > MOST || !(size > 0.3f && size < 2.5f)) return;
+    uint32_t v = 0u, many = 4u, at = 0u;
+    for (uint32_t group = 0u; group < 4u; ++group)
+        for (uint32_t i = 0u; i < per[group]; ++i, ++v) {
+            const uint32_t n = group < 3u ? group + 1u : many;
+            uint32_t joint = 0u;
+            share[v][0] = share[v][1] = 0.0f;
+            first[v] = at;
+            for (uint32_t k = 0u; k < n; ++k, ++at) {
+                float weight;
+                if (((size_t)at + 1u) * 32u > influences_size) return;
+                memcpy(&weight, influences + 32u * (size_t)at + 12u, 4u);
+                memcpy(&joint, influences + 32u * (size_t)at + 28u, 4u);
+                for (int s = 0; s < 2; ++s)
+                    if ((int)(joint & 0xffu) == joints[s]) share[v][s] += weight;
+            }
+            if (group == 3u) many = n + (joint >> 8);   /* (a point's last one says how many more the next point has) */
+            if (many > 16u) many = 16u;
+            for (int s = 0; s < 2; ++s) top[s] = fmaxf(top[s], share[v][s]);
+        }
+    first[count] = at;
+    if (!(top[0] > 0.02f && top[1] > 0.02f)) return;
+    for (v = 0u; v < count; ++v) {
+        const float *const p = (const float *)(const void *)(vertices + 32u * v);
+        for (int s = 0; s < 2; ++s) {
+            const float w = fminf(share[v][s] / (0.85f * top[s]), 1.0f);
+            sum[s] += w;
+            for (int c = 0; c < 3; ++c) { middle[s][c] += w * p[c]; out[c] += w * p[4 + c]; }
+            if (w > 0.6f)
+                for (uint32_t k = first[v]; k < first[v + 1u]; ++k) {
+                    float weight;
+                    memcpy(&weight, influences + 32u * (size_t)k + 12u, 4u);
+                    carries[influences[32u * (size_t)k + 28u]] += weight;
+                }
+        }
+    }
+    if (!(sum[0] > 10.0f && sum[1] > 10.0f)) return;
+    float all = 0.0f;
+    for (int j = 0; j < 256; ++j) all += carries[j];
+    for (v = 0u; v < count; ++v) {
+        float part = 0.0f;
+        for (uint32_t k = first[v]; k < first[v + 1u]; ++k) {
+            float weight;
+            memcpy(&weight, influences + 32u * (size_t)k + 12u, 4u);
+            const int j = influences[32u * (size_t)k + 28u];
+            if (carries[j] > 0.02f * all || j == joints[0] || j == joints[1]) part += weight;
+        }
+        trunk[v] = ease((part - 0.25f) / 0.5f);
+    }
+    for (int s = 0; s < 2; ++s) for (int c = 0; c < 3; ++c) middle[s][c] /= sum[s];
+    float l = 0.0f, along = 0.0f;
+    for (int c = 0; c < 3; ++c) l += out[c] * out[c];
+    if (!(l > 1e-12f)) return;
+    for (int c = 0; c < 3; ++c) { out[c] /= sqrtf(l); side[c] = middle[0][c] - middle[1][c]; along += side[c] * out[c]; }
+    l = 0.0f;
+    for (int c = 0; c < 3; ++c) { side[c] -= along * out[c]; l += side[c] * side[c]; }
+    if (!(l > 1e-8f)) return;
+    for (int c = 0; c < 3; ++c) side[c] /= sqrtf(l);
+    for (int c = 0; c < 3; ++c) up[c] = out[(c + 1) % 3] * side[(c + 2) % 3] - out[(c + 2) % 3] * side[(c + 1) % 3];
+    for (v = 0u; v < count; ++v) {
+        if (trunk[v] <= 0.0f) continue;
+        float *const p = (float *)(void *)(vertices + 32u * v);
+        float move[3] = {0.0f, 0.0f, 0.0f};
+        for (int s = 0; s < 2; ++s) {
+            float o = behind, a = 0.0f, u = 0.0f;
+            for (int c = 0; c < 3; ++c) {
+                const float d = p[c] - middle[s][c];
+                o += d * out[c]; a += d * side[c]; u += d * up[c];
+            }
+            const float far = 1.0f - (a * a + u * u) / (reach * reach);
+            if (far <= 0.0f || o <= 0.0f) continue;
+            const float k = trunk[v] * far * far * ease(o / 0.04f) * (size - 1.0f);
+            for (int c = 0; c < 3; ++c) move[c] += k * (o * out[c] + sideways * a * side[c] + u * up[c]);
+        }
+        for (int c = 0; c < 3; ++c) p[c] += move[c];
+    }
+}
+
+/* A fringe. DOAXBV hangs its tassels on damped chains, and so are they here: each link keeps going as it went, falls, is
+   carried part of the way with the body (a chest moves far less than hips: carried all the way they would hardly swing),
+   is kept at its length from the strand's root, and is put back out of the skin.
+
+   The block: "XSTASL01", u16 strands, points a strand, skin triangles, 0, u32 bound, f32 lift, 8 spare bytes; u16 vertex of
+   each point (in no triangle: the bones place it as if the strand hung stiff), u16 triangles x 3, filled up to 4 bytes; then
+   bound x {u16 vertex, u16 strand, f32 how far down it, in points}. */
+enum { STRANDS = 48, POINTS = 8, FRINGES = 4 };
+typedef struct { uint16_t strands, points, triangles, zero; uint32_t bound; float lift; } Fringe;
+typedef struct { uint16_t vertex, strand; float down; } Hung;
+static struct { uint32_t key, tick, used; bool started; float now[STRANDS][POINTS][3], was[STRANDS][POINTS][3]; } fringes[FRINGES];
+
+static bool fringe_of(const uint8_t *block, Fringe *f)
+{
+    if (memcmp(block, "XSTASL01", 8) != 0) return false;
+    memcpy(f, block + 8, sizeof *f);
+    return f->strands > 0 && f->strands <= STRANDS && f->points >= 3 && f->points <= POINTS && f->triangles <= MAX_TRIANGLES &&
+           f->bound <= 20000u && f->lift >= 0.0f && f->lift < 0.05f;
+}
+
+size_t sc2_tassel_size(const uint8_t *block)
+{
+    Fringe f;
+    if (!fringe_of(block, &f)) return 0u;
+    return ((SC2_STRAP_HEADER + 2u * ((size_t)f.strands * f.points + 3u * (size_t)f.triangles) + 3u) & ~(size_t)3u) + sizeof(Hung) * f.bound;
+}
+
+void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, uint32_t key, uint32_t tick)
+{
+    static Triangle t[MAX_TRIANGLES];
+    static uint32_t uses;
+    static float hung[STRANDS][POINTS][3];
+    const float carried = 0.4f, keeps = 0.92f, stiff = 0.3f, fall = 9.8f / 3600.0f;
+    Fringe f;
+    if (!fringe_of(block, &f)) return;
+    const uint8_t *const lines = block + SC2_STRAP_HEADER, *const tris = lines + 2u * (size_t)f.strands * f.points;
+    const uint8_t *const bound = block + sc2_tassel_size(block) - sizeof(Hung) * f.bound;
+    for (int i = 0; i < f.strands; ++i)
+        for (int k = 0; k < f.points; ++k) {
+            uint16_t v;
+            memcpy(&v, lines + 2u * (size_t)(i * f.points + k), 2);
+            if (v >= count) return;
+            memcpy(hung[i][k], vertices + 32u * v, 12);
+            if (!isfinite(hung[i][k][0] + hung[i][k][1] + hung[i][k][2])) return;
+        }
+    int own = 0;
+    for (int i = 0; i < FRINGES; ++i) {
+        if (fringes[i].key == key && fringes[i].used != 0u) { own = i; break; }
+        if (fringes[i].used < fringes[own].used) own = i;
+    }
+    if (fringes[own].key != key) { fringes[own].key = key; fringes[own].started = false; }
+    fringes[own].used = ++uses;
+    float jump = 0.0f;
+    if (fringes[own].started)
+        for (int i = 0; i < f.strands; ++i) {
+            float d[3];
+            sub(hung[i][0], fringes[own].now[i][0], d);
+            jump = fmaxf(jump, dot(d, d));
+        }
+    if (!fringes[own].started || jump > 0.25f * 0.25f) {
+        memcpy(fringes[own].now, hung, sizeof hung);
+        memcpy(fringes[own].was, hung, sizeof hung);
+        fringes[own].started = true;
+    } else if (fringes[own].tick != tick) {
+        int nt = 0;
+        for (int i = 0; i < f.triangles; ++i) {
+            uint16_t e[3];
+            memcpy(e, tris + 6u * (size_t)i, 6);
+            if (e[0] >= count || e[1] >= count || e[2] >= count) return;
+            if (triangle_of(&t[nt], vertices, e)) ++nt;
+        }
+        for (int i = 0; i < f.strands; ++i) {
+            float (*const p)[3] = fringes[own].now[i], (*const w)[3] = fringes[own].was[i], moved[3];
+            sub(hung[i][0], p[0], moved);
+            memcpy(w[0], p[0], 12);
+            memcpy(p[0], hung[i][0], 12);
+            for (int k = 1; k < f.points; ++k) {
+                Close close;
+                float link[3], d[3], n[3] = {0, 0, 0}, next[3];
+                sub(hung[i][k], hung[i][k - 1], link);
+                const float length = sqrtf(dot(link, link));
+                for (int c = 0; c < 3; ++c) {
+                    next[c] = p[k][c] + keeps * (p[k][c] - w[k][c]) + carried * moved[c];
+                    w[k][c] = p[k][c] + carried * moved[c];
+                }
+                next[1] -= fall;
+                find_close(t, nt, next, &close);
+                for (int turn = 0; turn < 2; ++turn) {
+                    sub(next, p[k - 1], d);
+                    if (!unit(d)) { d[0] = d[2] = 0.0f; d[1] = -1.0f; }
+                    if (k > 1 && turn == 0) {   /* (a cord doesn't fold: a link leans to where the one above it goes) */
+                        float above[3];
+                        sub(p[k - 1], p[k - 2], above);
+                        if (unit(above)) for (int c = 0; c < 3; ++c) d[c] += stiff * above[c];
+                        if (!unit(d)) memcpy(d, above, sizeof d);
+                    }
+                    for (int c = 0; c < 3; ++c) next[c] = p[k - 1][c] + length * d[c];
+                    if (nt == 0 || turn != 0) break;
+                    const float h = height(t, &close, next, n);
+                    if (h >= f.lift || h < -0.06f) break;
+                    for (int c = 0; c < 3; ++c) next[c] += (f.lift - h) * n[c];
+                    /* (what it had of going into the skin is gone) */
+                    float into = 0.0f;
+                    for (int c = 0; c < 3; ++c) into += (next[c] - w[k][c]) * n[c];
+                    if (into < 0.0f) for (int c = 0; c < 3; ++c) w[k][c] += into * n[c];
+                }
+                memcpy(p[k], next, 12);
+            }
+        }
+    }
+    fringes[own].tick = tick;
+    float (*const now)[POINTS][3] = fringes[own].now;
+    for (uint32_t i = 0; i < f.bound; ++i) {
+        Hung b;
+        memcpy(&b, bound + sizeof b * i, sizeof b);
+        if (b.vertex >= count || b.strand >= f.strands || !(b.down >= 0.0f)) continue;
+        float q[8], from[3], to[3], axis[3], off[3], out[8];
+        memcpy(q, vertices + 32u * b.vertex, sizeof q);
+        memcpy(out, q, sizeof out);
+        int k = (int)b.down;
+        if (k > f.points - 2) k = f.points - 2;
+        const float along = b.down - (float)k;
+        const int k0 = along < 0.5f && k > 0 ? k - 1 : k, k1 = along >= 0.5f && k < f.points - 2 ? k + 2 : k + 1;
+        /* the way the strand goes there, taken over its neighbours too, so it bends round and not in corners */
+        sub(hung[b.strand][k1], hung[b.strand][k0], from);
+        sub(now[b.strand][k1], now[b.strand][k0], to);
+        if (!unit(from) || !unit(to)) continue;
+        cross(from, to, axis);
+        const float c = dot(from, to), s = 1.0f / fmaxf(1.0f + c, 0.05f);
+        for (int a = 0; a < 3; ++a) off[a] = q[a] - (hung[b.strand][k][a] + along * (hung[b.strand][k + 1][a] - hung[b.strand][k][a]));
+        const float *const in[2] = {off, q + 4};
+        for (int j = 0; j < 2; ++j) {   /* turned the shortest way from the one to the other */
+            float x[3], y[3];
+            cross(axis, in[j], x);
+            cross(axis, x, y);
+            for (int a = 0; a < 3; ++a) out[4 * j + a] = in[j][a] + x[a] + s * y[a];
+        }
+        for (int a = 0; a < 3; ++a) out[a] += now[b.strand][k][a] + along * (now[b.strand][k + 1][a] - now[b.strand][k][a]);
+        if (isfinite(out[0] + out[1] + out[2]) && unit(out + 4)) memcpy(vertices + 32u * b.vertex, out, sizeof out);
     }
 }

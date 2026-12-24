@@ -146,6 +146,10 @@ const std::vector<recomp::FeatureInfo> &Features()
             "How far Taki's and Sophitia's chests move, in the costumes the game moves them in. Normal: as the game has "
             "it. Online matches always use the game's own.", 0,
             {"Normal (1x)", "1/4x", "1/2x", "2x", "3x", "4x"}},
+        {"chest_size", "Graphics", "Chest size",
+            "How large Taki's and Sophitia's chests are, in the costumes the game moves them in: seen at once, with what "
+            "they wear. 100%: as they are. Online matches always use the game's own.", 0,
+            {"100%", "70%", "75%", "80%", "85%", "90%", "95%", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%"}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
         {"health_refill", "Training", "Health refills",
@@ -248,6 +252,11 @@ float ChestMotion(int choice)
     return choice >= 0 && choice < 6 ? strengths[choice] : 1.0f;
 }
 
+float ChestSize(int choice)
+{
+    return choice >= 0 && choice < kChestSizes ? (70.0f + 5.0f * static_cast<float>(ChestSizePlace(choice))) / 100.0f : 1.0f;
+}
+
 Settings LoadSettings(const std::string &path)
 {
     recomp::Ini ini(path);
@@ -260,6 +269,7 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "surround") settings.surround = values[i] != 0;
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
         else if (features[i].name == "chest_motion") settings.chest_motion = values[i];
+        else if (features[i].name == "chest_size") settings.chest_size = values[i];
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;
         else if (features[i].name == "texture_dump") settings.texture_dump = values[i] != 0;

@@ -112,6 +112,13 @@ int chest_choice()
     return 0;
 }
 
+int chest_size_choice()
+{
+    for (int i = 1; i < kChestSizes; ++i)
+        if (ChestSize(i) == sc2_chest_size) return i;
+    return 0;
+}
+
 int FeatureValue(const std::string &name)
 {
     Training &training = TrainingState();
@@ -129,6 +136,7 @@ int FeatureValue(const std::string &name)
     if (name == "fps_counter") return training.fps_counter;
     if (name == "full_height") return sc2_full_height;
     if (name == "chest_motion") return chest_choice();
+    if (name == "chest_size") return chest_size_choice();
     if (name == "hd_textures") return TexturesHd();
     if (name == "texture_dump") return TexturesDump();
     if (name == "shader") return shader_choice;
@@ -156,6 +164,7 @@ void SetFeatureValue(const std::string &name, int value)
     else if (name == "fps_counter") training.fps_counter = value != 0;
     else if (name == "full_height") sc2_full_height = value != 0;
     else if (name == "chest_motion") sc2_chest_motion = ChestMotion(value);
+    else if (name == "chest_size") sc2_chest_size = ChestSize(value);
     else if (name == "hd_textures") ApplyTextures(settings_path, value != 0, TexturesDump());
     else if (name == "texture_dump") ApplyTextures(settings_path, TexturesHd(), value != 0);
     else if (name == "shader") SetShader(value);
@@ -181,6 +190,7 @@ enum Command { kHost, kStartOver, kUnlock, kUnlockWeaponMaster, kExportPictures,
 /* Joining from the Online page: the lobby's matches shown (by their place after kJoinListed), and the code being
    typed for "Join with a code" (shown in the menu's note) */
 std::vector<OpenMatch> listed;
+constexpr const char *kCostume = "Costume";
 int suits_command = -1; /* (the wardrobe's, by its place in the commands: only with suits, sc2_suits.h) */
 bool typing_code;
 std::string typed_code;
@@ -226,7 +236,7 @@ bool InGameMenu(const std::string &name)
 int MenuRank(const std::string &name)
 {
     static const char *const order[] = {
-        "shader", "hd_textures", "full_height", "chest_motion", "fps_counter",                                /* Display */
+        "shader", "hd_textures", "full_height", "chest_size", "chest_motion", "fps_counter",                                /* Display */
         "health_refill", "infinite_time", "input_display", "hit_boxes", "frame_data", "combo_readout", "dummy", /* Training */
         "endless",                                                                           /* Modes */
     };
@@ -308,6 +318,9 @@ void Configure()
     for (size_t i : menu_features) {
         config.features.push_back({MenuCategory(features[i].category), features[i].title, features[i].description,
             features[i].choices});
+        if (features[i].name == "chest_size")   /* (in order, smallest to largest) */
+            for (int place = 0; place < kChestSizes; ++place)
+                config.features.back().choices[static_cast<size_t>(place)] = features[i].choices[static_cast<size_t>(ChestSizeAt(place))];
     }
     /* The Shader settings page's rows, after the features' (feature numbers from menu_features.size() on) */
     ReadShaderParameters();
@@ -322,7 +335,8 @@ void Configure()
             const size_t k = feature - menu_features.size();
             return k < shader_rows.size() && k < shader_values.size() ? shader_rows[k].steps.IndexOf(shader_values[k]) : 0;
         }
-        return FeatureValue(Features()[menu_features[feature]].name);
+        const std::string &name = Features()[menu_features[feature]].name;
+        return name == "chest_size" ? ChestSizePlace(FeatureValue(name)) : FeatureValue(name);
     };
     config.setValue = [](size_t feature, int value) {
         if (feature >= menu_features.size()) {
@@ -342,6 +356,7 @@ void Configure()
             return;
         }
         const size_t index = menu_features[feature];
+        if (Features()[index].name == "chest_size") value = ChestSizeAt(value);
         SetFeatureValue(Features()[index].name, value);
         /* Kept for the next start, as the launcher keeps it (not the dummy: this run's) */
         if (!settings_path.empty() && !(Features()[index].flags & recomp::kFeatureSession)) {
@@ -410,9 +425,10 @@ void Configure()
     suits_command = -1;
     if (HaveSuits()) {
         suits_command = static_cast<int>(config.commands.size());
-        config.commands.push_back({layout::kDisplay, "Swimsuits",
-            "Every suit there is, as pictures: the one to wear as outfit 1, and favorites to go through with the outfit "
-            "button on character select."});
+        config.commands.push_back({kCostume, "Swimsuits",
+            "Every suit there is, as pictures: the one to wear, put on at once in a fight too, and favorites to go through "
+            "with the outfit button on character select. In a fight the right stick goes through them: left and right "
+            "your fighter's, up and down the other's."});
     }
     layout::Speeds(config);
     /* (layout::kSpeedDescription's words, with the Xbox for the board) */
@@ -439,6 +455,13 @@ void Configure()
     rows.resetDescription = "Starts the game again, as if switched off and on: the window closes and opens again, "
                             "and the game reads your save as it last saved it.";
     layout::Tabbed(config, rows);
+    if (suits_command >= 0) {
+        /* (a tab of its own, after Display) */
+        recomp::MenuTab costume;
+        costume.name = kCostume;
+        costume.pages.push_back(kCostume);
+        config.tabs.insert(config.tabs.begin() + 2, costume);
+    }
     /* (the Capture tab's: pictures taken out of the game) */
     config.pages.push_back({"Pictures", "",
         "Export the Art Gallery's pictures as JPEG files, and show the folder they go to.", false});
@@ -447,7 +470,7 @@ void Configure()
         /* (Tabbed, not knowing the page, made a row of it on the Game tab) */
         if (tab.name == layout::kTabGame)
             tab.rows.erase(std::remove_if(tab.rows.begin(), tab.rows.end(),
-                [](const recomp::MenuRow &row) { return row.kind == recomp::MenuRow::Page && row.title == "Pictures"; }),
+                [](const recomp::MenuRow &row) { return row.kind == recomp::MenuRow::Page && (row.title == "Pictures" || row.title == kCostume); }),
                 tab.rows.end());
     }
     /* (an option's default, which X puts back and against which a row shows as changed: as the launcher's Enhanced
@@ -462,7 +485,8 @@ void Configure()
                 return k < shader_rows.size() ? shader_rows[k].steps.initial : 0; /* (the preset's own value) */
             }
             const size_t index = menu_features[feature];
-            return index < defaults.size() ? defaults[index] : 0;
+            const int initial = index < defaults.size() ? defaults[index] : 0;
+            return Features()[index].name == "chest_size" ? ChestSizePlace(initial) : initial;
         };
     }
     config.tabsName = recomp::sdl::kTabsName;
@@ -843,8 +867,8 @@ struct SuitsPage {
         if ((pressed & recomp::kMenuUp) && at >= across) at -= across;
         if ((pressed & recomp::kMenuDown) && at / across < (count - 1u) / across) at = std::min(at + across, count - 1u);
         if (pressed & recomp::kMenuConfirm) {
-            WearSuit(fighter, at);
-            note = SuitName(fighter, at) + " is outfit 1: on at once on character select, else from the next match.";
+            note = SuitName(fighter, at) + (WearSuitNow(fighter, at) ? " is on."
+                : " is outfit 1: on at once on character select, else from the next match.");
         }
         if (pressed & recomp::kMenuDefault) {
             const bool add = SuitOutfit(fighter, at) == 0;
