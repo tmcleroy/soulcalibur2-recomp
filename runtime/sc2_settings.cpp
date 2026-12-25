@@ -153,6 +153,9 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"skin_shading", "Graphics", "Skin shading",
             "The fighters' skin lit at every pixel instead of at the corners of their polygons, with a soft warm edge to "
             "its shadows and a gentle sheen. Off: as the Xbox draws it.", 0, {"Off", "Soft", "Medium", "Strong"}},
+        {"contact_shadows", "Graphics", "Contact shadows",
+            "The picture darkens softly where things are close together: under a chin or a strap, between an arm and the "
+            "body, feet on the ground. Off: as the Xbox draws it.", 0, {"Off", "Soft", "Medium", "Strong"}},
         {"smooth_fighters", "Graphics", "Smoother fighters",
             "Each of a fighter's polygons drawn as four and rounded, so shoulders and outlines have no corners. "
             "Only the picture changes.", 0, {}},
@@ -266,6 +269,11 @@ void SkinShading(int choice, float amounts[2])
     amounts[1] = to[at][1];
 }
 
+float ContactShadows(int choice)
+{
+    return choice == 1 ? 0.4f : choice == 2 ? 0.65f : choice == 3 ? 0.9f : 0.0f;
+}
+
 float ChestSize(int choice)
 {
     return choice >= 0 && choice < kChestSizes ? (70.0f + 5.0f * static_cast<float>(ChestSizePlace(choice))) / 100.0f : 1.0f;
@@ -285,6 +293,7 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "chest_motion") settings.chest_motion = values[i];
         else if (features[i].name == "chest_size") settings.chest_size = values[i];
         else if (features[i].name == "skin_shading") settings.skin_shading = values[i];
+        else if (features[i].name == "contact_shadows") settings.contact_shadows = values[i];
         else if (features[i].name == "smooth_fighters") settings.smooth_fighters = values[i] != 0;
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;

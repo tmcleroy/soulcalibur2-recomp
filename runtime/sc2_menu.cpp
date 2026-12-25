@@ -125,6 +125,13 @@ int skin_choice()
     return 0;
 }
 
+int contact_choice()
+{
+    for (int i = 1; i < 4; ++i)
+        if (ContactShadows(i) == recomp_d3d_occlusion) return i;
+    return 0;
+}
+
 int chest_size_choice()
 {
     for (int i = 1; i < kChestSizes; ++i)
@@ -151,6 +158,7 @@ int FeatureValue(const std::string &name)
     if (name == "chest_motion") return chest_choice();
     if (name == "chest_size") return chest_size_choice();
     if (name == "skin_shading") return skin_choice();
+    if (name == "contact_shadows") return contact_choice();
     if (name == "smooth_fighters") return sc2_mesh_smooth;
     if (name == "hd_textures") return TexturesHd();
     if (name == "texture_dump") return TexturesDump();
@@ -181,6 +189,7 @@ void SetFeatureValue(const std::string &name, int value)
     else if (name == "chest_motion") sc2_chest_motion = ChestMotion(value);
     else if (name == "chest_size") sc2_chest_size = ChestSize(value);
     else if (name == "skin_shading") SkinShading(value, recomp_d3d_skin);
+    else if (name == "contact_shadows") recomp_d3d_occlusion = ContactShadows(value);
     else if (name == "smooth_fighters") sc2_mesh_smooth = value != 0;
     else if (name == "hd_textures") ApplyTextures(settings_path, value != 0, TexturesDump());
     else if (name == "texture_dump") ApplyTextures(settings_path, TexturesHd(), value != 0);
@@ -254,7 +263,7 @@ bool InGameMenu(const std::string &name)
 int MenuRank(const std::string &name)
 {
     static const char *const order[] = {
-        "shader", "hd_textures", "full_height", "skin_shading", "smooth_fighters", "chest_size", "chest_motion", "fps_counter",                                /* Display */
+        "shader", "hd_textures", "full_height", "skin_shading", "contact_shadows", "smooth_fighters", "chest_size", "chest_motion", "fps_counter",                                /* Display */
         "health_refill", "infinite_time", "input_display", "hit_boxes", "frame_data", "combo_readout", "dummy", /* Training */
         "endless",                                                                           /* Modes */
     };

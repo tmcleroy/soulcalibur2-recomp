@@ -1426,6 +1426,9 @@ int main(int argc, char **argv)
         sc2_chest_motion = sc2::ChestMotion(settings.chest_motion);
         sc2_chest_size = sc2::ChestSize(settings.chest_size);
         sc2::SkinShading(settings.skin_shading, recomp_d3d_skin);
+        recomp_d3d_occlusion = sc2::ContactShadows(settings.contact_shadows);
+        /* (SC2_CONTACT=0..1: for trying amounts) */
+        if (const char *contact = std::getenv("SC2_CONTACT")) recomp_d3d_occlusion = std::strtof(contact, nullptr);
         sc2_mesh_smooth = settings.smooth_fighters;
         if (const char *smooth = std::getenv("SC2_SMOOTH")) sc2_mesh_smooth = std::atoi(smooth);
         /* (SC2_SKIN=soft,sheen: for trying amounts) */

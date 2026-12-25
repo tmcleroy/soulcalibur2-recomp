@@ -33,6 +33,7 @@ extern float sc2_chest_motion;
 extern float sc2_chest_size;
 /* The skin shading's amounts, both 0 off (d3d_draw_shader.h) */
 extern float recomp_d3d_skin[2];
+extern float recomp_d3d_occlusion;   /* (the same file: contact shadows) */
 /* Weapon Master's chapters and stages all open, from its map's next opening (on the map, at once: sc2_wm_unlock.c) */
 void sc2_wm_unlock(void);
 
