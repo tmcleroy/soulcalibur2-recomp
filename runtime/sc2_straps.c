@@ -194,10 +194,11 @@ static bool triangle_of(Triangle *q, const uint8_t *vertices, const uint16_t *e)
 }
 
 /* Two skins overlap round some necks (her own and the new body's), and slide over each other as she turns her head: the strap lay on
-   the inner one, 3-13 mm under the outer. How far p has to go along out to lie on the outermost within reach. */
+   the inner one, 3-5 mm under the outer. Only skin close above and nearly
+   parallel counts: a raised shoulder's fold does not (that lifted straps 38 mm into the air). How far p has to go along out to lie on the outermost within reach. */
 static float covered(const Triangle *t, int n, const float *p, const float *out, float lift)
 {
-    const float reach = 0.016f, spare = 0.0005f;   /* (spare: a strap that already lies well enough is left alone) */
+    const float reach = 0.006f, spare = 0.0005f;   /* (spare: a strap that already lies well enough is left alone) */
     float most = 0.0f;
     for (int i = 0; i < n; ++i) {
         float d[3], e1[3], e2[3], h[3], q[3];
@@ -205,7 +206,7 @@ static float covered(const Triangle *t, int n, const float *p, const float *out,
         const float r = t[i].reach + reach;
         if (dot(d, d) > r * r) continue;
         if (out[0] * (t[i].na[0] + t[i].nb[0] + t[i].nc[0]) + out[1] * (t[i].na[1] + t[i].nb[1] + t[i].nc[1]) +
-            out[2] * (t[i].na[2] + t[i].nb[2] + t[i].nc[2]) < 1.5f) continue;
+            out[2] * (t[i].na[2] + t[i].nb[2] + t[i].nc[2]) < 2.7f) continue;   /* (three normals: within 26 degrees) */
         sub(t[i].b, t[i].a, e1); sub(t[i].c, t[i].a, e2);
         cross(out, e2, h);
         const float det = dot(e1, h);
@@ -293,7 +294,7 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
         memcpy(m, n, sizeof m);
         for (int i = 1; i < last; ++i) for (int k = 0; k < 3; ++k) n[i][k] = 0.25f * (m[i - 1][k] + 2 * m[i][k] + m[i + 1][k]);
     }
-    for (int look = 0; look < 2; ++look) {   /* (a point pulled up by its neighbours may come under a fold of its own) */
+    {
         float over[MAX_RINGS], want[MAX_RINGS], before[MAX_RINGS];
         for (int i = 0; i <= last; ++i) over[i] = i > 0 && i < last && unit(n[i]) ? covered(t, nt, p[i], n[i], s.lift) : 0.0f;
         memcpy(want, over, sizeof over);
