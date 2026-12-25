@@ -570,8 +570,8 @@ bool KeyHeld(uint32_t code)
 }
 
 /* The menu's buttons held now (menu_sdl.h's MenuHeld, from the keys the menu samples and the runtime's gamepads): the
-   arrows, Return (not with Alt: full screen), Space or keypad Enter, Backspace; a gamepad's d-pad or left stick,
-   South, East. */
+   arrows, Return (not with Alt: full screen), Space or keypad Enter, Backspace, Q and E for the tabs; a gamepad's d-pad
+   or left stick, South, East, and its shoulder buttons for the tabs unless the player has them off. */
 unsigned Held(uint64_t pad)
 {
     const auto key = [](SDL_Scancode code) { return KeyHeld(code); };
@@ -585,6 +585,9 @@ unsigned Held(uint64_t pad)
         key(SDL_SCANCODE_KP_ENTER) || button(SDL_GAMEPAD_BUTTON_SOUTH))
         held |= recomp::kMenuConfirm;
     if (key(SDL_SCANCODE_BACKSPACE) || button(SDL_GAMEPAD_BUTTON_EAST)) held |= recomp::kMenuBack;
+    static const bool shoulders = recomp::MenuTabButtonsFromEnvironment();
+    if (key(SDL_SCANCODE_Q) || (shoulders && button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))) held |= recomp::kMenuTabPrev;
+    if (key(SDL_SCANCODE_E) || (shoulders && button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))) held |= recomp::kMenuTabNext;
     if (kHotkeys && (key(SDL_SCANCODE_H) || button(SDL_GAMEPAD_BUTTON_NORTH))) held |= recomp::kMenuHotkey;
     return held;
 }
@@ -892,7 +895,7 @@ struct SuitsPage {
     {
         list.clear();
         for (size_t i = 0; i < SuitCount(fighter); ++i)
-            if (!only || SuitOutfit(fighter, i) != 0) list.push_back(i);
+            if (!only || SuitFavourite(fighter, i)) list.push_back(i);
         at = list.empty() ? 0u : std::min(at, list.size() - 1u);
     }
     void Go(size_t suit)
@@ -936,11 +939,10 @@ struct SuitsPage {
                 : " is outfit 1: on at once on character select, else from the next match.");
         }
         if (pressed & recomp::kMenuDefault) {
-            const bool add = SuitOutfit(fighter, suit) == 0;
-            if (!MarkSuit(fighter, suit, add))
-                note = "There is room for " + std::to_string(kMostFavourites) + " favorites. Take one away first.";
-            else if (add)
-                note = SuitName(fighter, suit) + " is outfit " + std::to_string(SuitOutfit(fighter, suit)) + " on character select.";
+            const bool add = !SuitFavourite(fighter, suit);
+            MarkSuit(fighter, suit, add);
+            if (add)
+                note = SuitName(fighter, suit) + " is a favorite: outfit " + std::to_string(SuitOutfit(fighter, suit)) + " on character select.";
             else
                 note = SuitName(fighter, suit) + " is no longer a favorite.";
         }
@@ -990,8 +992,9 @@ struct SuitsPage {
             boxes.push_back({x, y, w, tab, -1, static_cast<int>(i)});
             x += w + 8 * u;
         }
-        const std::string total = std::string(SuitsOn() ? "" : "Off (Costume tab)   ") + std::to_string(SuitCount(fighter)) + " suits, " + std::to_string(SuitFavourites(fighter)) + " of " +
-            std::to_string(kMostFavourites) + " favorites";
+        const std::string total = std::string(SuitsOn() ? "" : "Off (Costume tab)   ") + std::to_string(SuitCount(fighter)) + " suits, " + std::to_string(SuitFavourites(fighter)) +
+            (SuitFavourites(fighter) == 1u ? " favorite" : " favorites") +
+            (SuitFavourites(fighter) > kOutfitFavourites ? " (the newest " + std::to_string(kOutfitFavourites) + " are outfits)" : "");
         const bool beside = x + type.Width(total, dot) <= right; /* (else on the line under the suits) */
         if (beside) type.Draw(right - type.Width(total, dot), y + 8 * u, dot, style.dim, total);
         y += tab + 10 * u;
@@ -1013,7 +1016,8 @@ struct SuitsPage {
             Picture(canvas, SuitPicture(fighter, suit), bx, by, wide, picture);
             const int outfit = SuitOutfit(fighter, suit);
             const bool worn = SuitWorn(fighter) == suit;
-            const std::string mark = worn ? (outfit ? "1 and " + std::to_string(outfit) : "1") : outfit ? std::to_string(outfit) : "";
+            const std::string mark = worn ? (outfit ? "1 and " + std::to_string(outfit) : "1") : outfit ? std::to_string(outfit)
+                : SuitFavourite(fighter, suit) ? "*" : "";
             if (!mark.empty()) {
                 const float w = type.Width(mark, dot) + 12 * u;
                 canvas.Fill(bx + wide - w, by, w, line + 12 * u, worn ? style.accent : style.strip);
@@ -1036,6 +1040,7 @@ struct SuitsPage {
             about = std::to_string(SuitNumber(fighter, suit)) + "  " + SuitName(fighter, suit);
             if (SuitWorn(fighter) == suit) about += ": worn (outfit 1)";
             else if (SuitOutfit(fighter, suit)) about += ": outfit " + std::to_string(SuitOutfit(fighter, suit));
+            else if (SuitFavourite(fighter, suit)) about += ": a favorite";
         }
         const float taken = beside ? 0.0f : type.Width(total, dot) + 24 * u;
         type.Draw(left, y, dot, style.textColor, type.Fit(about, dot, right - left - taken));
@@ -1347,6 +1352,9 @@ void Run(bool scripted)
                 case 'q': pressed = recomp::kMenuTabPrev; break;
                 case 'e': pressed = recomp::kMenuTabNext; break;
                 case 'b': pressed = recomp::kMenuBack; break;
+                /* (a gamepad's LB and RB, read as the player's are) */
+                case 'L': pressed = Held(1ull << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER); break;
+                case 'R': pressed = Held(1ull << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER); break;
                 default: break;
                 }
             }

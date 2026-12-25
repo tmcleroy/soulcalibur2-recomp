@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* The wardrobe: any number of suits for a fighter, kept in suits.pack beside the game's root.olk in place of the disc's
-   (--disc-file), of which the player wears one and has up to kMostFavourites more under the outfit button. */
+   (--disc-file), of which the player wears one and has kOutfitFavourites more under the outfit button. */
 #ifndef SC2_SUITS_H
 #define SC2_SUITS_H
 
@@ -16,7 +16,8 @@ extern "C" {
 
 namespace sc2 {
 
-constexpr size_t kMostFavourites = 12; /* (16 outfits: the one worn, the game's three, these) */
+/* Any number may be favourites; the newest of them are outfits (16: the one worn, the game's three, these) */
+constexpr size_t kOutfitFavourites = 12;
 
 /* Reads suits.pack beside `root_olk` (none: nothing changes) and the choices in settings.ini's [suits]; the fighters'
    outfit counts follow. Call once the XBE is in memory. */
@@ -34,13 +35,13 @@ int SuitPictureWidth();
 int SuitPictureHeight();
 
 size_t SuitWorn(size_t fighter);
-/* The outfit (1 to 16, as the player counts them) a favourite is, or 0 */
+/* The outfit (1 to 16, as the player counts them) a favourite is, or 0: not one, or older than the newest kOutfitFavourites */
 int SuitOutfit(size_t fighter, size_t suit);
+bool SuitFavourite(size_t fighter, size_t suit);
 size_t SuitFavourites(size_t fighter);
 /* Kept in settings.ini; in the game from the next time the fighter is loaded */
 void WearSuit(size_t fighter, size_t suit);
-/* False: there are kMostFavourites already */
-bool MarkSuit(size_t fighter, size_t suit, bool favourite);
+void MarkSuit(size_t fighter, size_t suit, bool favourite);
 
 /* Off: every fighter in the game's own outfits, at once, and nothing of this shown; kept in settings.ini ([suits] on) */
 bool SuitsOn();

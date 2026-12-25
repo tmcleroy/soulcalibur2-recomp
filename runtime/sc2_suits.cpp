@@ -80,7 +80,7 @@ struct Fighter {
     int16_t own = 0; /* (how many outfits the game has) */
     std::vector<Suit> suits;
     size_t worn = 0;
-    std::vector<size_t> favourites; /* (by number) */
+    std::vector<size_t> favourites; /* (as they were added) */
     Place places[kOutfits];
 };
 
@@ -114,10 +114,19 @@ struct File {
     bool Write(uint64_t at, const void *from, size_t size) { return Seek(at) && std::fwrite(from, 1, size, f) == size; }
 };
 
+/* The favourites under the outfit button: the newest kOutfitFavourites, by number */
+std::vector<size_t> Buttoned(const Fighter &fighter)
+{
+    const auto &all = fighter.favourites;
+    std::vector<size_t> few(all.end() - static_cast<std::ptrdiff_t>(std::min(all.size(), kOutfitFavourites)), all.end());
+    std::sort(few.begin(), few.end());
+    return few;
+}
+
 /* The game's counts: the profile's and the select cell's, unless another fighter has the cell */
 void SetCount(const Fighter &fighter)
 {
-    const int16_t count = static_cast<int16_t>(suits_on ? fighter.own + 1 + static_cast<int>(fighter.favourites.size()) : fighter.own);
+    const int16_t count = static_cast<int16_t>(suits_on ? fighter.own + 1 + static_cast<int>(std::min(fighter.favourites.size(), kOutfitFavourites)) : fighter.own);
     const uint32_t cell = kGrid + 36u * Get<uint8_t>(kCellOf + fighter.character);
     Put<int16_t>(kProfiles + 0xf8u * fighter.character + 0x8au, count);
     if (Get<int16_t>(cell) == static_cast<int16_t>(fighter.character)) Put<int16_t>(cell + 2u, count);
@@ -330,14 +339,13 @@ void LoadSuits(const std::string &root_olk, const std::string &settings_path)
         const int worn = SuitOf(fighter, std::atoi(ini.get("suits", fighter.key).c_str()));
         fighter.worn = worn < 0 ? 0u : static_cast<size_t>(worn);
         const std::string list = ini.get("suits", fighter.key + "_favourites");
-        for (size_t at = 0; at < list.size() && fighter.favourites.size() < kMostFavourites;) {
+        for (size_t at = 0; at < list.size();) {
             const size_t comma = std::min(list.find(',', at), list.size());
             const int suit = SuitOf(fighter, std::atoi(list.substr(at, comma - at).c_str()));
-            if (suit >= 0) fighter.favourites.push_back(static_cast<size_t>(suit));
+            if (suit >= 0 && std::find(fighter.favourites.begin(), fighter.favourites.end(), static_cast<size_t>(suit)) == fighter.favourites.end())
+                fighter.favourites.push_back(static_cast<size_t>(suit));
             at = comma + 1;
         }
-        std::sort(fighter.favourites.begin(), fighter.favourites.end());
-        fighter.favourites.erase(std::unique(fighter.favourites.begin(), fighter.favourites.end()), fighter.favourites.end());
         for (Suit &suit : fighter.suits) ReadColours(ini.get("suit_colors", fighter.key + "_" + std::to_string(suit.number)), suit);
         SetCount(fighter);
         std::fprintf(stderr, "recomp sc2: %s has %zu suits, %zu of them favourites\n", fighter.name.c_str(),
@@ -377,8 +385,15 @@ const std::vector<uint32_t> &SuitPicture(size_t fighter, size_t suit)
 int SuitOutfit(size_t fighter, size_t suit)
 {
     const Fighter &one = fighters[fighter];
-    const auto at = std::find(one.favourites.begin(), one.favourites.end(), suit);
-    return at == one.favourites.end() ? 0 : one.own + 1 + static_cast<int>(at - one.favourites.begin());
+    const std::vector<size_t> few = Buttoned(one);
+    const auto at = std::find(few.begin(), few.end(), suit);
+    return at == few.end() ? 0 : one.own + 1 + static_cast<int>(at - few.begin());
+}
+
+bool SuitFavourite(size_t fighter, size_t suit)
+{
+    const auto &all = fighters[fighter].favourites;
+    return std::find(all.begin(), all.end(), suit) != all.end();
 }
 
 void WearSuit(size_t fighter, size_t suit)
@@ -389,18 +404,17 @@ void WearSuit(size_t fighter, size_t suit)
     Keep(fighters[fighter]);
 }
 
-bool MarkSuit(size_t fighter, size_t suit, bool favourite)
+void MarkSuit(size_t fighter, size_t suit, bool favourite)
 {
     Fighter &one = fighters[fighter];
-    const auto at = std::lower_bound(one.favourites.begin(), one.favourites.end(), suit);
-    const bool is = at != one.favourites.end() && *at == suit;
-    if (is == favourite) return true;
-    if (favourite && one.favourites.size() >= kMostFavourites) return false;
-    if (favourite) one.favourites.insert(at, suit);
+    const auto at = std::find(one.favourites.begin(), one.favourites.end(), suit);
+    if ((at != one.favourites.end()) == favourite) return;
+    if (favourite) one.favourites.push_back(suit);
     else one.favourites.erase(at);
     SetCount(one);
     Keep(one);
-    return true;
+    std::fprintf(stderr, "recomp sc2: %s's suit %d is %s favourite (%zu)\n", one.name.c_str(), one.suits[suit].number,
+        favourite ? "now a" : "no longer a", one.favourites.size());
 }
 
 bool SuitsOn() { return suits_on; }
@@ -521,9 +535,14 @@ Fighter *FightFighter(int side)
 
 /* The right stick in a fight goes through a fighter's suits, its list shown: a push is one on or back, held it runs, faster
    the longer. The suit is put on once the stick is let go; its click makes the one stopped at a favourite, or not one. */
-constexpr unsigned kRestReads = 14u, kListReads = 210u;
+constexpr unsigned kRestReads = 14u, kListReads = 360u;
+/* Pressing the stick in tips it too: a step taken just before the click (kTipReads) was the thumb going down, and is
+   taken back; from the click until a moment after it is let go (kSettleReads) the stick goes nowhere. */
+constexpr unsigned kTipReads = 8u, kSettleReads = 12u;
 struct Browser {
-    size_t at = 0;
+    size_t at = 0, before = 0;      /* (before: the suit it was on ahead of the last step from the middle) */
+    unsigned stepped = kTipReads;   /* (reads since that step) */
+    bool opened = false;            /* (that step brought the list up) */
     unsigned rest = 0u, shown = 0u; /* (reads until it is put on; until the list goes) */
     std::string note;
 } browsers[2]; /* (by the fighter's side) */
@@ -533,21 +552,25 @@ void FightStick(uint32_t port, const RecompInputGamepad &pad)
     static unsigned held[2], frames[2];
     static int last_side[2];
     static bool click[2];
+    static unsigned settle[2];
     int x = pad.thumb_rx, y = pad.thumb_ry;
     bool r3 = (pad.buttons & 0x80u) != 0u ||
         (port == 0u && (recomp_input_host_pad_buttons() >> SDL_GAMEPAD_BUTTON_RIGHT_STICK & 1u) != 0u);
-    /* (tests: SC2_SUITS_STICK=N[,HOLD[,click]], a push right, then down, every N reads, HOLD reads long (10), then a click) */
+    /* (tests: SC2_SUITS_STICK=N[,HOLD[,CLICK[,WAIT]]], a push right, then down, every N reads, HOLD reads long (10), then a
+       click WAIT reads after it (40; below 0, before its end): CLICK 1 after each, 2 after every second pair) */
     static const char *const push = std::getenv("SC2_SUITS_STICK");
     static unsigned reads;
     if (push && port == 0u) {
-        int each = 0, hold = 10, tap = 0;
-        std::sscanf(push, "%d,%d,%d", &each, &hold, &tap);
+        int each = 0, hold = 10, tap = 0, wait = 40; /* (the click that many reads after; below 0, still held) */
+        std::sscanf(push, "%d,%d,%d,%d", &each, &hold, &tap, &wait);
         const unsigned every = static_cast<unsigned>(std::max(20, each)), turn = reads++;
         if (turn % every < static_cast<unsigned>(hold)) (turn / every % 2u ? y : x) = turn / every % 2u ? -32000 : 32000;
-        r3 = tap != 0 && turn % every == static_cast<unsigned>(hold) + 40u;
+        r3 = (tap == 1 || (tap == 2 && turn / every % 4u > 1u)) && turn % every == static_cast<unsigned>(hold + wait);
     }
     const bool clicked = r3 && !click[port];
     click[port] = r3;
+    settle[port] = r3 ? kSettleReads : settle[port] != 0u ? settle[port] - 1u : 0u;
+    if (settle[port] != 0u) x = y = 0;
     unsigned now = 0u;
     if (std::abs(x) > 24000 && std::abs(x) > 2 * std::abs(y)) now = x > 0 ? kRight : kLeft;
     else if (std::abs(y) > 24000 && std::abs(y) > 2 * std::abs(x)) now = y > 0 ? kUp : kDown;
@@ -557,11 +580,16 @@ void FightStick(uint32_t port, const RecompInputGamepad &pad)
         const int side = last_side[port];
         const Fighter *fighter = FightFighter(side);
         Browser &one = browsers[side];
+        if (fighter && one.stepped < kTipReads && one.before < fighter->suits.size()) {
+            one.at = one.before;
+            one.stepped = kTipReads;
+            if (one.opened) one.shown = one.rest = 0u; /* (no list yet: the click was not for it) */
+        }
         if (fighter && one.shown != 0u && one.at < fighter->suits.size()) {
             const size_t which = static_cast<size_t>(fighter - fighters.data());
-            const bool add = SuitOutfit(which, one.at) == 0;
-            one.note = !MarkSuit(which, one.at, add) ? "Favorites are full (" + std::to_string(kMostFavourites) + ")"
-                : add ? "Now a favorite" : "No longer a favorite";
+            const bool add = !SuitFavourite(which, one.at);
+            MarkSuit(which, one.at, add);
+            one.note = add ? "* Now a favorite" : "No longer a favorite";
             one.shown = kListReads;
         }
     }
@@ -578,7 +606,12 @@ void FightStick(uint32_t port, const RecompInputGamepad &pad)
     last_side[port] = side;
     Browser &one = browsers[side];
     const size_t count = fighter->suits.size();
+    if (t == 0u) one.opened = one.shown == 0u;
     if (one.shown == 0u || one.at >= count) one.at = fighter->worn;
+    if (t == 0u) {
+        one.before = one.at;
+        one.stepped = 0u;
+    }
     one.at = (one.at + (now & (kRight | kDown) ? 1u : count - 1u)) % count;
     one.rest = kRestReads;
     one.shown = kListReads;
@@ -595,6 +628,7 @@ void FightBrowse()
             one = Browser{};
             continue;
         }
+        if (one.stepped < kTipReads) ++one.stepped;
         if (one.rest != 0u) {
             if (--one.rest == 0u && fighter->worn != one.at) {
                 outfit_first[side] = true;
@@ -765,7 +799,7 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
         wear();
         one.open = false;
     }
-    if (pressed & kMark) MarkSuit(which, one.at, SuitOutfit(which, one.at) == 0);
+    if (pressed & kMark) MarkSuit(which, one.at, !SuitFavourite(which, one.at));
     /* (held it runs; the one stopped at is put on) */
     const unsigned run = state.frames >= 150u ? 1u : state.frames >= 80u ? 2u : 5u;
     const unsigned rows = pressed | (state.frames >= 24u && (state.frames - 24u) % run == 0u ? now & 0xfu : 0u);
@@ -875,11 +909,12 @@ extern "C" uint32_t sc2_suits_row(uint32_t character, uint32_t *outfit)
     if (asked != 0u && asked < own) return 0u;
     size_t suit = fighter->worn;
     if (asked != 0u) {
-        if (asked - own >= fighter->favourites.size()) {
+        const std::vector<size_t> few = Buttoned(*fighter);
+        if (asked - own >= few.size()) {
             *outfit = 0u;
             return 0u;
         }
-        suit = fighter->favourites[asked - own];
+        suit = few[asked - own];
     }
     Place &place = fighter->places[asked];
     if (Fill(*fighter, place, suit)) return place.row;
