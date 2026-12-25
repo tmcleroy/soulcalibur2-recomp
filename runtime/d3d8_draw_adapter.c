@@ -2316,7 +2316,7 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
         draw->vertex_stride = layout.stride;
         draw->index_bytes = indices;
         draw->index_count = count;
-        /* (smoother fighters, sc2_mesh.h) */
+        /* (polygon smoothing, sc2_mesh.h) */
         const uint32_t buffer = *recomp_memory_u32(STREAMS + gather.part[0].stream * 12u + 8u);
         uint32_t base;
         Sc2Denser denser;

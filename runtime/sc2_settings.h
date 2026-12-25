@@ -44,7 +44,7 @@ struct Settings {
     int chest_size = 0;     /* (ChestSize) */
     int skin_shading = 0;   /* (SkinShading) */
     int contact_shadows = 0;   /* (ContactShadows) */
-    bool smooth_fighters = false;   /* (sc2_mesh.h) */
+    int smooth_fighters = 0;   /* (sc2_mesh.h) */
     bool full_height = false;   /* (d3d8_adapter.c, sc2_full_height) */
     bool hd_textures = false, texture_dump = false;   /* textures/ and textures-dump/ beside settings.ini */
     bool online_ping = true, online_delay = false, online_hide_names = false;   /* (sc2_online.h) */

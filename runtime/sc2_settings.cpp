@@ -156,9 +156,9 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"contact_shadows", "Graphics", "Contact shadows",
             "The picture darkens softly where things are close together: under a chin or a strap, between an arm and the "
             "body, feet on the ground. Off: as the Xbox draws it.", 0, {"Off", "Soft", "Medium", "Strong"}},
-        {"smooth_fighters", "Graphics", "Smoother fighters",
-            "Each of a fighter's polygons drawn as four and rounded, so shoulders and outlines have no corners. "
-            "Only the picture changes.", 0, {}},
+        {"smooth_fighters", "Graphics", "Polygon smoothing",
+            "The fighters' polygons divided and rounded as they are drawn, so limbs and outlines lose their corners. Medium: "
+            "each as four. High: as sixteen. Only the picture changes.", 0, {"Off", "Medium", "High"}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
         {"health_refill", "Training", "Health refills",
@@ -294,7 +294,7 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "chest_size") settings.chest_size = values[i];
         else if (features[i].name == "skin_shading") settings.skin_shading = values[i];
         else if (features[i].name == "contact_shadows") settings.contact_shadows = values[i];
-        else if (features[i].name == "smooth_fighters") settings.smooth_fighters = values[i] != 0;
+        else if (features[i].name == "smooth_fighters") settings.smooth_fighters = values[i];
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;
         else if (features[i].name == "texture_dump") settings.texture_dump = values[i] != 0;

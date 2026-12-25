@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace {
 
@@ -153,16 +154,31 @@ void Suits(const Sc2Panel &panel, int player, float width, float height)
     /* (from the grid's outer edge inwards, clear of the fighter; with both sides' open they meet in the middle) */
     const bool both = panel.suit_rows[1 - player] != 0u;
     const float edge = both ? 0.005f : -0.27f, x = width * 0.5f + (player == 0 ? edge : -edge) * height * (both ? -1.0f : 1.0f);
-    if (panel.suit_edge[player] != 0u)
-        ImGui::SetNextWindowPos(ImVec2(width * (player == 0 ? 0.015f : 0.985f), height * 0.55f), 0, ImVec2(player == 0 ? 0.0f : 1.0f, 0.5f));
+    /* (in a fight: at the other side's edge, so the fighter whose suits these are stays in view, and mostly see-through) */
+    const bool fight = panel.suit_edge[player] != 0u;
+    if (fight)
+        ImGui::SetNextWindowPos(ImVec2(width * (player == 0 ? 0.985f : 0.015f), height * 0.55f), 0, ImVec2(player == 0 ? 1.0f : 0.0f, 0.5f));
     else ImGui::SetNextWindowPos(ImVec2(x, height * 0.5f), 0, ImVec2((player == 0) == both ? 1.0f : 0.0f, 0.5f));
-    const float wide = ImGui::CalcTextSize("A keep  B put back  X favorite  Y colors").x + ImGui::GetStyle().WindowPadding.x * 2.0f;
+    const float wide = ImGui::CalcTextSize(fight ? "  Carnation (skirt) " : "A keep  B put back  X favorite  Y colors").x + ImGui::GetStyle().WindowPadding.x * 2.0f;
     ImGui::SetNextWindowSizeConstraints(ImVec2(wide, 0.0f), ImVec2(wide, height));
-    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGui::SetNextWindowBgAlpha(fight ? 0.22f : 0.88f);
     char name[32];
     snprintf(name, sizeof name, "sc2-suits-%d", player);
     ImGui::Begin(name, nullptr, kFlags);
-    ImGui::TextColored(gold, "%s", panel.suit_title[player]);
+    /* (a dark edge round the letters where the game shows behind them) */
+    const auto text = [fight](const ImVec4 &colour, const char *before, const char *words) {
+        char line[160];
+        snprintf(line, sizeof line, "%s%s", before, words);
+        if (fight) {
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float d = ImGui::GetFontSize() / 14.0f;
+            const ImVec2 round[] = {ImVec2(-d, 0), ImVec2(d, 0), ImVec2(0, -d), ImVec2(0, d), ImVec2(d, d)};
+            for (const ImVec2 &by : round)
+                ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + by.x, at.y + by.y), IM_COL32(0, 0, 0, 190), line);
+        }
+        ImGui::TextColored(colour, "%s", line);
+    };
+    text(gold, "", panel.suit_title[player]);
     ImGui::Separator();
     for (unsigned i = 0u; i < panel.suit_rows[player]; ++i) {
         const bool at = i == panel.suit_at[player], mark = (panel.suit_marks[player] >> i & 1u) != 0u;
@@ -170,13 +186,22 @@ void Suits(const Sc2Panel &panel, int player, float width, float height)
             const ImVec2 from = ImGui::GetCursorScreenPos();
             const float left = ImGui::GetWindowPos().x, line = ImGui::GetTextLineHeightWithSpacing(), space = ImGui::GetStyle().ItemSpacing.y;
             ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(left, from.y - space * 0.5f),
-                ImVec2(left + ImGui::GetWindowWidth(), from.y + line - space * 0.5f), IM_COL32(200, 60, 40, 235));
+                ImVec2(left + ImGui::GetWindowWidth(), from.y + line - space * 0.5f), IM_COL32(200, 60, 40, fight ? 120 : 235));
         }
-        ImGui::TextColored(at ? ImVec4(1, 1, 1, 1) : dim, "%s%s", mark ? "* " : "  ", panel.suit[player][i]);
+        text(at ? ImVec4(1, 1, 1, 1) : fight ? ImVec4(0.88f, 0.90f, 0.93f, 1) : dim, mark ? "* " : "  ", panel.suit[player][i]);
     }
     ImGui::Separator();
     if (panel.wheel[player]) Wheel(panel, player);
-    ImGui::TextColored(dim, "%s", panel.suit_foot[player]);
+    if (!fight) text(dim, "", panel.suit_foot[player]);
+    /* (in a fight the panel is only as wide as a name: one hint a line) */
+    else for (const char *from = panel.suit_foot[player]; *from != 0;) {
+        const char *const gap = strstr(from, "  ");
+        char hint[SC2_PANEL_TEXT];
+        snprintf(hint, sizeof hint, "%.*s", static_cast<int>(gap != nullptr ? gap - from : strlen(from)), from);
+        text(ImVec4(0.88f, 0.90f, 0.93f, 1), "", hint);
+        if (gap == nullptr) break;
+        for (from = gap; *from == ' ';) ++from;
+    }
     ImGui::End();
 }
 

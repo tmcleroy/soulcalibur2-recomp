@@ -190,7 +190,7 @@ void SetFeatureValue(const std::string &name, int value)
     else if (name == "chest_size") sc2_chest_size = ChestSize(value);
     else if (name == "skin_shading") SkinShading(value, recomp_d3d_skin);
     else if (name == "contact_shadows") recomp_d3d_occlusion = ContactShadows(value);
-    else if (name == "smooth_fighters") sc2_mesh_smooth = value != 0;
+    else if (name == "smooth_fighters") sc2_mesh_smooth = value;
     else if (name == "hd_textures") ApplyTextures(settings_path, value != 0, TexturesDump());
     else if (name == "texture_dump") ApplyTextures(settings_path, TexturesHd(), value != 0);
     else if (name == "shader") SetShader(value);

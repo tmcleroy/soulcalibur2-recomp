@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Smoother fighters (sc2_mesh.h). A new point stands on the middle of an edge and is moved by the edge's two ends alone,
-   by the normals that all points at each end's place share, so triangles that meet stay closed whichever draw they are
+/* Polygon smoothing (sc2_mesh.h). A new point stands on the middle of an edge and is moved by the edge's two ends alone,
+   by the direction the skin has at each end's place (from the posed triangles there: the points' own normals follow the
+   bones and not the bent shape, and left the old corners standing), the same for all points at the place, so triangles that meet stay closed whichever draw they are
    in. Ends whose points' normals part (a plate's rim) keep their edges straight. */
 #include "sc2_mesh.h"
 
@@ -10,9 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MODELS = 32, PLANS = 512, POINT = 32, OF_LATE = 64 };
-#define BOW 0.75f     /* how far toward the ends' tangent planes */
-#define MOST 0.12f    /* of the edge's length, the farthest a point is moved */
+enum { MODELS = 32, PLANS = 512, POINT = 32, OF_LATE = 64, DRAWS = 256 };
+#define BOW 0.5f      /* how far toward the ends' tangent planes: half is a circle's arc */
+#define MOST 0.15f    /* of the edge's length, the farthest a point is moved */
+#define NEAR 0.014f   /* closer than this (about 14 mm) two sheets lie on each other */
+enum { UNDER = 1, OVER = 2 };
+#define AGREE 0.5f    /* the cosine past which the triangles' direction is not believed over the points' own */
 #define CREASE 0.6f   /* the cosine past which normals at one place part */
 
 typedef struct {
@@ -22,9 +26,15 @@ typedef struct {
     float (*normal)[3];     /* by place: the normal shared, 0 where they part */
     unsigned normals_at;
     uint32_t normals_of;    /* the buffer the normals are of */
+    uint32_t (*triangles)[3];                   /* by place, those of the draws seen so far */
+    uint8_t *layer;         /* by place: UNDER another sheet, OVER one */
+    uint32_t layered;       /* how many triangles that was found with */
+    uint32_t gathered, room, draws_seen;
+    uint64_t draws[DRAWS];
 } Model;
-typedef struct {
+typedef struct Plan {
     uint64_t key;
+    struct Plan *finer;     /* this one's triangles divided once more; its points follow these */
     uint32_t added, index_count, from;
     uint16_t (*edges)[2], *indices;
     unsigned used;
@@ -49,6 +59,8 @@ void sc2_mesh_posed(uint32_t model, uint32_t count, const uint32_t buffers[2], u
     if (m->model != model || m->count != count || m->signature != signature || m->buffers[0] != a || m->buffers[1] != b) {
         free(m->place);
         free(m->normal);
+        free(m->triangles);
+        free(m->layer);
         memset(m, 0, sizeof *m);
         m->model = model;
         m->count = count;
@@ -123,30 +135,179 @@ static void share_normals(Model *m, const uint8_t *points)
         const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
         if (!(n[0] * s[0] + n[1] * s[1] + n[2] * s[2] >= CREASE * l) || !(l > 1e-6f)) s[0] = s[1] = s[2] = 0.0f;
     }
+    if (m->gathered == 0u) return;
+    /* The triangles' own direction at each place, each by its corner there (Max's weights: exact on a ball) */
+    float (*const sum)[3] = calloc(m->count, sizeof *sum);
+    if (sum == NULL) return;
+    for (uint32_t t = 0u; t < m->gathered; ++t) {
+        const uint32_t *const v = m->triangles[t];
+        const float *at[3];
+        for (int k = 0; k < 3; ++k) at[k] = (const float *)(const void *)(points + (size_t)v[k] * POINT);
+        float e[3][3], l[3];
+        for (int k = 0; k < 3; ++k) {
+            for (int c = 0; c < 3; ++c) e[k][c] = at[(k + 1) % 3][c] - at[k][c];
+            l[k] = e[k][0] * e[k][0] + e[k][1] * e[k][1] + e[k][2] * e[k][2];
+        }
+        float n[3] = {e[0][1] * e[1][2] - e[0][2] * e[1][1], e[0][2] * e[1][0] - e[0][0] * e[1][2], e[0][0] * e[1][1] - e[0][1] * e[1][0]};
+        if (!(l[0] > 1e-12f && l[1] > 1e-12f && l[2] > 1e-12f)) continue;
+        /* (which way it faces: as its points say, some are wound the other way) */
+        const float *const a = m->normal[v[0]], *const b = m->normal[v[1]], *const d = m->normal[v[2]];
+        const float side = n[0] * (a[0] + b[0] + d[0]) + n[1] * (a[1] + b[1] + d[1]) + n[2] * (a[2] + b[2] + d[2]);
+        for (int k = 0; k < 3; ++k) {
+            const float by = (side < 0.0f ? -1.0f : 1.0f) / (l[k] * l[(k + 2) % 3]);
+            for (int c = 0; c < 3; ++c) sum[v[k]][c] += by * n[c];
+        }
+    }
+    for (uint32_t i = 0u; i < m->count; ++i) {
+        const float *const g = sum[i], l = sqrtf(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+        float *const n = m->normal[i];
+        if (l > 1e-6f && isfinite(l) && g[0] * n[0] + g[1] * n[1] + g[2] * n[2] >= AGREE * l)
+            for (int c = 0; c < 3; ++c) n[c] = g[c] / l;
+    }
+    free(sum);
 }
 
-/* The edges and triangles of one draw, kept: they stay the same from frame to frame. */
-static Plan *plan_of(const uint16_t *indices, uint32_t index_count, bool strip, uint32_t count)
+/* From p to the nearest place on a triangle */
+static void to_triangle(const float *p, const float *a, const float *b, const float *c, float out[3])
 {
-    uint64_t key = 0xcbf29ce484222325ull ^ index_count ^ (uint64_t)count << 32 ^ (strip ? 1ull << 63 : 0ull);
-    uint32_t i = 0u;
-    for (; i + 4u <= index_count; i += 4u) {
-        uint64_t four;
-        memcpy(&four, indices + i, 8u);
-        key = (key ^ four) * 0x9e3779b97f4a7c15ull;
-        key ^= key >> 32;
+    float ab[3], ac[3], ap[3], d1 = 0.0f, d2 = 0.0f, bb = 0.0f, cc = 0.0f, bc = 0.0f;
+    for (int k = 0; k < 3; ++k) {
+        ab[k] = b[k] - a[k], ac[k] = c[k] - a[k], ap[k] = p[k] - a[k];
+        d1 += ab[k] * ap[k], d2 += ac[k] * ap[k], bb += ab[k] * ab[k], cc += ac[k] * ac[k], bc += ab[k] * ac[k];
     }
-    for (; i < index_count; ++i) key = (key ^ indices[i]) * 0x9e3779b97f4a7c15ull, key ^= key >> 32;
-    key |= 1u;
-    Plan *to = &plans[(key >> 8) % PLANS];
-    for (unsigned way = 0u; way < 8u; ++way) {
-        Plan *const p = &plans[((key >> 8) + way) % PLANS];
-        if (p->key == key) { p->used = ++uses; return p; }
-        if (uses - p->used > uses - to->used || (p->key == 0u && to->key != 0u)) to = p;
+    const float whole = bb * cc - bc * bc;
+    float u = whole > 1e-18f ? (cc * d1 - bc * d2) / whole : -1.0f, v = whole > 1e-18f ? (bb * d2 - bc * d1) / whole : -1.0f;
+    if (u < 0.0f || v < 0.0f || u + v > 1.0f) {
+        /* the nearest of its three sides */
+        float best = 1e30f;
+        for (int side = 0; side < 3; ++side) {
+            const float su = side == 1 ? 1.0f : 0.0f, sv = side == 2 ? 1.0f : 0.0f;                /* from a, b, c */
+            const float eu = side == 0 ? 1.0f : side == 1 ? -1.0f : 0.0f, ev = side == 1 ? 1.0f : side == 2 ? -1.0f : 0.0f;
+            float at = 0.0f, l = 0.0f, far = 0.0f;
+            for (int k = 0; k < 3; ++k) {
+                const float e = eu * ab[k] + ev * ac[k];
+                at += e * (ap[k] - su * ab[k] - sv * ac[k]);
+                l += e * e;
+            }
+            at = l > 0.0f ? at / l : 0.0f;
+            at = at < 0.0f ? 0.0f : at > 1.0f ? 1.0f : at;
+            const float tu = su + at * eu, tv = sv + at * ev;
+            for (int k = 0; k < 3; ++k) { const float o = tu * ab[k] + tv * ac[k] - ap[k]; far += o * o; }
+            if (far < best) { best = far; u = tu; v = tv; }
+        }
     }
-    free(to->edges);
-    free(to->indices);
-    memset(to, 0, sizeof *to);
+    for (int k = 0; k < 3; ++k) out[k] = u * ab[k] + v * ac[k] - ap[k];
+}
+
+static uint32_t root_of(uint32_t *up, uint32_t i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
+
+/* Which places lie under another sheet and which over one: skin under cloth was fitted with its flat triangles, and
+   bowed out it would come through. Found once for the triangles known, not every frame. */
+static void find_layers(Model *m, const uint8_t *points)
+{
+    enum { CELLS = 1 << 14 };
+    m->layered = m->gathered;
+    if (m->layer == NULL) m->layer = malloc(m->count);
+    uint32_t *const up = malloc(m->count * sizeof *up), *const head = calloc(CELLS, sizeof *head);
+    uint32_t (*list)[2] = NULL, used = 1u, room = 0u;   /* triangle, next */
+    if (m->layer == NULL || up == NULL || head == NULL) goto done;
+    memset(m->layer, 0, m->count);
+    for (uint32_t i = 0u; i < m->count; ++i) up[i] = i;
+    for (uint32_t t = 0u; t < m->gathered; ++t)
+        for (int k = 1; k < 3; ++k) up[root_of(up, m->triangles[t][k])] = root_of(up, m->triangles[t][0]);
+#define AT(i) ((const float *)(const void *)(points + (size_t)(i) * POINT))
+#define CELL(x, y, z) (mix((uint32_t)(x) * 73856093u ^ (uint32_t)(y) * 19349663u ^ (uint32_t)(z) * 83492791u) & (CELLS - 1u))
+    const float size = 0.03f;
+    for (uint32_t t = 0u; t < m->gathered; ++t) {
+        int lo[3], hi[3];
+        bool sound = true;
+        for (int c = 0; c < 3; ++c) {
+            float a = 1e30f, b = -1e30f;
+            for (int k = 0; k < 3; ++k) { const float x = AT(m->triangles[t][k])[c]; a = x < a ? x : a; b = x > b ? x : b; }
+            if (!(b - a < 0.4f) || !(fabsf(a) < 1e5f)) { sound = false; break; }
+            lo[c] = (int)floorf((a - NEAR) / size);
+            hi[c] = (int)floorf((b + NEAR) / size);
+        }
+        if (!sound) continue;
+        for (int x = lo[0]; x <= hi[0]; ++x) for (int y = lo[1]; y <= hi[1]; ++y) for (int z = lo[2]; z <= hi[2]; ++z) {
+            if (used >= room) {
+                room = room != 0u ? room * 2u : 65536u;
+                void *const grown = room <= 1u << 22 ? realloc(list, (size_t)room * sizeof *list) : NULL;
+                if (grown == NULL) goto done;
+                list = grown;
+            }
+            const uint32_t h = CELL(x, y, z);
+            list[used][0] = t;
+            list[used][1] = head[h];
+            head[h] = used++;
+        }
+    }
+    for (uint32_t i = 0u; i < m->count; ++i) {
+        const float *const n = m->normal[i], *const p = AT(i);
+        if (m->place[i] != i || (n[0] == 0.0f && n[1] == 0.0f && n[2] == 0.0f)) continue;
+        if (!(fabsf(p[0]) < 1e5f && fabsf(p[1]) < 1e5f && fabsf(p[2]) < 1e5f)) continue;
+        const uint32_t own = root_of(up, i);
+        for (uint32_t e = head[CELL((int)floorf(p[0] / size), (int)floorf(p[1] / size), (int)floorf(p[2] / size))]; e != 0u; e = list[e][1]) {
+            const uint32_t *const v = m->triangles[list[e][0]];
+            if (root_of(up, v[0]) == own) continue;
+            float o[3];
+            to_triangle(p, AT(v[0]), AT(v[1]), AT(v[2]), o);
+            const float far = sqrtf(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]), out = o[0] * n[0] + o[1] * n[1] + o[2] * n[2];
+            if (!(far < NEAR && fabsf(out) > 0.5f * far)) continue;
+            m->layer[i] |= out > 0.0f ? UNDER : OVER;
+            /* (a strap crosses the middle of a large triangle whose own points are far from it) */
+            if (out < 0.0f) for (int k = 0; k < 3; ++k) m->layer[v[k]] |= UNDER;
+        }
+    }
+#undef CELL
+#undef AT
+done:
+    free(up);
+    free(head);
+    free(list);
+}
+
+/* A draw's triangles are added the first time it is seen. They count from the next posing on, so that all draws of one
+   posing go by the same directions. */
+static void gather(Model *m, const Plan *plan, uint32_t first, uint32_t count)
+{
+    const uint64_t key = plan->key ^ (uint64_t)first << 20;
+    for (uint32_t i = 0u; i < m->draws_seen; ++i) if (m->draws[i] == key) return;
+    if (m->draws_seen == DRAWS) return;
+    /* (a plan's triangles are fours: the corners' three, then the middle one) */
+    const uint32_t more = plan->index_count / 12u;
+    if (m->gathered + more > m->room) {
+        const uint32_t room = (m->gathered + more) * 2u;
+        void *const grown = realloc(m->triangles, (size_t)room * sizeof *m->triangles);
+        if (grown == NULL) return;
+        m->triangles = grown;
+        m->room = room;
+    }
+    m->draws[m->draws_seen++] = key;
+    for (uint32_t t = 0u; t < more; ++t) {
+        const uint16_t *const four = plan->indices + 12u * t;
+        if (four[0] >= count || four[4] >= count || four[8] >= count) continue;
+        uint32_t *const v = m->triangles[m->gathered];
+        v[0] = m->place[first + four[0]];
+        v[1] = m->place[first + four[4]];
+        v[2] = m->place[first + four[8]];
+        if (v[0] != v[1] && v[1] != v[2] && v[2] != v[0]) ++m->gathered;
+    }
+}
+
+static void let_go(Plan *p)
+{
+    if (p->finer != NULL) {
+        let_go(p->finer);
+        free(p->finer);
+    }
+    free(p->edges);
+    free(p->indices);
+    memset(p, 0, sizeof *p);
+}
+
+static bool divide(Plan *to, const uint16_t *indices, uint32_t index_count, bool strip, uint32_t count)
+{
     const uint32_t triangles = strip ? index_count - 2u : index_count / 3u;
     uint32_t size = 1u;
     while (size < triangles * 6u) size *= 2u;
@@ -155,13 +316,9 @@ static Plan *plan_of(const uint16_t *indices, uint32_t index_count, bool strip, 
     to->indices = malloc((size_t)triangles * 12u * sizeof *to->indices);
     if (table == NULL || to->edges == NULL || to->indices == NULL) {
         free(table);
-        free(to->edges);
-        free(to->indices);
-        memset(to, 0, sizeof *to);
-        return NULL;
+        let_go(to);
+        return false;
     }
-    to->key = key;   /* (kept too when there is no room for its points: `added` 0) */
-    to->used = ++uses;
     bool room = true;
     for (uint32_t t = 0u; t < triangles && room; ++t) {
         uint16_t v[3], e[3];
@@ -189,7 +346,43 @@ static Plan *plan_of(const uint16_t *indices, uint32_t index_count, bool strip, 
     }
     if (!room) to->added = 0u;
     free(table);
+    return true;
+}
+
+/* The edges and triangles of one draw, kept: they stay the same from frame to frame. */
+static Plan *plan_of(const uint16_t *indices, uint32_t index_count, bool strip, uint32_t count)
+{
+    uint64_t key = 0xcbf29ce484222325ull ^ index_count ^ (uint64_t)count << 32 ^ (strip ? 1ull << 63 : 0ull);
+    uint32_t i = 0u;
+    for (; i + 4u <= index_count; i += 4u) {
+        uint64_t four;
+        memcpy(&four, indices + i, 8u);
+        key = (key ^ four) * 0x9e3779b97f4a7c15ull;
+        key ^= key >> 32;
+    }
+    for (; i < index_count; ++i) key = (key ^ indices[i]) * 0x9e3779b97f4a7c15ull, key ^= key >> 32;
+    key |= 1u;
+    Plan *to = &plans[(key >> 8) % PLANS];
+    for (unsigned way = 0u; way < 8u; ++way) {
+        Plan *const p = &plans[((key >> 8) + way) % PLANS];
+        if (p->key == key) { p->used = ++uses; return p; }
+        if (uses - p->used > uses - to->used || (p->key == 0u && to->key != 0u)) to = p;
+    }
+    let_go(to);
+    if (!divide(to, indices, index_count, strip, count)) return NULL;
+    to->key = key;   /* (kept too when there is no room for its points: `added` 0) */
+    to->used = ++uses;
     return to;
+}
+
+/* The same divided again, or NULL: made when first asked for */
+static const Plan *finer_of(Plan *plan, uint32_t count)
+{
+    if (plan->finer == NULL) {
+        plan->finer = calloc(1u, sizeof *plan->finer);
+        if (plan->finer != NULL && !divide(plan->finer, plan->indices, plan->index_count, false, count + plan->added)) return NULL;
+    }
+    return plan->finer != NULL && plan->finer->added != 0u ? plan->finer : NULL;
 }
 
 bool sc2_mesh_denser(uint32_t buffer, uint32_t first, const uint8_t *points, uint32_t count, uint32_t stride, bool colour,
@@ -207,29 +400,41 @@ bool sc2_mesh_denser(uint32_t buffer, uint32_t first, const uint8_t *points, uin
     if (posed == NULL || (m->place == NULL && !find_places(m, posed))) return false;
     if (m->normals_at != m->at || m->normals_of != start) {
         share_normals(m, posed);
+        if (m->layered != m->gathered) find_layers(m, posed);
         m->normals_at = m->at;
         m->normals_of = start;
     }
-    const Plan *const plan = plan_of(indices, index_count, strip, count);
+    Plan *const plan = plan_of(indices, index_count, strip, count);
     if (plan == NULL || plan->added == 0u) return false;
-    out->count = count + plan->added;
-    out->index_count = plan->index_count;
+    gather(m, plan, first, count);
+    const Plan *const finer = sc2_mesh_smooth > 1 ? finer_of(plan, count) : NULL, *const last = finer != NULL ? finer : plan;
+    const uint32_t first_added = plan->added;
+    out->count = count + first_added + (finer != NULL ? finer->added : 0u);
+    out->index_count = last->index_count;
     out->points = malloc((size_t)out->count * stride);
     out->indices = malloc((size_t)out->index_count * sizeof *out->indices);
-    if (out->points == NULL || out->indices == NULL) {
+    /* (each point's shared normal: a new one's is its ends' together, straight if either end's is) */
+    float (*const shared)[3] = malloc((size_t)out->count * sizeof *shared);
+    uint8_t *const layer = calloc(out->count, 1u);
+    if (out->points == NULL || out->indices == NULL || shared == NULL || layer == NULL) {
+        free(shared);
+        free(layer);
         free(out->points);
         free(out->indices);
         return false;
     }
     memcpy(out->points, points, (size_t)count * stride);
-    memcpy(out->indices, plan->indices, (size_t)plan->index_count * sizeof *out->indices);
+    memcpy(out->indices, last->indices, (size_t)last->index_count * sizeof *out->indices);
     const uint32_t *const place = m->place + first;
+    for (uint32_t i = 0u; i < count; ++i) memcpy(shared[i], m->normal[place[i]], sizeof shared[i]);
+    if (m->layer != NULL) for (uint32_t i = 0u; i < count; ++i) layer[i] = m->layer[place[i]];
     const uint32_t floats = (stride - 24u - (colour ? 4u : 0u)) / 4u, floats_at = colour ? 28u : 24u;
     uint8_t *to = out->points + (size_t)count * stride;
-    for (uint32_t i = 0u; i < plan->added; ++i, to += stride) {
-        const uint8_t *const a = points + (size_t)plan->edges[i][0] * stride, *const b = points + (size_t)plan->edges[i][1] * stride;
+    for (uint32_t i = 0u; i < out->count - count; ++i, to += stride) {
+        const uint16_t *const edge = i < first_added ? plan->edges[i] : finer->edges[i - first_added];
+        const uint8_t *const a = out->points + (size_t)edge[0] * stride, *const b = out->points + (size_t)edge[1] * stride;
         const float *const pa = (const float *)(const void *)a, *const pb = (const float *)(const void *)b;
-        const float *const na = m->normal[place[plan->edges[i][0]]], *const nb = m->normal[place[plan->edges[i][1]]];
+        const float *const na = shared[edge[0]], *const nb = shared[edge[1]];
         float *const p = (float *)(void *)to;
         const float d[3] = {pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]};
         const float length = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -242,7 +447,13 @@ bool sc2_mesh_denser(uint32_t buffer, uint32_t first, const uint8_t *points, uin
         }
         far = sqrtf(far);
         const bool both = na[0] * na[0] + na[1] * na[1] + na[2] * na[2] > 0.0f && nb[0] * nb[0] + nb[1] * nb[1] + nb[2] * nb[2] > 0.0f;
-        const float by = !both || !isfinite(far) ? 0.0f : far > MOST * length ? MOST * length / far : 1.0f;
+        float *const ns = shared[count + i];
+        const float s[3] = {na[0] + nb[0], na[1] + nb[1], na[2] + nb[2]}, ls = sqrtf(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+        for (int c = 0; c < 3; ++c) ns[c] = both && ls > 1e-6f ? s[c] / ls : 0.0f;
+        /* (under another sheet: as it was fitted; over one: outward only) */
+        const uint8_t lies = layer[count + i] = layer[edge[0]] | layer[edge[1]];
+        const bool stay = (lies & UNDER) != 0 || ((lies & OVER) != 0 && move[0] * s[0] + move[1] * s[1] + move[2] * s[2] < 0.0f);
+        const float by = !both || stay || !isfinite(far) ? 0.0f : far > MOST * length ? MOST * length / far : 1.0f;
         for (int c = 0; c < 3; ++c) p[c] = 0.5f * (pa[c] + pb[c]) + (by != 0.0f ? by * move[c] : 0.0f);
         float n[3] = {pa[3] + pb[3], pa[4] + pb[4], pa[5] + pb[5]};
         const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
@@ -252,5 +463,7 @@ bool sc2_mesh_denser(uint32_t buffer, uint32_t first, const uint8_t *points, uin
         float *const f = (float *)(void *)(to + floats_at);
         for (uint32_t c = 0u; c < floats; ++c) f[c] = 0.5f * (fa[c] + fb[c]);
     }
+    free(shared);
+    free(layer);
     return true;
 }

@@ -2,7 +2,7 @@
 #ifndef SC2_MESH_H
 #define SC2_MESH_H
 
-/* Smoother fighters: as a fighter's model is drawn each of its triangles becomes four, the new points bowed out along the
+/* Polygon smoothing: as a fighter's model is drawn each of its triangles becomes four, or sixteen, the new points bowed out along the
    points' normals (Phong tessellation), so outlines and shoulders are round instead of cornered. Only the picture. */
 
 #include <stdbool.h>
@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-/* 0 off, 1 each triangle as four */
+/* 0 off, 1 each triangle as four, 2 as sixteen (a draw past 65,535 points then: as four) */
 extern int sc2_mesh_smooth;
 
 /* A model was just posed: its points' number and two buffers (32 bytes a point: place, normal), and a number that
