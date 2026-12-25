@@ -1216,6 +1216,24 @@ static void costume_is(void)
    which), 32 bytes a point, from the joint matrices at *0x38C668. A suit's skin is evened out over the shoulders and
    its straps pulled tight right after (sc2_straps.c). */
 extern void sub_00023C30(void);
+static uint32_t posed_with[12];   /* (the matrices of the models posed last) */
+/* (test pictures, free_camera_adapter.c) Where a joint of the fighter standing at `by` is, in the world, and which way the front
+   of the chest is turned (its own second axis). */
+int sc2_joint_at(const float *by, int joint, float *at, float *front)
+{
+    float best = 1.0f;
+    for (int i = 0; i < 12; ++i) {
+        const float *const m = posed_with[i] != 0u ? (const float *)(const void *)recomp_memory_ram(posed_with[i], 256u * 64u) : NULL;
+        if (m == NULL || joint < 0 || joint >= 256) continue;
+        const float d = fabsf(m[12] - by[0]) + fabsf(m[14] - by[2]);
+        if (!(d < best)) continue;
+        best = d;
+        memcpy(at, m + 16 * joint + 12, 12);
+        front[0] = m[16 + 4];
+        front[1] = m[16 + 6];
+    }
+    return best < 1.0f;
+}
 static void skin_pose(void)
 {
     enum { HEADER = 0x1c };
@@ -1224,34 +1242,48 @@ static void skin_pose(void)
     const uint8_t *smooth = recomp_memory_ram(model + HEADER, SC2_STRAP_HEADER);
     const size_t smooth_size = smooth != NULL ? sc2_smooth_size(smooth) : 0u;
     if (smooth_size != 0u) smooth = recomp_memory_ram(model + HEADER, smooth_size);
-    uint32_t at = model + HEADER + (uint32_t)smooth_size;
+    const uint8_t *wrap = recomp_memory_ram(model + HEADER + (uint32_t)smooth_size, SC2_STRAP_HEADER);
+    const size_t wrap_size = wrap != NULL ? sc2_wrap_size(wrap) : 0u;
+    if (wrap_size != 0u) wrap = recomp_memory_ram(model + HEADER + (uint32_t)smooth_size, wrap_size);
+    uint32_t at = model + HEADER + (uint32_t)(smooth_size + wrap_size);
     const uint8_t *block = recomp_memory_ram(at, SC2_STRAP_HEADER);
     size_t size = block != NULL ? sc2_strap_size(block) : 0u;
     if (size == 0u && block != NULL) size = sc2_tassel_size(block);   /* (a suit may have a fringe and no strap) */
     const uint32_t bones = *recomp_memory_u32(0x0038c668u);
+    static unsigned poses;
+    for (int i = 0; i < 12; ++i) if (posed_with[i] == bones) posed_with[i] = 0u;
+    posed_with[poses++ % 12u] = bones;
     const int *chest = NULL;
     for (int i = 0; i < 4 && sc2_chest_size != 1.0f && !sc2_net_live; ++i)
         if (chests[i].matrices == bones && bones != 0u && chests[i].joints[0] >= 0 && chests[i].joints[1] >= 0 &&
             swings - chests[i].moved < 600u) chest = chests[i].joints;
-    if ((size + smooth_size == 0u || smooth == NULL) && chest == NULL) return;
+    if ((size + smooth_size + wrap_size == 0u || smooth == NULL) && chest == NULL) return;
     uint32_t count = 0u;
     for (uint32_t i = 0; i < 4u; ++i) count += *recomp_memory_u32(model + 4u * i);
     const uint32_t which = *recomp_memory_u32(0x0038c4b4u);
     if (which > 1u || count > 65535u) return;
     uint8_t *const points = recomp_memory_ram(*recomp_memory_u32(model + 0x14u + 4u * which), (size_t)count * 32u);
     if (points == NULL) return;
-    /* SC2_POSE_DUMP=<file>: the joints' matrices of every frame posed (for the suit maker's tests) */
+    /* SC2_POSE_DUMP=<file> (the suit maker's tests): for every model posed that has a block, "POSE", the matrices' address,
+       points, 256 joint matrices; for the 24 after the first SC2_POSE_DUMP_POINTS its points too, as the bones alone put them
+       and in the end */
     static FILE *dump;
-    static int asked;
+    static int asked, calls, from = -1;
     if (!asked) {
         const char *const name = getenv("SC2_POSE_DUMP");
         asked = 1;
+        if (getenv("SC2_POSE_DUMP_POINTS") != NULL) from = atoi(getenv("SC2_POSE_DUMP_POINTS"));
         if (name != NULL) dump = fopen(name, "wb");
     }
+    const bool whole = dump != NULL && from >= 0 && ++calls > from && calls <= from + 24;
     if (dump != NULL) {
-        const uint8_t *const joints = recomp_memory_ram(*recomp_memory_u32(0x0038c668u), 192u * 64u);
-        if (joints != NULL) fwrite(joints, 64u, 192u, dump);
-        fflush(dump);
+        const uint8_t *const joints = recomp_memory_ram(bones, 256u * 64u);
+        const uint32_t head[4] = {0x45534f50u, bones, count, (uint32_t)whole};
+        if (joints != NULL) {
+            fwrite(head, 4u, 4u, dump);
+            fwrite(joints, 64u, 256u, dump);
+            if (whole) fwrite(points, 32u, count, dump);
+        }
     }
     if (chest != NULL) {
         const uint32_t per[4] = {*recomp_memory_u32(model), *recomp_memory_u32(model + 4u), *recomp_memory_u32(model + 8u),
@@ -1261,8 +1293,9 @@ static void skin_pose(void)
         const uint8_t *influences = recomp_memory_ram(table, room);
         if (influences != NULL && points_at != 0u) sc2_chest_resize(influences, room, per, chest, sc2_chest_size, points);
     }
-    if (size + smooth_size == 0u || smooth == NULL) return;
+    if (size + smooth_size + wrap_size == 0u || smooth == NULL) return;
     if (smooth_size != 0u) sc2_smooth_skin(smooth, points, count);
+    if (wrap_size != 0u && wrap != NULL) sc2_wrap_cloth(wrap, points, count);
     for (int straps = 0; size != 0u && straps < 8; ++straps) {   /* one block after another, each filled up to 4 bytes */
         block = recomp_memory_ram(at, size);
         if (block == NULL) return;
@@ -1280,6 +1313,10 @@ static void skin_pose(void)
         at += (uint32_t)((size + 3u) & ~(size_t)3u);
         block = recomp_memory_ram(at, SC2_STRAP_HEADER);
         size = block != NULL ? sc2_tassel_size(block) : 0u;
+    }
+    if (dump != NULL) {
+        if (whole) fwrite(points, 32u, count, dump);
+        fflush(dump);
     }
     sc2_fit_colour(model, points, count);
 }

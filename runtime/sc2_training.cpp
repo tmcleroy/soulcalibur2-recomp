@@ -787,6 +787,7 @@ void ApplyTraining(uint32_t)
         panel.suit_at[p] = static_cast<unsigned>(list.at);
         std::snprintf(panel.suit_title[p], SC2_PANEL_TEXT, "%s", list.title.c_str());
         std::snprintf(panel.suit_foot[p], SC2_PANEL_TEXT, "%s", list.foot.c_str());
+        panel.suit_edge[p] = list.edge ? 1u : 0u;
         panel.wheel[p] = list.wheel;
         panel.wheel_x[p] = list.x;
         panel.wheel_y[p] = list.y;

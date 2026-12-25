@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+extern int sc2_suits_browsing(void); /* (sc2_suits.cpp) */
 
 /* Free camera: RECOMP_FREE_CAMERA=1 lets ` (backquote) or clicking the right
    stick take the game's camera and fly it. The flying itself is
@@ -263,7 +264,7 @@ static void capture(uint32_t port, RecompInputGamepad *g, uint16_t stick_clicks)
     else if (any_pad) state.controller_hints = 1;
 #define KEY(name) recomp_input_host_key(RECOMP_INPUT_HOST_KEY_##name)
 
-    const bool r3_press = r3 && !state.r3_held;
+    const bool r3_press = r3 && !state.r3_held && !(sc2_suits_browsing() && !state.active);
     state.r3_held = r3;
     /* (F1 is the game's menu here, so only ` and the right stick's click.) */
     const bool toggle_keys = KEY(GRAVE);
@@ -403,6 +404,46 @@ static void store(uint32_t object, const float eye[3], const float target[3], fl
 /* Test hook (pictures): RECOMP_FREE_CAMERA_ORBIT=degrees,distance,height,
    look_height[,degrees_per_second] puts the camera on a circle round the two
    fighters' midpoint, looking at the midpoint raised by look_height. */
+/* RECOMP_FREE_CAMERA_SHOTS="degrees,distance,height,look_height[,joint];..." (heights
+   from the joint, when one is given) takes a screenshot of each in turn instead (into
+   RECOMP_SCREENSHOT_DIR), the game stopped; RECOMP_FREE_CAMERA_SHOTS_POSES=N[,FRAMES]: all of them N times, the game going on
+   FRAMES (45) frames in between. "SHOTS DONE" is printed after the last. */
+static int shot_joint = -1;
+extern int sc2_joint_at(const float *by, int joint, float *at, float *front); /* (sc2_hooks.c) */
+static bool next_shot(float *a, float *distance, float *height, float *look)
+{
+    enum { HOLD = 8 };
+    static const char *all, *at;
+    static int step = -1, poses = 1, between = 45, run;
+    if (step < 0) {
+        const char *const p = getenv("RECOMP_FREE_CAMERA_SHOTS_POSES");
+        at = all = getenv("RECOMP_FREE_CAMERA_SHOTS");
+        if (p) sscanf(p, "%d,%d", &poses, &between);
+        step = 0;
+    }
+    if (!all || !at) return false;
+    if (run > 0) {   /* (between two poses) */
+        if (--run == 0) recomp_scene_freeze_set(true);
+        return true;
+    }
+    shot_joint = -1;
+    if (sscanf(at, "%f,%f,%f,%f,%d", a, distance, height, look, &shot_joint) < 4) { at = NULL; return true; }
+    if (++step == HOLD - 2) recomp_screenshot_request();
+    if (step < HOLD) return true;
+    step = 0;
+    const char *const next = strchr(at, ';');
+    if (next) { at = next + 1; return true; }
+    if (--poses > 0) {
+        at = all;
+        run = between;
+        recomp_scene_freeze_set(false);
+        return true;
+    }
+    at = NULL;
+    fprintf(stderr, "recomp free camera: SHOTS DONE\n");
+    return true;
+}
+
 static void orbit_test(float seconds)
 {
     static int have = -1;
@@ -422,7 +463,12 @@ static void orbit_test(float seconds)
     if (one && (*one == '0' || *one == '1')) memcpy(m, p[*one - '0'], sizeof m);
     if (!isfinite(m[0]) || !isfinite(m[1]) || !isfinite(m[2])) return;
     a += spin * seconds;
-    const float r = a * (TURN / 360.0f);
+    next_shot(&a, &distance, &height, &look);
+    float joint[3], front[2], r = a * (TURN / 360.0f);
+    if (shot_joint >= 0 && one && sc2_joint_at(p[*one == '1'], shot_joint, joint, front)) {   /* (then degrees from straight ahead of her) */
+        memcpy(m, joint, sizeof m);
+        r += atan2f(front[1], front[0]);
+    }
     state.camera.position[0] = m[0] + cosf(r) * distance;
     state.camera.position[1] = m[1] + height;
     state.camera.position[2] = m[2] + sinf(r) * distance;

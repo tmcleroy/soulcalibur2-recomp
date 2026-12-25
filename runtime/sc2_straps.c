@@ -382,6 +382,50 @@ void sc2_smooth_skin(const uint8_t *block, uint8_t *vertices, uint32_t count)
     }
 }
 
+/* Cloth lying on the skin goes with the very spot of the skin it lies on, at its own height over it: posed by bones of its own it
+   creased where the smoothed skin no longer does, and went under it at the collarbone. A bow is all on one spot, so it keeps its shape.
+   The block: "XSWRAP01", u32 vertices, 20 spare bytes; then a Wrapped for each: the skin triangle's corners (vertices of the model),
+   where on it, how much the vertex goes with it, and its place and normal from there (along the first side, across, out). */
+enum { WRAP_HEADER = 32, MAX_WRAPPED = 32768 };
+typedef struct { uint32_t vertex; uint16_t corner[3], spare; float w[2], share, place[3], normal[3]; } Wrapped;
+
+size_t sc2_wrap_size(const uint8_t *block)
+{
+    uint32_t n;
+    if (memcmp(block, "XSWRAP01", 8) != 0) return 0u;
+    memcpy(&n, block + 8, 4);
+    return n > 0 && n <= MAX_WRAPPED ? WRAP_HEADER + sizeof(Wrapped) * (size_t)n : 0u;
+}
+
+void sc2_wrap_cloth(const uint8_t *block, uint8_t *vertices, uint32_t count)
+{
+    uint32_t bound;
+    if (sc2_wrap_size(block) == 0u) return;
+    memcpy(&bound, block + 8, 4);
+    for (uint32_t i = 0; i < bound; ++i) {
+        Wrapped b;
+        float c[3][8], q[8], at[3], f[3][3], n[3] = {0, 0, 0};
+        memcpy(&b, block + WRAP_HEADER + sizeof b * i, sizeof b);
+        if (b.vertex >= count || b.corner[0] >= count || b.corner[1] >= count || b.corner[2] >= count) continue;
+        for (int k = 0; k < 3; ++k) memcpy(c[k], vertices + 32u * b.corner[k], 32);
+        const float w[3] = {1.0f - b.w[0] - b.w[1], b.w[0], b.w[1]};
+        for (int k = 0; k < 3; ++k) {
+            at[k] = w[0] * c[0][k] + w[1] * c[1][k] + w[2] * c[2][k];
+            f[2][k] = w[0] * c[0][4 + k] + w[1] * c[1][4 + k] + w[2] * c[2][4 + k];
+        }
+        if (!isfinite(at[0] + at[1] + at[2]) || !unit(f[2])) continue;
+        sub(c[1], c[0], f[0]);
+        const float d = dot(f[0], f[2]);
+        for (int k = 0; k < 3; ++k) f[0][k] -= d * f[2][k];
+        if (!unit(f[0])) continue;
+        cross(f[2], f[0], f[1]);
+        for (int a = 0; a < 3; ++a) for (int k = 0; k < 3; ++k) { at[k] += b.place[a] * f[a][k]; n[k] += b.normal[a] * f[a][k]; }
+        memcpy(q, vertices + 32u * b.vertex, sizeof q);
+        for (int k = 0; k < 3; ++k) { q[k] += b.share * (at[k] - q[k]); q[4 + k] += b.share * (n[k] - q[4 + k]); }
+        if (unit(q + 4)) memcpy(vertices + 32u * b.vertex, q, sizeof q);
+    }
+}
+
 /* Chest size. The two swinging joints say where the chest is (each carries the points round its middle a little) and which
    joints are the trunk's there. How far a point moves then hangs on where it is alone, never on its own weights: skin and
    cloth in one place move alike, so what lay over the skin still does, at any size. Arms and hands that pass there, on
@@ -488,7 +532,8 @@ typedef struct { uint16_t vertex, strand; float down; } Hung;
 static struct { uint32_t key, tick, used; bool started; float now[STRANDS][POINTS][3], was[STRANDS][POINTS][3]; } fringes[FRINGES];
 
 /* A skirt, "XSTASL02": the same, but the strands are evenly round it from waist to hem and each vertex lies between two of
-   them: bound x {u16 vertex, u16 strand, f32 how far down, f32 how far over to the next strand}. "zero" is 1. */
+   them: bound x {u16 vertex, u16 strand, f32 how far down, f32 how far over to the next strand}. "zero" is 1. Its triangles, if any,
+   are the two thighs it stays outside of: {hip, knee, 0}, vertices in no triangle; how thick they are there in the spare bytes. */
 typedef struct { uint16_t vertex, strand; float down, across; } Fold;
 
 static size_t bound_size(const Fringe *f) { return f->zero != 0u ? sizeof(Fold) : sizeof(Hung); }
@@ -513,7 +558,32 @@ size_t sc2_tassel_size(const uint8_t *block)
 /* One frame of a skirt. The bones already lay it clear of the legs, so that is as far in as it goes; from there it swings out
    and round: every point keeps going as it went, falls, is drawn a little back to where the bones have it, moves along with its
    neighbours round the skirt (it is one cloth), and stays at its length down the strand. */
-static void swing_skirt(const Fringe *f, float (*now)[POINTS][3], float (*was)[POINTS][3], float (*hung)[POINTS][3])
+typedef struct { int count; float end[2][2][3], thick[2]; } Legs;
+
+/* Out of a thigh the way the skirt faces there: straight out of it would push the cloth of the front through to the back. */
+static void clear_of(const Legs *l, float *p, float *was, const float *out)
+{
+    for (int i = 0; i < l->count; ++i) {
+        float ab[3], q[3], d[3];
+        sub(l->end[i][1], l->end[i][0], ab);
+        sub(p, l->end[i][0], q);
+        const float length = dot(ab, ab);
+        if (!(length > 1e-6f)) continue;
+        const float t = fminf(fmaxf(dot(q, ab) / length, 0.0f), 1.05f), thick = l->thick[0] + t * (l->thick[1] - l->thick[0]);
+        for (int c = 0; c < 3; ++c) q[c] -= t * ab[c];
+        const float far = dot(q, q), slope = dot(out, ab) / length;
+        if (far >= thick * thick) continue;
+        for (int c = 0; c < 3; ++c) d[c] = out[c] - slope * ab[c];
+        if (!unit(d)) continue;
+        const float on = dot(q, d), step = sqrtf(on * on + thick * thick - far) - on;
+        for (int c = 0; c < 3; ++c) p[c] += step * d[c];
+        float into = 0.0f;
+        for (int c = 0; c < 3; ++c) into += (p[c] - was[c]) * d[c];
+        for (int c = 0; c < 3; ++c) was[c] += into * d[c];   /* (it is carried, not thrown) */
+    }
+}
+
+static void swing_skirt(const Fringe *f, const Legs *legs, float (*now)[POINTS][3], float (*was)[POINTS][3], float (*hung)[POINTS][3])
 {
     const float carried = 0.45f, keeps = 0.9f, back = 0.05f, fall = 9.8f / 3600.0f, most = 0.7f;
     const int n = f->strands;
@@ -561,6 +631,7 @@ static void swing_skirt(const Fringe *f, float (*now)[POINTS][3], float (*was)[P
                 }
                 const float far = sqrtf(dot(o, o));
                 if (far > most * down[i]) for (int c = 0; c < 3; ++c) next[c] = hung[i][k][c] + o[c] * most * down[i] / far;
+                clear_of(legs, next, was[i][k], out);
             }
             memcpy(now[i][k], next, 12);
         }
@@ -629,7 +700,17 @@ void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, u
         memcpy(fringes[own].was, hung, sizeof hung);
         fringes[own].started = true;
     } else if (fringes[own].tick != tick && f.zero != 0u) {
-        swing_skirt(&f, fringes[own].now, fringes[own].was, hung);
+        Legs legs = {0};
+        memcpy(legs.thick, block + 24, sizeof legs.thick);
+        for (int i = 0; i < f.triangles && i < 2; ++i) {
+            uint16_t e[3];
+            memcpy(e, tris + 6u * (size_t)i, 6);
+            if (e[0] >= count || e[1] >= count) return;
+            memcpy(legs.end[i][0], vertices + 32u * e[0], 12);
+            memcpy(legs.end[i][1], vertices + 32u * e[1], 12);
+            legs.count = i + 1;
+        }
+        swing_skirt(&f, &legs, fringes[own].now, fringes[own].was, hung);
     } else if (fringes[own].tick != tick) {
         int nt = 0;
         for (int i = 0; i < f.triangles; ++i) {

@@ -15,6 +15,8 @@
 
 #include "../recomp-common/settings.h"
 
+#include <SDL3/SDL_gamepad.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -32,6 +34,7 @@ extern "C" {
 
 extern "C" float recomp_d3d_cloth[16][4]; /* (d3d_draw_shader.h) */
 extern "C" int sc2_free_camera_flying(void); /* (free_camera_adapter.c) */
+extern "C" uint64_t recomp_input_host_pad_buttons(void);
 
 namespace sc2 {
 namespace {
@@ -85,6 +88,7 @@ std::vector<Fighter> fighters;
 struct WornCloth { Fighter *fighter = nullptr; Place *place = nullptr; unsigned used = 0u; } worn_cloth[kClothPlaces];
 std::string pack_path, olk_path, settings;
 uint32_t picture_width, picture_height;
+bool suits_on = true; /* (settings.ini's [suits] on=0: every fighter in the game's own outfits) */
 
 template <typename T> T Get(uint32_t address)
 {
@@ -113,7 +117,7 @@ struct File {
 /* The game's counts: the profile's and the select cell's, unless another fighter has the cell */
 void SetCount(const Fighter &fighter)
 {
-    const int16_t count = static_cast<int16_t>(fighter.own + 1 + static_cast<int>(fighter.favourites.size()));
+    const int16_t count = static_cast<int16_t>(suits_on ? fighter.own + 1 + static_cast<int>(fighter.favourites.size()) : fighter.own);
     const uint32_t cell = kGrid + 36u * Get<uint8_t>(kCellOf + fighter.character);
     Put<int16_t>(kProfiles + 0xf8u * fighter.character + 0x8au, count);
     if (Get<int16_t>(cell) == static_cast<int16_t>(fighter.character)) Put<int16_t>(cell + 2u, count);
@@ -293,12 +297,14 @@ bool Fill(Fighter &fighter, Place &place, size_t suit)
     return true;
 }
 
-Fighter *Of(uint32_t character)
+Fighter *Known(uint32_t character)
 {
     for (Fighter &fighter : fighters)
         if (fighter.character == character) return &fighter;
     return nullptr;
 }
+/* (none while the suits are off) */
+Fighter *Of(uint32_t character) { return suits_on ? Known(character) : nullptr; }
 
 } // namespace
 
@@ -318,6 +324,7 @@ void LoadSuits(const std::string &root_olk, const std::string &settings_path)
     }
     recomp::Ini ini(settings);
     if (!settings.empty()) ini.load();
+    suits_on = ini.get("suits", "on") != "0";
     for (Fighter &fighter : fighters) {
         fighter.own = Get<int16_t>(kProfiles + 0xf8u * fighter.character + 0x8au);
         const int worn = SuitOf(fighter, std::atoi(ini.get("suits", fighter.key).c_str()));
@@ -396,6 +403,54 @@ bool MarkSuit(size_t fighter, size_t suit, bool favourite)
     return true;
 }
 
+bool SuitsOn() { return suits_on; }
+
+void SetSuitsOn(bool on)
+{
+    if (on == suits_on) return;
+    suits_on = on;
+    for (Fighter &fighter : fighters) {
+        ++fighter.changes; /* (whoever is shown is dressed again) */
+        SetCount(fighter);
+    }
+    if (settings.empty()) return;
+    recomp::Ini ini(settings);
+    ini.load();
+    ini.set("suits", "on", on ? "1" : "0");
+    ini.save();
+}
+
+size_t ClearSuitColours()
+{
+    recomp::Ini ini(settings);
+    if (!settings.empty()) ini.load();
+    size_t cleared = 0;
+    for (Fighter &fighter : fighters) {
+        for (Suit &suit : fighter.suits) {
+            if (std::all_of(std::begin(suit.colour), std::end(suit.colour), [](const ClothColour &one) { return one == ClothColour{}; })) continue;
+            std::fill(std::begin(suit.colour), std::end(suit.colour), ClothColour{});
+            ini.set("suit_colors", fighter.key + "_" + std::to_string(suit.number), "");
+            ++cleared;
+        }
+        for (Place &place : fighter.places) ShowColours(fighter, place);
+    }
+    if (cleared != 0u && !settings.empty()) ini.save();
+    return cleared;
+}
+
+size_t ClearSuitFavourites()
+{
+    size_t cleared = 0;
+    for (Fighter &fighter : fighters) {
+        if (fighter.favourites.empty()) continue;
+        cleared += fighter.favourites.size();
+        fighter.favourites.clear();
+        SetCount(fighter);
+        Keep(fighter);
+    }
+    return cleared;
+}
+
 /* Character select's chooser */
 namespace {
 
@@ -409,6 +464,8 @@ struct Chooser {
     uint32_t port = 0u;    /* (whose controls it takes) */
     size_t before = 0;     /* (worn as it opened: B puts it back on) */
     uint32_t character = 0u;
+    size_t at = 0;         /* (the row; put on once the player rests on it: `rest` counts down to that) */
+    unsigned rest = 0u;
     bool colours = false;  /* (Y: the worn suit's colours) */
     int part = 0;          /* (the top, the bottom, both) */
     float x = 0.0f, y = 0.0f, value = 90.0f;
@@ -462,34 +519,91 @@ Fighter *FightFighter(int side)
     return Of(SideCharacter(side));
 }
 
-/* The right stick in a fight: a push of it is one suit on or back, held it goes on */
+/* The right stick in a fight goes through a fighter's suits, its list shown: a push is one on or back, held it runs, faster
+   the longer. The suit is put on once the stick is let go; its click makes the one stopped at a favourite, or not one. */
+constexpr unsigned kRestReads = 14u, kListReads = 210u;
+struct Browser {
+    size_t at = 0;
+    unsigned rest = 0u, shown = 0u; /* (reads until it is put on; until the list goes) */
+    std::string note;
+} browsers[2]; /* (by the fighter's side) */
+
 void FightStick(uint32_t port, const RecompInputGamepad &pad)
 {
     static unsigned held[2], frames[2];
+    static int last_side[2];
+    static bool click[2];
     int x = pad.thumb_rx, y = pad.thumb_ry;
-    /* (tests: SC2_SUITS_STICK=N, a push right, then down, every N reads) */
+    bool r3 = (pad.buttons & 0x80u) != 0u ||
+        (port == 0u && (recomp_input_host_pad_buttons() >> SDL_GAMEPAD_BUTTON_RIGHT_STICK & 1u) != 0u);
+    /* (tests: SC2_SUITS_STICK=N[,HOLD[,click]], a push right, then down, every N reads, HOLD reads long (10), then a click) */
     static const char *const push = std::getenv("SC2_SUITS_STICK");
     static unsigned reads;
     if (push && port == 0u) {
-        const unsigned every = static_cast<unsigned>(std::max(20, std::atoi(push))), turn = reads++;
-        if (turn % every < 10u) (turn / every % 2u ? y : x) = turn / every % 2u ? -32000 : 32000;
+        int each = 0, hold = 10, tap = 0;
+        std::sscanf(push, "%d,%d,%d", &each, &hold, &tap);
+        const unsigned every = static_cast<unsigned>(std::max(20, each)), turn = reads++;
+        if (turn % every < static_cast<unsigned>(hold)) (turn / every % 2u ? y : x) = turn / every % 2u ? -32000 : 32000;
+        r3 = tap != 0 && turn % every == static_cast<unsigned>(hold) + 40u;
     }
+    const bool clicked = r3 && !click[port];
+    click[port] = r3;
     unsigned now = 0u;
     if (std::abs(x) > 24000 && std::abs(x) > 2 * std::abs(y)) now = x > 0 ? kRight : kLeft;
     else if (std::abs(y) > 24000 && std::abs(y) > 2 * std::abs(x)) now = y > 0 ? kUp : kDown;
     frames[port] = now == held[port] ? frames[port] + 1u : 0u;
     held[port] = now;
-    if (now == 0u || frames[port] % 40u != 0u) return;
+    if (clicked) {
+        const int side = last_side[port];
+        const Fighter *fighter = FightFighter(side);
+        Browser &one = browsers[side];
+        if (fighter && one.shown != 0u && one.at < fighter->suits.size()) {
+            const size_t which = static_cast<size_t>(fighter - fighters.data());
+            const bool add = SuitOutfit(which, one.at) == 0;
+            one.note = !MarkSuit(which, one.at, add) ? "Favorites are full (" + std::to_string(kMostFavourites) + ")"
+                : add ? "Now a favorite" : "No longer a favorite";
+            one.shown = kListReads;
+        }
+    }
+    if (now == 0u) return;
+    const unsigned t = frames[port];
+    /* (again after 22 reads, every 6; after a second and a half every 3; after three, every read) */
+    if (t != 0u && (t < 22u || (t < 90u && t % 6u != 4u) || (t >= 90u && t < 180u && t % 3u != 0u))) {
+        if (FightFighter(last_side[port])) browsers[last_side[port]].rest = kRestReads;
+        return;
+    }
     const int side = static_cast<int>(now & (kLeft | kRight) ? port : 1u - port);
     const Fighter *fighter = FightFighter(side);
     if (!fighter) return;
+    last_side[port] = side;
+    Browser &one = browsers[side];
     const size_t count = fighter->suits.size();
-    outfit_first[side] = true;
-    const size_t suit = (fighter->worn + (now & (kRight | kDown) ? 1u : count - 1u)) % count;
-    WearSuit(static_cast<size_t>(fighter - fighters.data()), suit);
-    const std::string text = fighter->name + ": " + fighter->suits[suit].name + "  (" + std::to_string(suit + 1u) + "/" +
-        std::to_string(count) + ")";
-    TrainingNote(text.c_str());
+    if (one.shown == 0u || one.at >= count) one.at = fighter->worn;
+    one.at = (one.at + (now & (kRight | kDown) ? 1u : count - 1u)) % count;
+    one.rest = kRestReads;
+    one.shown = kListReads;
+    one.note.clear();
+}
+
+/* Once a read: what the players stopped at is put on, and a list no longer used goes */
+void FightBrowse()
+{
+    for (int side = 0; side < 2; ++side) {
+        Browser &one = browsers[side];
+        const Fighter *fighter = FightFighter(side);
+        if (!fighter || one.at >= fighter->suits.size()) {
+            one = Browser{};
+            continue;
+        }
+        if (one.rest != 0u) {
+            if (--one.rest == 0u && fighter->worn != one.at) {
+                outfit_first[side] = true;
+                WearSuit(static_cast<size_t>(fighter - fighters.data()), one.at);
+            }
+        } else if (one.shown != 0u) {
+            --one.shown;
+        }
+    }
 }
 
 void Open(int side, uint32_t port)
@@ -499,7 +613,7 @@ void Open(int side, uint32_t port)
     choosers[side] = Chooser{};
     choosers[side].open = true;
     choosers[side].port = port;
-    choosers[side].before = fighter->worn;
+    choosers[side].before = choosers[side].at = fighter->worn;
     choosers[side].character = SideCharacter(side);
     outfit_first[side] = true;
     std::fprintf(stderr, "recomp sc2: suits open for player %d (%s)\n", side + 1, fighter->name.c_str());
@@ -587,14 +701,13 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
     if (port >= 2u || !sampled || fighters.empty()) return sampled;
     if (port == 0u) sc2_fit_pad((gamepad->buttons & 0xe0u) == 0xe0u);   /* (Back and both sticks pressed in) */
     if (Get<uint32_t>(kScene) == kFight && !sc2_free_camera_flying()) FightStick(port, *gamepad);
+    if (port == 0u) FightBrowse();
     PortState &state = ports[port];
     const unsigned now = Buttons(*gamepad), pressed = now & ~state.held;
     state.frames = now == state.held ? state.frames + 1u : 0u;
     state.held = now;
     const unsigned cross = gamepad->buttons & 0xfu & ~state.cross;
     state.cross = gamepad->buttons & 0xfu;
-    /* (held: again after 24 reads, then every 5) */
-    const unsigned step = pressed | (state.frames >= 24u && (state.frames - 24u) % 5u == 0u ? now & 0xfu : 0u);
 
     if (Get<uint32_t>(kScene) != kCharacterSelect) played[0] = played[1] = chosen[0] = chosen[1] = false;
     else if (now != 0u) played[port] = true;
@@ -606,6 +719,8 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
         if (one.open && (!fighter || SideCharacter(i) != one.character)) one.open = false;
         if (one.open && one.port == port) side = i;
     }
+    if (side >= 0 && choosers[side].rest != 0u && (now & 0xfu) == 0u && --choosers[side].rest == 0u)
+        WearSuit(static_cast<size_t>(SideFighter(side) - fighters.data()), choosers[side].at);
     if (side < 0) {
         if (state.swallow && now == 0u) state.swallow = false;
         if (pressed & kOpen) {
@@ -631,18 +746,34 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
         ColoursPad(choosers[side], fighter, pad, pressed, cross);
         return sampled;
     }
+    Chooser &one = choosers[side];
+    const auto wear = [&] {
+        one.rest = 0u;
+        WearSuit(which, one.at);
+    };
     if (pressed & kColours) {
-        OpenColours(choosers[side], fighter);
+        wear();
+        OpenColours(one, fighter);
         return sampled;
     }
-    if (pressed & (kAccept | kOpen)) choosers[side].open = false;
-    if (pressed & kCancel) {
-        WearSuit(which, choosers[side].before);
-        choosers[side].open = false;
+    if (pressed & (kAccept | kOpen)) {
+        wear();
+        one.open = false;
     }
-    if (pressed & kMark) MarkSuit(which, fighter.worn, SuitOutfit(which, fighter.worn) == 0);
-    if (step & kUp) WearSuit(which, (fighter.worn + count - 1u) % count);
-    if (step & kDown) WearSuit(which, (fighter.worn + 1u) % count);
+    if (pressed & kCancel) {
+        one.at = one.before;
+        wear();
+        one.open = false;
+    }
+    if (pressed & kMark) MarkSuit(which, one.at, SuitOutfit(which, one.at) == 0);
+    /* (held it runs; the one stopped at is put on) */
+    const unsigned run = state.frames >= 150u ? 1u : state.frames >= 80u ? 2u : 5u;
+    const unsigned rows = pressed | (state.frames >= 24u && (state.frames - 24u) % run == 0u ? now & 0xfu : 0u);
+    if (rows & (kUp | kDown)) {
+        one.at = (one.at + (rows & kDown ? 1u : count - 1u)) % count;
+        one.rest = 10u;
+    }
+    if ((pressed & (kLeft | kRight))) wear();
     if ((pressed & (kLeft | kRight)) && !choosers[1 - side].open && SideFighter(1 - side)) {
         choosers[side].open = false;
         Open(1 - side, port);
@@ -670,6 +801,26 @@ bool WearSuitNow(size_t fighter, size_t suit)
 bool SuitsPanel(int player, SuitsList &list, std::string &hint)
 {
     const Fighter *fighter = SideFighter(player);
+    const auto suits = [&list](const Fighter &of, size_t chosen) {
+        const int count = static_cast<int>(of.suits.size()), at = static_cast<int>(chosen);
+        const int rows = std::min(count, static_cast<int>(SuitsList::kRows)), first = std::max(0, std::min(at - rows / 2, count - rows));
+        list.rows = rows;
+        list.at = at - first;
+        list.title = of.name + "  " + std::to_string(at + 1) + "/" + std::to_string(count);
+        for (int i = 0; i < rows; ++i) {
+            const size_t suit = static_cast<size_t>(first + i);
+            list.row[i] = of.suits[suit].name;
+            list.favourite[i] = std::find(of.favourites.begin(), of.favourites.end(), suit) != of.favourites.end();
+        }
+    };
+    if (const Fighter *fighting = FightFighter(player)) {
+        const Browser &one = browsers[player];
+        if (one.shown == 0u || one.at >= fighting->suits.size()) return false;
+        suits(*fighting, one.at);
+        list.edge = true;
+        list.foot = one.note.empty() ? "Right stick: next  Click it: favorite" : one.note;
+        return true;
+    }
     if (!fighter) return false;
     const Chooser &one = choosers[player];
     hint = fighter->name + ": " + std::to_string(fighter->suits.size()) + (fighter->suits.size() == 1u ? " suit" : " suits");
@@ -696,17 +847,7 @@ bool SuitsPanel(int player, SuitsList &list, std::string &hint)
         list.foot = "A keep   B put back   X its own";
         return true;
     }
-    const int count = static_cast<int>(fighter->suits.size()), worn = static_cast<int>(fighter->worn);
-    const int rows = std::min(count, static_cast<int>(SuitsList::kRows));
-    const int first = std::max(0, std::min(worn - rows / 2, count - rows));
-    list.rows = rows;
-    list.at = worn - first;
-    list.title = fighter->name + "  " + std::to_string(worn + 1) + "/" + std::to_string(count);
-    for (int i = 0; i < rows; ++i) {
-        const size_t suit = static_cast<size_t>(first + i);
-        list.row[i] = fighter->suits[suit].name;
-        list.favourite[i] = std::find(fighter->favourites.begin(), fighter->favourites.end(), suit) != fighter->favourites.end();
-    }
+    suits(*fighter, one.at);
     list.foot = "A keep  B put back  X favorite  Y colors";
     return true;
 }
@@ -750,8 +891,16 @@ extern "C" uint32_t sc2_suits_row(uint32_t character, uint32_t *outfit)
 extern "C" int sc2_suits_changed(uint32_t player, uint32_t character, uint32_t *outfit)
 {
     using namespace sc2;
-    const Fighter *fighter = Of(character);
+    const Fighter *fighter = Known(character);
     if (!fighter || player >= 2u) return 0;
+    if (!suits_on) {   /* (just switched off: the game's own on whoever is shown; an outfit past them is the first) */
+        const bool changed = loaded_as[player] == character && loaded[player] != fighter->changes;
+        outfit_first[player] = false;
+        loaded_as[player] = character;
+        loaded[player] = fighter->changes;
+        if (*outfit >= static_cast<uint32_t>(fighter->own)) *outfit = 0u;
+        return changed;
+    }
     if (outfit_first[player]) {
         outfit_first[player] = false;
         *outfit = 0u;
@@ -766,7 +915,9 @@ extern "C" void sc2_suits_fight(uint32_t record)
 {
     using namespace sc2;
     const uint32_t player = (record - SC2_FIGHTER_RECORD) / SC2_FIGHTER_STRIDE, state = record + SC2_FIGHTER_FIELD(0x4cf0u);
-    if (player >= 2u || !FightFighter(static_cast<int>(player)) || Get<uint32_t>(state) != kLoaded) return;
+    if (player >= 2u || fighters.empty() || sc2_net_live || Get<uint32_t>(kScene) != kFight ||
+        !Known(SideCharacter(static_cast<int>(player))) || Get<uint32_t>(state) != kLoaded)
+        return;
     if (reloading[player]) {
         reloading[player] = false;
         std::fprintf(stderr, "recomp sc2: player %u's suit is on\n", player + 1u);
@@ -774,7 +925,7 @@ extern "C" void sc2_suits_fight(uint32_t record)
     /* (tests: SC2_SUITS_EVERY=N, the next suit every N frames) */
     static const char *const every = std::getenv("SC2_SUITS_EVERY");
     static uint32_t frames;
-    if (every && player == 0u && ++frames % static_cast<uint32_t>(std::max(1, std::atoi(every))) == 0u) {
+    if (every && player == 0u && suits_on && ++frames % static_cast<uint32_t>(std::max(1, std::atoi(every))) == 0u) {
         const Fighter *fighter = FightFighter(0);
         outfit_first[0] = true;
         WearSuit(static_cast<size_t>(fighter - fighters.data()), (fighter->worn + 1u) % fighter->suits.size());
@@ -786,4 +937,10 @@ extern "C" void sc2_suits_fight(uint32_t record)
     if (!changed && outfit == before) return;
     *recomp_memory_u32(state) = kLoadAgain;
     reloading[player] = true;
+}
+
+/* A list is shown in the fight: the right stick's click is its (a favourite), not the free camera's */
+extern "C" int sc2_suits_browsing(void)
+{
+    return sc2::Get<uint32_t>(sc2::kScene) == sc2::kFight && (sc2::browsers[0].shown != 0u || sc2::browsers[1].shown != 0u);
 }

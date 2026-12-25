@@ -42,6 +42,13 @@ void WearSuit(size_t fighter, size_t suit);
 /* False: there are kMostFavourites already */
 bool MarkSuit(size_t fighter, size_t suit, bool favourite);
 
+/* Off: every fighter in the game's own outfits, at once, and nothing of this shown; kept in settings.ini ([suits] on) */
+bool SuitsOn();
+void SetSuitsOn(bool on);
+/* Every suit in its own colours again; no fighter with a favourite. How many there were. */
+size_t ClearSuitColours();
+size_t ClearSuitFavourites();
+
 /* Character select's own chooser: a button (White: RB, or Q) opens a fighter's suits beside the grid while the game goes
    on, and the fighter puts each on as it is chosen. SuitsPad takes the player's controls while it is open (call with
    each read of them); SuitsPanel says what to show, false for nothing. */
@@ -49,6 +56,7 @@ struct SuitsList {
     static constexpr int kRows = 13;
     int rows = 0, at = 0;         /* (rows shown, and which is the one worn) */
     std::string title, row[kRows], foot;
+    bool edge = false;            /* (in a fight: at the screen's side, clear of the fighters) */
     bool favourite[kRows] = {};
     bool wheel = false;           /* (the suit's colours in place of the list: Sc2Panel's wheel) */
     float x = 0.0f, y = 0.0f, light = 1.0f;
@@ -58,7 +66,8 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled);
 bool SuitsPanel(int player, SuitsList &list, std::string &hint);
 /* In a fight: the suit is put on at once (the fighter is gone for the few frames its costume takes to load). True when a
    fight is on and one of its fighters is that one. Also by the right stick (SuitsPad): left and right the player's own
-   fighter's, up and down the other's. */
+   fighter's, up and down the other's; held it runs through the list, the suit stopped at is put on, and the stick's
+   click makes it a favourite. */
 bool WearSuitNow(size_t fighter, size_t suit);
 
 } // namespace sc2
@@ -79,6 +88,7 @@ void sc2_suits_cursor_pressed(uint32_t player, uint32_t pressed);
 int sc2_suits_changed(uint32_t player, uint32_t character, uint32_t *outfit);
 /* In a fight, once a frame for each fighter's record: starts its costume's load again when another suit was put on. */
 void sc2_suits_fight(uint32_t record);
+int sc2_suits_browsing(void);
 
 #ifdef __cplusplus
 }

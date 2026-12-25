@@ -153,7 +153,9 @@ void Suits(const Sc2Panel &panel, int player, float width, float height)
     /* (from the grid's outer edge inwards, clear of the fighter; with both sides' open they meet in the middle) */
     const bool both = panel.suit_rows[1 - player] != 0u;
     const float edge = both ? 0.005f : -0.27f, x = width * 0.5f + (player == 0 ? edge : -edge) * height * (both ? -1.0f : 1.0f);
-    ImGui::SetNextWindowPos(ImVec2(x, height * 0.5f), 0, ImVec2((player == 0) == both ? 1.0f : 0.0f, 0.5f));
+    if (panel.suit_edge[player] != 0u)
+        ImGui::SetNextWindowPos(ImVec2(width * (player == 0 ? 0.015f : 0.985f), height * 0.55f), 0, ImVec2(player == 0 ? 0.0f : 1.0f, 0.5f));
+    else ImGui::SetNextWindowPos(ImVec2(x, height * 0.5f), 0, ImVec2((player == 0) == both ? 1.0f : 0.0f, 0.5f));
     const float wide = ImGui::CalcTextSize("A keep  B put back  X favorite  Y colors").x + ImGui::GetStyle().WindowPadding.x * 2.0f;
     ImGui::SetNextWindowSizeConstraints(ImVec2(wide, 0.0f), ImVec2(wide, height));
     ImGui::SetNextWindowBgAlpha(0.88f);
