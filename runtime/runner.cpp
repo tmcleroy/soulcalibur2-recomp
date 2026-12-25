@@ -42,6 +42,7 @@
 #include "sc2_guest.h"
 #include "sc2_suits.h"
 #include "sc2_hooks.h"
+#include "sc2_mesh.h"
 #include "sc2_netplay.h"
 #include "sc2_version.h"
 #include "sc2_xbe.h"
@@ -1425,6 +1426,8 @@ int main(int argc, char **argv)
         sc2_chest_motion = sc2::ChestMotion(settings.chest_motion);
         sc2_chest_size = sc2::ChestSize(settings.chest_size);
         sc2::SkinShading(settings.skin_shading, recomp_d3d_skin);
+        sc2_mesh_smooth = settings.smooth_fighters;
+        if (const char *smooth = std::getenv("SC2_SMOOTH")) sc2_mesh_smooth = std::atoi(smooth);
         /* (SC2_SKIN=soft,sheen: for trying amounts) */
         if (const char *skin = std::getenv("SC2_SKIN")) std::sscanf(skin, "%f,%f", &recomp_d3d_skin[0], &recomp_d3d_skin[1]);
         sc2::OnlineDisplay() = {settings.online_ping, settings.online_delay, settings.online_hide_names};

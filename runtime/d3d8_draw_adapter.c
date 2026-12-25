@@ -10,6 +10,7 @@
 #include "kernel_abi.h"
 #include "sc2_crossfade.h"
 #include "sc2_hooks.h"
+#include "sc2_mesh.h"
 #include "scene_freeze_adapter.h"
 #include "stop_report.h"
 #include "xapi_time_adapter.h"
@@ -1951,7 +1952,7 @@ static void general_lighting(uint32_t device, const RecompD3dVertexLayout *layou
         float inverse[16];
         uint32_t base;
         if (buffer != 0u && recomp_d3d_texture_resolve_cpu_address(*recomp_memory_u32(buffer + 4u), &base) &&
-            sc2_posed_points(base) && affine_inverse(view, inverse)) {
+            sc2_mesh_points(base) && affine_inverse(view, inverse)) {
             memcpy(result.eye, inverse + 12u, 3u * sizeof(float));
             result.skin = true;
         }
@@ -2219,7 +2220,7 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
         recomp_stop(2, "d3d8:draw-span");
     const bool points = primitive == 1u;
     const bool line_strip = primitive == 4u;
-    const uint32_t triangles = points ? count * 2u : quads ? count / 2u : primitive == 2u ? count / 2u :
+    uint32_t triangles = points ? count * 2u : quads ? count / 2u : primitive == 2u ? count / 2u :
         line_strip ? count - 1u : recomp_d3d_draw_triangle_count(primitive, count);
     if (!points && !quads && !line_strip && primitive != 2u && (primitive < 5u || primitive > 7u))
         recomp_stop(2, "d3d8:draw-primitive:%u", primitive);
@@ -2315,6 +2316,29 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
         draw->vertex_stride = layout.stride;
         draw->index_bytes = indices;
         draw->index_count = count;
+        /* (smoother fighters, sc2_mesh.h) */
+        const uint32_t buffer = *recomp_memory_u32(STREAMS + gather.part[0].stream * 12u + 8u);
+        uint32_t base;
+        Sc2Denser denser;
+        if (sc2_mesh_smooth != 0 && (primitive == 5u || primitive == 6u) && (draw->fvf & 0x01eu) == 0x012u &&
+            (draw->fvf & 0x0a0u) == 0u && gather.part[0].offset == 0u &&
+            *recomp_memory_u32(STREAMS + gather.part[0].stream * 12u) == 32u && buffer != 0u &&
+            recomp_d3d_texture_resolve_cpu_address(*recomp_memory_u32(buffer + 4u), &base) &&
+            sc2_mesh_denser(base, gather_first + smallest, packed, draw->vertex_count, layout.stride,
+                layout.diffuse_offset != RECOMP_D3D_FVF_ABSENT, indices, count, primitive == 6u, &denser)) {
+            free(packed);
+            free(sequential);
+            packed = denser.points;
+            sequential = denser.indices;
+            indices = sequential;
+            count = denser.index_count;
+            triangles = count / 3u;
+            primitive = 5u;
+            draw->vertex_bytes = packed;
+            draw->vertex_count = denser.count;
+            draw->index_bytes = indices;
+            draw->index_count = count;
+        }
     } else {
         const uint32_t bytes = recomp_d3d_draw_vertex_bytes(stride, largest);
         const uint32_t tail = layout.stride > stride ? layout.stride - stride : 0u;

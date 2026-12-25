@@ -10,6 +10,7 @@
 #include "sc2_suits.h"
 #include "sc2_straps.h"
 #include "sc2_fit.h"
+#include "sc2_mesh.h"
 #include "sc2_fighter.h"
 #include "sc2_version.h"
 #include "scene_freeze_adapter.h"
@@ -1234,35 +1235,23 @@ int sc2_joint_at(const float *by, int joint, float *at, float *front)
     }
     return best < 1.0f;
 }
-/* Where the models posed last have their points: each has two buffers, the frame's in turn. */
-static struct { uint32_t from, to; unsigned at; } posed_at[64];
-static unsigned posings;
+/* A model posed: told to sc2_mesh.c, with a number made of a few of its points' own records */
 static void posed_note(uint32_t model)
 {
-    uint32_t count = 0u;
-    for (uint32_t i = 0; i < 4u; ++i) count += *recomp_memory_u32(model + 4u * i);
-    if (count > 65535u) return;
-    ++posings;
-    for (uint32_t b = 0u; b < 2u; ++b) {
-        const uint32_t from = *recomp_memory_u32(model + 0x14u + 4u * b) & 0x03ffffffu;
-        unsigned to = 0u;
-        for (unsigned i = 0u; i < 64u; ++i) {
-            if (posed_at[i].from == from) { to = i; break; }
-            if (posings - posed_at[i].at > posings - posed_at[to].at) to = i;
-        }
-        if (from == 0u) continue;
-        posed_at[to].from = from;
-        posed_at[to].to = from + 32u * count;
-        posed_at[to].at = posings;
+    const uint32_t per[4] = {*recomp_memory_u32(model), *recomp_memory_u32(model + 4u), *recomp_memory_u32(model + 8u),
+                             *recomp_memory_u32(model + 12u)};
+    const uint32_t count = per[0] + per[1] + per[2] + per[3];
+    if (count == 0u || count > 65535u) return;
+    const uint32_t buffers[2] = {*recomp_memory_u32(model + 0x14u), *recomp_memory_u32(model + 0x18u)};
+    const uint32_t records = per[0] + 2u * per[1] + 3u * per[2] + 8u * per[3];
+    const uint8_t *const table = recomp_memory_ram(*recomp_memory_u32(model + 0x10u), (size_t)records * 32u);
+    uint32_t signature = 0u;
+    for (uint32_t i = 0u; table != NULL && i < records; i += records / 64u + 1u) {
+        uint32_t words[3];
+        memcpy(words, table + (size_t)i * 32u, sizeof words);
+        for (int c = 0; c < 3; ++c) signature = (signature ^ words[c]) * 0x01000193u;
     }
-}
-bool sc2_posed_points(uint32_t address)
-{
-    address &= 0x03ffffffu;
-    for (unsigned i = 0u; i < 64u; ++i)
-        if (posed_at[i].at != 0u && posings - posed_at[i].at < 64u && address >= posed_at[i].from && address < posed_at[i].to)
-            return true;
-    return false;
+    sc2_mesh_posed(model, count, buffers, signature);
 }
 static void skin_pose(void)
 {

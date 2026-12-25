@@ -153,6 +153,9 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"skin_shading", "Graphics", "Skin shading",
             "The fighters' skin lit at every pixel instead of at the corners of their polygons, with a soft warm edge to "
             "its shadows and a gentle sheen. Off: as the Xbox draws it.", 0, {"Off", "Soft", "Medium", "Strong"}},
+        {"smooth_fighters", "Graphics", "Smoother fighters",
+            "Each of a fighter's polygons drawn as four and rounded, so shoulders and outlines have no corners. "
+            "Only the picture changes.", 0, {}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
         {"health_refill", "Training", "Health refills",
@@ -282,6 +285,7 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "chest_motion") settings.chest_motion = values[i];
         else if (features[i].name == "chest_size") settings.chest_size = values[i];
         else if (features[i].name == "skin_shading") settings.skin_shading = values[i];
+        else if (features[i].name == "smooth_fighters") settings.smooth_fighters = values[i] != 0;
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;
         else if (features[i].name == "texture_dump") settings.texture_dump = values[i] != 0;

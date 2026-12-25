@@ -38,6 +38,7 @@ extern "C" {
 #include "scene_freeze_adapter.h"
 #include "program_manual.h"
 #include "sc2_hooks.h"
+#include "sc2_mesh.h"
 #include "stop_report.h"
 #include "runtime.h"
 }
@@ -150,6 +151,7 @@ int FeatureValue(const std::string &name)
     if (name == "chest_motion") return chest_choice();
     if (name == "chest_size") return chest_size_choice();
     if (name == "skin_shading") return skin_choice();
+    if (name == "smooth_fighters") return sc2_mesh_smooth;
     if (name == "hd_textures") return TexturesHd();
     if (name == "texture_dump") return TexturesDump();
     if (name == "shader") return shader_choice;
@@ -179,6 +181,7 @@ void SetFeatureValue(const std::string &name, int value)
     else if (name == "chest_motion") sc2_chest_motion = ChestMotion(value);
     else if (name == "chest_size") sc2_chest_size = ChestSize(value);
     else if (name == "skin_shading") SkinShading(value, recomp_d3d_skin);
+    else if (name == "smooth_fighters") sc2_mesh_smooth = value != 0;
     else if (name == "hd_textures") ApplyTextures(settings_path, value != 0, TexturesDump());
     else if (name == "texture_dump") ApplyTextures(settings_path, TexturesHd(), value != 0);
     else if (name == "shader") SetShader(value);
@@ -251,7 +254,7 @@ bool InGameMenu(const std::string &name)
 int MenuRank(const std::string &name)
 {
     static const char *const order[] = {
-        "shader", "hd_textures", "full_height", "skin_shading", "chest_size", "chest_motion", "fps_counter",                                /* Display */
+        "shader", "hd_textures", "full_height", "skin_shading", "smooth_fighters", "chest_size", "chest_motion", "fps_counter",                                /* Display */
         "health_refill", "infinite_time", "input_display", "hit_boxes", "frame_data", "combo_readout", "dummy", /* Training */
         "endless",                                                                           /* Modes */
     };
