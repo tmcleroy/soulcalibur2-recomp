@@ -319,7 +319,8 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
    The block: "XSMO" "OT01", u32 points, edges, triangles, vertices, rounds, 4 spare bytes; then
    points x {u32 vertex, u32 another point beside it, f32 share, f32 shape[3]}, edges x {u32 a, b, f32 pull},
    triangles x {u32 a, b, c}, vertices x {u32 vertex, u32 point, f32 normal[3]}. A point is one place on the skin,
-   however many vertices meet there; one with no share only holds its neighbours. */
+   however many vertices meet there; one with no share only holds its neighbours, and one with
+   a share below 0 stays where the bones put it and only has its light direction taken anew from the posed skin (the fold at the top of the thigh). */
 enum { MAX_POINTS = 4096, MAX_EDGES = 12288, SMOOTH_HEADER = 32 };
 typedef struct { uint32_t vertex, beside; float share, shape[3]; } Point;
 typedef struct { uint32_t a, b; float pull; } Edge;
@@ -380,23 +381,29 @@ void sc2_smooth_skin(const uint8_t *block, uint8_t *vertices, uint32_t count)
     }
     for (uint32_t i = 0; i < c.points; ++i) {
         float e[3];
-        if (!(at[i].share > 0)) continue;
+        if (at[i].share == 0) continue;
         sub(p[at[i].beside], p[i], e);
-        if (!unit(n[i])) return;
+        const bool sound = unit(n[i]);
         const float d = dot(e, n[i]);
         for (int k = 0; k < 3; ++k) e[k] -= d * n[i][k];
-        if (!unit(e)) return;
+        if (!sound || !unit(e)) {
+            if (at[i].share > 0) return;
+            memset(turn[i], 0, sizeof turn[i]);   /* folded flat: this point keeps the light it has */
+            continue;
+        }
         memcpy(turn[i][0], e, 12); cross(n[i], e, turn[i][1]); memcpy(turn[i][2], n[i], 12);
     }
     for (uint32_t i = 0; i < c.vertices; ++i) {
         const Placed *const q = &placed[i];
-        if (q->vertex >= count || q->point >= c.points || !(at[q->point].share > 0)) continue;
+        if (q->vertex >= count || q->point >= c.points || at[q->point].share == 0) continue;
         const float (*const t)[3] = (const float (*)[3])turn[q->point];
-        const float *const s = at[q->point].shape, w = fminf(1.0f, 4.0f * at[q->point].share);
+        const bool moves = at[q->point].share > 0;
+        const float *const s = at[q->point].shape, w = moves ? fminf(1.0f, 4.0f * at[q->point].share) : fminf(1.0f, -at[q->point].share);
+        if (!moves && dot(t[2], t[2]) < 0.5f) continue;
         float v[8], m[3];
         memcpy(v, vertices + 32u * q->vertex, sizeof v);
         for (int k = 0; k < 3; ++k) {
-            v[k] = p[q->point][k] + s[0] * t[0][k] + s[1] * t[1][k] + s[2] * t[2][k];
+            if (moves) v[k] = p[q->point][k] + s[0] * t[0][k] + s[1] * t[1][k] + s[2] * t[2][k];
             m[k] = q->normal[0] * t[0][k] + q->normal[1] * t[1][k] + q->normal[2] * t[2][k];
             m[k] = w * m[k] + (1 - w) * v[4 + k];
         }
