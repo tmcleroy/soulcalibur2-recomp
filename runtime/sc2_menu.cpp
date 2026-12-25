@@ -19,6 +19,7 @@
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
+#include "../recomp-common/menu_theme_file.h"
 #include "../recomp-common/shader_params.h"
 #include "../recomp-common/crt_picture.h"
 #include "../recomp-common/idle_cursor.h"
@@ -549,6 +550,7 @@ bool OpenHeld()
    while the menu is open, and handed to the menu each time round its loop. */
 std::mutex mouse_lock;
 std::vector<SDL_Event> mouse_events;
+std::vector<std::string> dropped_files; /* (their names, which are only SDL's until the event is done with) */
 std::atomic<bool> mouse_wanted{false};
 
 /* The mouse pointer hidden while it is still (recomp-common's idle_cursor.h). Every SDL event passes the watch below on
@@ -571,6 +573,16 @@ bool SDLCALL MouseWatch(void *, SDL_Event *event)
     case SDL_EVENT_MOUSE_WHEEL: {
         std::lock_guard<std::mutex> hold(mouse_lock);
         if (mouse_events.size() < 256u) mouse_events.push_back(*event);
+        break;
+    }
+    case SDL_EVENT_KEY_DOWN: { /* (typed on the menu's colour wheel) */
+        std::lock_guard<std::mutex> hold(mouse_lock);
+        if (menu.ColourOpen() && mouse_events.size() < 256u) mouse_events.push_back(*event);
+        break;
+    }
+    case SDL_EVENT_DROP_FILE: { /* (a menu theme's file) */
+        std::lock_guard<std::mutex> hold(mouse_lock);
+        if (event->drop.data != nullptr && dropped_files.size() < 16u) dropped_files.push_back(event->drop.data);
         break;
     }
     default: break;
@@ -826,6 +838,7 @@ void Run(bool scripted)
     {
         std::lock_guard<std::mutex> hold(mouse_lock);
         mouse_events.clear();
+        dropped_files.clear();
     }
     mouse_wanted = !scripted;
     /* (tests: SC2_TEST_MENU_CLICK=X,Y, below) */
@@ -987,14 +1000,23 @@ void Run(bool scripted)
         act(menu.Buttons(pressed));
         /* (the mouse: over a row chooses it, a click confirms, the right button goes back, the wheel goes up and down) */
         std::vector<SDL_Event> events;
+        std::vector<std::string> dropped;
         {
             std::lock_guard<std::mutex> hold(mouse_lock);
             events.swap(mouse_events);
+            dropped.swap(dropped_files);
+        }
+        for (const std::string &file : dropped) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_DROP_FILE;
+            event.drop.data = file.c_str();
+            if (menu.IsOpen() && !typing_code) recomp::sdl::ThemeDropped(event, menu);
         }
         for (const SDL_Event &event : events) {
             if (!menu.IsOpen() || typing_code) break;
             const SDL_WindowID id = event.type == SDL_EVENT_MOUSE_MOTION ? event.motion.windowID
                 : event.type == SDL_EVENT_MOUSE_WHEEL                     ? event.wheel.windowID
+                : event.type == SDL_EVENT_KEY_DOWN                        ? event.key.windowID
                                                                           : event.button.windowID;
             SDL_Window *window = SDL_GetWindowFromID(id);
             recomp::Menu::Chosen chosen;
@@ -1333,6 +1355,12 @@ void ExportPicturesAt(const std::string &spec)
 void InstallMenu(const std::string &settingsPath, const std::string &shotSpec)
 {
     settings_path = settingsPath;
+    /* (the menu's colours, its cog: kept beside the launcher's settings; Android has no desktop to show their folder on) */
+#ifdef __ANDROID__
+    recomp::KeepTheme(settingsPath);
+#else
+    recomp::KeepTheme(settingsPath, recomp::sdl::OpenFolder);
+#endif
     const recomp::BindTable &table = BindingTable();
     bindings = settingsPath.empty() ? recomp::DefaultBindings(table) : recomp::LoadBindings(settingsPath, table);
     for (int player = 0; player < table.players; ++player) {
