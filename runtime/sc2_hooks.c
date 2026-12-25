@@ -1234,11 +1234,42 @@ int sc2_joint_at(const float *by, int joint, float *at, float *front)
     }
     return best < 1.0f;
 }
+/* Where the models posed last have their points: each has two buffers, the frame's in turn. */
+static struct { uint32_t from, to; unsigned at; } posed_at[64];
+static unsigned posings;
+static void posed_note(uint32_t model)
+{
+    uint32_t count = 0u;
+    for (uint32_t i = 0; i < 4u; ++i) count += *recomp_memory_u32(model + 4u * i);
+    if (count > 65535u) return;
+    ++posings;
+    for (uint32_t b = 0u; b < 2u; ++b) {
+        const uint32_t from = *recomp_memory_u32(model + 0x14u + 4u * b) & 0x03ffffffu;
+        unsigned to = 0u;
+        for (unsigned i = 0u; i < 64u; ++i) {
+            if (posed_at[i].from == from) { to = i; break; }
+            if (posings - posed_at[i].at > posings - posed_at[to].at) to = i;
+        }
+        if (from == 0u) continue;
+        posed_at[to].from = from;
+        posed_at[to].to = from + 32u * count;
+        posed_at[to].at = posings;
+    }
+}
+bool sc2_posed_points(uint32_t address)
+{
+    address &= 0x03ffffffu;
+    for (unsigned i = 0u; i < 64u; ++i)
+        if (posed_at[i].at != 0u && posings - posed_at[i].at < 64u && address >= posed_at[i].from && address < posed_at[i].to)
+            return true;
+    return false;
+}
 static void skin_pose(void)
 {
     enum { HEADER = 0x1c };
     const uint32_t model = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
     sub_00023C30();
+    posed_note(model);
     const uint8_t *smooth = recomp_memory_ram(model + HEADER, SC2_STRAP_HEADER);
     const size_t smooth_size = smooth != NULL ? sc2_smooth_size(smooth) : 0u;
     if (smooth_size != 0u) smooth = recomp_memory_ram(model + HEADER, smooth_size);

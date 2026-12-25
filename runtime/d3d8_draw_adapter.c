@@ -9,6 +9,7 @@
 #include "d3d_vertex_shader_model.h"
 #include "kernel_abi.h"
 #include "sc2_crossfade.h"
+#include "sc2_hooks.h"
 #include "scene_freeze_adapter.h"
 #include "stop_report.h"
 #include "xapi_time_adapter.h"
@@ -1944,6 +1945,17 @@ static void general_lighting(uint32_t device, const RecompD3dVertexLayout *layou
         result.view[3] = material[16] > 0.0f ? material[16] : 1e-6f;
     }
     result.normalize = *recomp_memory_u32(0x0015e5c8u) != 0u;
+    if (gather.active && (recomp_d3d_skin[0] > 0.0f || recomp_d3d_skin[1] > 0.0f)) {
+        /* (skin shading: a fighter's points are the ones sc2_hooks.c saw posed) */
+        const uint32_t buffer = *recomp_memory_u32(STREAMS + gather.part[0].stream * 12u + 8u);
+        float inverse[16];
+        uint32_t base;
+        if (buffer != 0u && recomp_d3d_texture_resolve_cpu_address(*recomp_memory_u32(buffer + 4u), &base) &&
+            sc2_posed_points(base) && affine_inverse(view, inverse)) {
+            memcpy(result.eye, inverse + 12u, 3u * sizeof(float));
+            result.skin = true;
+        }
+    }
     result.enabled = true;
     draw->directional = result;
 }

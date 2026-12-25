@@ -150,6 +150,9 @@ const std::vector<recomp::FeatureInfo> &Features()
             "How large Taki's and Sophitia's chests are, in the costumes the game moves them in: seen at once, with what "
             "they wear. 100%: as they are. Online matches always use the game's own.", 0,
             {"100%", "70%", "75%", "80%", "85%", "90%", "95%", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%"}},
+        {"skin_shading", "Graphics", "Skin shading",
+            "The fighters' skin lit at every pixel instead of at the corners of their polygons, with a soft warm edge to "
+            "its shadows and a gentle sheen. Off: as the Xbox draws it.", 0, {"Off", "Soft", "Medium", "Strong"}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
         {"health_refill", "Training", "Health refills",
@@ -252,6 +255,14 @@ float ChestMotion(int choice)
     return choice >= 0 && choice < 6 ? strengths[choice] : 1.0f;
 }
 
+void SkinShading(int choice, float amounts[2])
+{
+    static const float to[][2] = {{0.0f, 0.0f}, {0.5f, 0.25f}, {0.75f, 0.5f}, {1.0f, 1.0f}};
+    const int at = choice >= 0 && choice < 4 ? choice : 0;
+    amounts[0] = to[at][0];
+    amounts[1] = to[at][1];
+}
+
 float ChestSize(int choice)
 {
     return choice >= 0 && choice < kChestSizes ? (70.0f + 5.0f * static_cast<float>(ChestSizePlace(choice))) / 100.0f : 1.0f;
@@ -270,6 +281,7 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
         else if (features[i].name == "chest_motion") settings.chest_motion = values[i];
         else if (features[i].name == "chest_size") settings.chest_size = values[i];
+        else if (features[i].name == "skin_shading") settings.skin_shading = values[i];
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;
         else if (features[i].name == "texture_dump") settings.texture_dump = values[i] != 0;

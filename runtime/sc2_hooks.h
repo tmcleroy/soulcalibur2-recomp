@@ -31,6 +31,10 @@ extern bool sc2_full_height;
 extern float sc2_chest_motion;
 /* Chest size: how large they are, times their own (sc2_straps.c's sc2_chest_resize) */
 extern float sc2_chest_size;
+/* Whether an address is where a model posed of late has its points (a fighter's, for the skin shading) */
+bool sc2_posed_points(uint32_t address);
+/* The skin shading's amounts, both 0 off (d3d_draw_shader.h) */
+extern float recomp_d3d_skin[2];
 /* Weapon Master's chapters and stages all open, from its map's next opening (on the map, at once: sc2_wm_unlock.c) */
 void sc2_wm_unlock(void);
 

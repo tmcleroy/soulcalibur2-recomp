@@ -1424,6 +1424,9 @@ int main(int argc, char **argv)
         sc2_full_height = settings.full_height;
         sc2_chest_motion = sc2::ChestMotion(settings.chest_motion);
         sc2_chest_size = sc2::ChestSize(settings.chest_size);
+        sc2::SkinShading(settings.skin_shading, recomp_d3d_skin);
+        /* (SC2_SKIN=soft,sheen: for trying amounts) */
+        if (const char *skin = std::getenv("SC2_SKIN")) std::sscanf(skin, "%f,%f", &recomp_d3d_skin[0], &recomp_d3d_skin[1]);
         sc2::OnlineDisplay() = {settings.online_ping, settings.online_delay, settings.online_hide_names};
         /* (kernel_config.c: XC_LANGUAGE; the European program's alone, the US disc having English only) */
         if (SC2_PAL && std::getenv("RECOMP_XBOX_LANGUAGE") == nullptr)
