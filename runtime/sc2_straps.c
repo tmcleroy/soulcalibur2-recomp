@@ -89,12 +89,16 @@ static void nearest_on(const Triangle *t, const float *p, float *w)
 
 typedef struct { uint16_t at[NEAR]; int count; } Close;
 
-static void find_close(const Triangle *t, int n, const float *p, Close *c)
+/* way: which way was out of the skin where this point of the strap started, or NULL. Only skin that faces that way counts: the taut line cuts
+   through the neck, and the skin nearest to a point in there may be the throat, so half of a halter came out on the wrong side of it. */
+static void find_close(const Triangle *t, int n, const float *p, const float *way, Close *c)
 {
     float far[NEAR];
     c->count = 0;
     for (int i = 0; i < n; ++i) {
         float d[3];
+        if (way != NULL && way[0] * (t[i].na[0] + t[i].nb[0] + t[i].nc[0]) + way[1] * (t[i].na[1] + t[i].nb[1] + t[i].nc[1]) +
+                           way[2] * (t[i].na[2] + t[i].nb[2] + t[i].nc[2]) < 1.5f) continue;   /* (three normals: within 60 degrees) */
         sub(p, t[i].middle, d);
         const float r = sqrtf(dot(d, d)) - t[i].reach;
         if (c->count == NEAR && r >= far[NEAR - 1]) continue;
@@ -162,6 +166,16 @@ static void keep_out(const Triangle *t, const Close *c, float *p, float lift, bo
     if (h < lift || onto) for (int k = 0; k < 3; ++k) p[k] += (lift - h) * n[k];
 }
 
+/* Pulled taut a strap moves 2-3 cm from where the bones put it. One that goes further has slipped round the neck. */
+static void stay_near(const float *start, float *p)
+{
+    enum { FAR_MM = 45 };
+    float d[3];
+    sub(p, start, d);
+    const float r = sqrtf(dot(d, d)), most = FAR_MM * 0.001f;
+    if (r > most) for (int k = 0; k < 3; ++k) p[k] = start[k] + d[k] * most / r;
+}
+
 static bool triangle_of(Triangle *q, const uint8_t *vertices, const uint16_t *e)
 {
     memcpy(q->a, vertices + 32u * e[0], 12); memcpy(q->na, vertices + 32u * e[0] + 16, 12);
@@ -208,7 +222,15 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
     }
     if (nt == 0) return;
 
-    find_close(t, nt, p[s.held], &close[s.held]);
+    /* Which way is out, for each ring, where the bones put it: near its own spot of the skin, so on its own side of the neck. */
+    float way[MAX_RINGS][3], start[MAX_RINGS][3];
+    memcpy(start, p, sizeof start);
+    for (int i = 0; i < s.rings; ++i) {
+        memset(way[i], 0, 12);
+        find_close(t, nt, p[i], NULL, &close[i]);
+        height(t, &close[i], p[i], way[i]);
+    }
+    find_close(t, nt, p[s.held], NULL, &close[s.held]);
     keep_out(t, &close[s.held], p[s.held], s.lift, true);
     /* Every fourth ring first, then every second, then all: a pull travels the whole cord in few rounds. */
     static const int rounds[3] = {72, 28, 14};
@@ -223,11 +245,12 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
                     if (i != held) for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
             for (int r = 0; r < rounds[level]; ++r) {
                 if (r % 12 == 0)
-                    for (int i = step; i < last; i += step) find_close(t, nt, p[i], &close[i]);
+                    for (int i = step; i < last; i += step) find_close(t, nt, p[i], way[i], &close[i]);
                 for (int i = step; i < last; i += step) {
                     if (i == held) continue;
                     for (int k = 0; k < 3; ++k) p[i][k] = 0.5f * (p[i - step][k] + p[i + step][k]);
                     keep_out(t, &close[i], p[i], s.lift, false);
+                    stay_near(start[i], p[i]);
                 }
             }
         }
@@ -235,7 +258,7 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
 
     /* The cord round that line, its flat of the skin's own slope. */
     for (int i = 0; i <= last; ++i) {
-        if (i == 0 || i == last) find_close(t, nt, p[i], &close[i]);
+        if (i == 0 || i == last) find_close(t, nt, p[i], NULL, &close[i]);
         memset(n[i], 0, 12);
         height(t, &close[i], p[i], n[i]);
     }
@@ -276,7 +299,7 @@ void sc2_strap_pull(const uint8_t *block, uint8_t *vertices, uint32_t count)
             float q[3], out[3] = {0, 0, 0};
             Close beside;
             for (int k = 0; k < 3; ++k) q[k] = p[i][k] + (e ? s.wide : -s.wide) * frame[i][1][k];
-            find_close(t, nt, q, &beside);
+            find_close(t, nt, q, NULL, &beside);
             const float h = height(t, &beside, q, out), slope = dot(out, frame[i][0]);
             if (h < s.lift && h > -0.02f) edge[i][e] = fminf(0.006f, (s.lift - h) / fmaxf(slope, 0.5f));
         }
@@ -734,7 +757,7 @@ void sc2_tassel_swing(const uint8_t *block, uint8_t *vertices, uint32_t count, u
                     w[k][c] = p[k][c] + carried * moved[c];
                 }
                 next[1] -= fall;
-                find_close(t, nt, next, &close);
+                find_close(t, nt, next, NULL, &close);
                 for (int turn = 0; turn < 2; ++turn) {
                     sub(next, p[k - 1], d);
                     if (!unit(d)) { d[0] = d[2] = 0.0f; d[1] = -1.0f; }
