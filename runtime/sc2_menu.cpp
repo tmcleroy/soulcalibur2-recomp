@@ -59,6 +59,8 @@ extern "C" {
 #include <thread>
 #include <vector>
 
+extern "C" void recomp_screenshot_request(void);
+
 namespace sc2 {
 
 namespace {
@@ -966,7 +968,8 @@ struct SuitsPage {
         }
         const std::string total = std::string(SuitsOn() ? "" : "Off (Costume tab)   ") + std::to_string(SuitCount(fighter)) + " suits, " + std::to_string(SuitFavourites(fighter)) + " of " +
             std::to_string(kMostFavourites) + " favorites";
-        type.Draw(right - type.Width(total, dot), y + 8 * u, dot, style.dim, total);
+        const bool beside = x + type.Width(total, dot) <= right; /* (else on the line under the suits) */
+        if (beside) type.Draw(right - type.Width(total, dot), y + 8 * u, dot, style.dim, total);
         y += tab + 10 * u;
 
         /* The suits */
@@ -1010,11 +1013,17 @@ struct SuitsPage {
             if (SuitWorn(fighter) == suit) about += ": worn (outfit 1)";
             else if (SuitOutfit(fighter, suit)) about += ": outfit " + std::to_string(SuitOutfit(fighter, suit));
         }
-        type.Draw(left, y, dot, style.textColor, type.Fit(about, dot, right - left));
+        const float taken = beside ? 0.0f : type.Width(total, dot) + 24 * u;
+        type.Draw(left, y, dot, style.textColor, type.Fit(about, dot, right - left - taken));
+        if (!beside) type.Draw(right - type.Width(total, dot), y, dot, style.dim, total);
         y += line + 10 * u;
-        type.Draw(left, y, dot, style.dim, type.Fit(menu.Compact() ? (only ? "A wear  X take away  Y all  LB/RB fighter  B back" : "A wear  X favorite  Y favorites  LB/RB fighter  B back")
-            : only ? "A or Return: wear   X or F: take away   Y or V: every suit   LB/RB or Q/E: fighter   B: back"
-                   : "A or Return: wear   X or F: favorite   Y or V: favorites only   LB/RB or Q/E: fighter   B: back", dot, right - left));
+        type.Draw(left, y, dot, style.dim, type.Fit(
+            [&]() -> std::string {
+                const std::string whole = only ? "A or Return: wear   X or F: take away   Y or V: every suit   LB/RB or Q/E: fighter   B: back"
+                                               : "A or Return: wear   X or F: favorite   Y or V: favorites only   LB/RB or Q/E: fighter   B: back";
+                if (!menu.Compact() && type.Width(whole, dot) <= right - left) return whole;
+                return only ? "A wear  X take away  Y all  LB/RB fighter  B back" : "A wear  X favorite  Y favorites  LB/RB fighter  B back";
+            }(), dot, right - left));
     }
 
 private:
@@ -1607,7 +1616,8 @@ void OnPresent(uint32_t swap_counter)
     }
     /* (tests: SC2_TEST_KEYS=SWAP:WHAT,... does at those Swaps what a key or the menu would: save, load (slot 1),
        over (start over), record, replay, slow, fast (2x), turbo (8x), full (speed), pause, unlock, endless, skip: a press, hud: the HUD hidden or shown,
-       start: Start held on controller 1 for six reads, hd: HD textures on or off) */
+       start: Start held on controller 1 for six reads, hd: HD textures on or off, shot: a screenshot, suits: swimsuits on or off,
+       colours, favourites: every one cleared) */
     if (const char *keys = std::getenv("SC2_TEST_KEYS")) {
         for (const char *p = keys; *p;) {
             char *end;
@@ -1640,6 +1650,10 @@ void OnPresent(uint32_t swap_counter)
                     f3.key.scancode = SDL_SCANCODE_F3;
                     std::fprintf(stderr, "recomp sc2: hotkey F3: %s\n", HotkeyPressed(f3).c_str());
                 }
+                else if (action == "shot") recomp_screenshot_request();
+                else if (action == "suits") SetSuitsOn(!SuitsOn());
+                else if (action == "colours") std::fprintf(stderr, "recomp sc2: %zu colours cleared\n", ClearSuitColours());
+                else if (action == "favourites") std::fprintf(stderr, "recomp sc2: %zu favourites cleared\n", ClearSuitFavourites());
                 else if (action == "hd") ApplyTextures(settings_path, !TexturesHd(), TexturesDump());
             }
             p = next ? next + 1 : end + std::strlen(end);
