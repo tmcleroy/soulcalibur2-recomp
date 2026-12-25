@@ -30,13 +30,15 @@ typedef struct {
     uint8_t *layer;         /* by place: UNDER another sheet, OVER one */
     uint32_t layered;       /* how many triangles that was found with */
     uint32_t gathered, room, draws_seen;
-    uint64_t draws[DRAWS];
+    uint32_t *known, known_size;                /* a table of those triangles, by their places */
+    uint64_t draws[DRAWS];                      /* the last draws they came from */
 } Model;
 typedef struct Plan {
     uint64_t key;
     struct Plan *finer;     /* this one's triangles divided once more; its points follow these */
-    uint32_t added, index_count, from;
+    uint32_t added, index_count, count;
     uint16_t (*edges)[2], *indices;
+    uint16_t *points;       /* the draw's points its triangles use, `count` of them: few of those it spans */
     unsigned used;
 } Plan;
 
@@ -61,6 +63,7 @@ void sc2_mesh_posed(uint32_t model, uint32_t count, const uint32_t buffers[2], u
         free(m->normal);
         free(m->triangles);
         free(m->layer);
+        free(m->known);
         memset(m, 0, sizeof *m);
         m->model = model;
         m->count = count;
@@ -267,13 +270,35 @@ done:
     free(list);
 }
 
-/* A draw's triangles are added the first time it is seen. They count from the next posing on, so that all draws of one
-   posing go by the same directions. */
-static void gather(Model *m, const Plan *plan, uint32_t first, uint32_t count)
+static void sort3(uint32_t v[3])
+{
+    for (int k = 0; k < 3; ++k) {
+        const int a = k == 1 ? 1 : 0;
+        if (v[a] > v[a + 1]) { const uint32_t t = v[a]; v[a] = v[a + 1]; v[a + 1] = t; }
+    }
+}
+
+/* Where a triangle is in the table, or the free entry it would go to */
+static uint32_t *known_at(const Model *m, const uint32_t v[3])
+{
+    uint32_t a[3] = {v[0], v[1], v[2]};
+    sort3(a);
+    uint32_t h = mix(a[0] ^ mix(a[1] ^ mix(a[2] + 1u))) & (m->known_size - 1u);
+    for (; m->known[h] != 0u; h = (h + 1u) & (m->known_size - 1u)) {
+        const uint32_t *const t = m->triangles[m->known[h] - 1u];
+        uint32_t b[3] = {t[0], t[1], t[2]};
+        sort3(b);
+        if (memcmp(a, b, sizeof a) == 0) break;
+    }
+    return &m->known[h];
+}
+
+/* A draw's triangles are added the first time each is seen: by the triangle, for hair is drawn in a new order every
+   frame. They count from the next posing on, so that all draws of one posing go by the same directions. */
+static void gather(Model *m, const Plan *plan, uint32_t first)
 {
     const uint64_t key = plan->key ^ (uint64_t)first << 20;
-    for (uint32_t i = 0u; i < m->draws_seen; ++i) if (m->draws[i] == key) return;
-    if (m->draws_seen == DRAWS) return;
+    for (uint32_t i = 0u; i < DRAWS; ++i) if (m->draws[i] == key) return;
     /* (a plan's triangles are fours: the corners' three, then the middle one) */
     const uint32_t more = plan->index_count / 12u;
     if (m->gathered + more > m->room) {
@@ -283,15 +308,26 @@ static void gather(Model *m, const Plan *plan, uint32_t first, uint32_t count)
         m->triangles = grown;
         m->room = room;
     }
-    m->draws[m->draws_seen++] = key;
+    if ((m->gathered + more) * 2u > m->known_size) {
+        uint32_t size = 4096u;
+        while (size < (m->gathered + more) * 4u) size *= 2u;
+        uint32_t *const table = calloc(size, sizeof *table);
+        if (table == NULL) return;
+        free(m->known);
+        m->known = table;
+        m->known_size = size;
+        for (uint32_t t = 0u; t < m->gathered; ++t) *known_at(m, m->triangles[t]) = t + 1u;
+    }
+    m->draws[m->draws_seen++ % DRAWS] = key;
     for (uint32_t t = 0u; t < more; ++t) {
         const uint16_t *const four = plan->indices + 12u * t;
-        if (four[0] >= count || four[4] >= count || four[8] >= count) continue;
         uint32_t *const v = m->triangles[m->gathered];
-        v[0] = m->place[first + four[0]];
-        v[1] = m->place[first + four[4]];
-        v[2] = m->place[first + four[8]];
-        if (v[0] != v[1] && v[1] != v[2] && v[2] != v[0]) ++m->gathered;
+        v[0] = m->place[first + plan->points[four[0]]];
+        v[1] = m->place[first + plan->points[four[4]]];
+        v[2] = m->place[first + plan->points[four[8]]];
+        if (v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) continue;
+        uint32_t *const entry = known_at(m, v);
+        if (*entry == 0u) *entry = ++m->gathered;
     }
 }
 
@@ -302,6 +338,7 @@ static void let_go(Plan *p)
         free(p->finer);
     }
     free(p->edges);
+    free(p->points);
     free(p->indices);
     memset(p, 0, sizeof *p);
 }
@@ -369,7 +406,27 @@ static Plan *plan_of(const uint16_t *indices, uint32_t index_count, bool strip, 
         if (uses - p->used > uses - to->used || (p->key == 0u && to->key != 0u)) to = p;
     }
     let_go(to);
-    if (!divide(to, indices, index_count, strip, count)) return NULL;
+    uint32_t *const now = calloc(count, sizeof *now);
+    uint16_t *const own = malloc(index_count * sizeof *own), *const points = malloc(index_count * sizeof *points);
+    bool sound = now != NULL && own != NULL && points != NULL;
+    uint32_t used = 0u;
+    for (uint32_t n = 0u; n < index_count && sound; ++n) {
+        if (indices[n] >= count) { sound = false; break; }
+        if (now[indices[n]] == 0u) {
+            points[used] = indices[n];
+            now[indices[n]] = ++used;
+        }
+        own[n] = (uint16_t)(now[indices[n]] - 1u);
+    }
+    sound = sound && divide(to, own, index_count, strip, used);
+    free(now);
+    free(own);
+    if (!sound) {
+        free(points);
+        return NULL;
+    }
+    to->points = points;
+    to->count = used;
     to->key = key;   /* (kept too when there is no room for its points: `added` 0) */
     to->used = ++uses;
     return to;
@@ -406,7 +463,8 @@ bool sc2_mesh_denser(uint32_t buffer, uint32_t first, const uint8_t *points, uin
     }
     Plan *const plan = plan_of(indices, index_count, strip, count);
     if (plan == NULL || plan->added == 0u) return false;
-    gather(m, plan, first, count);
+    gather(m, plan, first);
+    count = plan->count;
     const Plan *const finer = sc2_mesh_smooth > 1 ? finer_of(plan, count) : NULL, *const last = finer != NULL ? finer : plan;
     const uint32_t first_added = plan->added;
     out->count = count + first_added + (finer != NULL ? finer->added : 0u);
@@ -423,11 +481,11 @@ bool sc2_mesh_denser(uint32_t buffer, uint32_t first, const uint8_t *points, uin
         free(out->indices);
         return false;
     }
-    memcpy(out->points, points, (size_t)count * stride);
+    for (uint32_t i = 0u; i < count; ++i) memcpy(out->points + (size_t)i * stride, points + (size_t)plan->points[i] * stride, stride);
     memcpy(out->indices, last->indices, (size_t)last->index_count * sizeof *out->indices);
     const uint32_t *const place = m->place + first;
-    for (uint32_t i = 0u; i < count; ++i) memcpy(shared[i], m->normal[place[i]], sizeof shared[i]);
-    if (m->layer != NULL) for (uint32_t i = 0u; i < count; ++i) layer[i] = m->layer[place[i]];
+    for (uint32_t i = 0u; i < count; ++i) memcpy(shared[i], m->normal[place[plan->points[i]]], sizeof shared[i]);
+    if (m->layer != NULL) for (uint32_t i = 0u; i < count; ++i) layer[i] = m->layer[place[plan->points[i]]];
     const uint32_t floats = (stride - 24u - (colour ? 4u : 0u)) / 4u, floats_at = colour ? 28u : 24u;
     uint8_t *to = out->points + (size_t)count * stride;
     for (uint32_t i = 0u; i < out->count - count; ++i, to += stride) {
