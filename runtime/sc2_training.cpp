@@ -191,6 +191,20 @@ void Sides()
 }
 
 
+/* A pad with left and right the other way round while the dummy stands on player 1's left, so that a recording, kept as if
+   it stood on the right, works from either side */
+RecompInputGamepad Turned(RecompInputGamepad pad, bool on_right)
+{
+    if (on_right) return pad;
+    constexpr uint16_t kPadLeft = 0x4u, kPadRight = 0x8u;
+    const uint16_t sides = pad.buttons & (kPadLeft | kPadRight);
+    pad.buttons = uint16_t(pad.buttons & ~(kPadLeft | kPadRight));
+    if (sides & kPadLeft) pad.buttons |= kPadRight;
+    if (sides & kPadRight) pad.buttons |= kPadLeft;
+    pad.thumb_lx = int16_t(-std::max<int>(pad.thumb_lx, -32767));
+    return pad;
+}
+
 /* --- the combo readout: by the player who hits --- */
 
 struct Combo {
@@ -365,6 +379,7 @@ bool start_over_asked;
 std::vector<RecompInputGamepad> recording;
 size_t replay_at;
 RecompInputGamepad record_source;
+bool record_on_right = true; /* (where the dummy stood as the pad recorded was read) */
 Dummy dummy_before = Dummy::Off;
 bool practice_dummy;
 
@@ -415,6 +430,28 @@ bool TrainingRestart()
     }
     replay_at = 0;
     return true;
+}
+
+/* (checks, tools/check_dummy.py: SC2_DUMMY_LOG=1 says after each frame of a fight what the dummy is at (Dummy), the next
+   place in the recording and its length, what each fighter's controls gave the game (the pad's buttons, the stick across and
+   up, X, Y, B and A), whether the dummy stands right of player 1, both places on the ground, the dummy's height, and whether
+   each is in a move) */
+static void LogDummy()
+{
+    static const bool log = std::getenv("SC2_DUMMY_LOG") != nullptr;
+    if (!log) return;
+    static unsigned long long frames;
+    float one[3], two[3];
+    std::memcpy(one, recomp_memory(Record(0) + kPlace, 12u), 12u);
+    std::memcpy(two, recomp_memory(Record(1) + kPlace, 12u), 12u);
+    std::fprintf(stderr, "dummy-frame %llu dummy %d at %zu len %zu", frames++, int(TrainingState().dummy), replay_at, recording.size());
+    for (int p = 0; p < 2; ++p) {
+        const RecompInputGamepad &pad = seen[p];
+        std::fprintf(stderr, " %s %x,%d,%d,%02x%02x%02x%02x", p ? "two" : "one", pad.buttons, pad.thumb_lx, pad.thumb_ly, pad.analog_buttons[2],
+                     pad.analog_buttons[3], pad.analog_buttons[1], pad.analog_buttons[0]);
+    }
+    std::fprintf(stderr, " right %d x %.4f %.4f z %.4f %.4f y %.4f act %d %d\n", int(player1_left), double(one[0]), double(two[0]), double(one[2]),
+                 double(two[2]), double(two[1]), int(*recomp_memory(Record(0) + 0xa0u, 1u)), int(*recomp_memory(Record(1) + 0xa0u, 1u)));
 }
 
 void TrainingFrame()
@@ -532,8 +569,9 @@ void TrainingFrame()
         if (*control == kController) *control = kPracticeDummy;
         practice_dummy = false;
     }
-    if (training.dummy == Dummy::Record && recording.size() < kRecordFrames) recording.push_back(seen[1]);
+    if (training.dummy == Dummy::Record && recording.size() < kRecordFrames) recording.push_back(Turned(seen[1], record_on_right));
     if (training.dummy == Dummy::Replay && !recording.empty()) replay_at = (replay_at + 1u) % recording.size();
+    LogDummy();
 }
 
 void TrainingHitBoxes()
@@ -632,10 +670,12 @@ bool TrainingPad(uint32_t port, RecompInputGamepad *pad, bool sampled)
                 *pad = RecompInputGamepad{};
             } else {
                 *pad = record_source;
+                record_on_right = player1_left;
                 sampled = true;
             }
         } else if (port == 1u) {
-            *pad = recording.empty() ? RecompInputGamepad{} : recording[replay_at % recording.size()];
+            /* (just switched to: from its start, not from where the last replay was left; TrainingFrame moves replay_at) */
+            *pad = recording.empty() ? RecompInputGamepad{} : Turned(recording[training.dummy != dummy_before ? 0u : replay_at % recording.size()], player1_left);
             sampled = true;
         }
     }
