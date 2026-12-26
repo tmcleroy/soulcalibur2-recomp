@@ -20,7 +20,7 @@ enum {
     SC2_PANEL_SHAPES = 64,
     SC2_PANEL_METER = 80,
     SC2_PANEL_FRAME_TIME_WIDTH = 64,
-    SC2_PANEL_FRAME_TIME_HEIGHT = 28,
+    SC2_PANEL_FRAME_TIME_HEIGHT = 31,
 };
 
 /* A frame meter's cell: what a fighter did that frame */

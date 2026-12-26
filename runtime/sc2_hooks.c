@@ -807,7 +807,11 @@ void sc2_dashboard(void);
 static void leave_for_dashboard(void)
 {
     const uint32_t request = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
-    if (request != 0u && *recomp_memory_u32(request) == 3u) sc2_dashboard();
+    const uint32_t reason = request != 0u ? *recomp_memory_u32(request) : 0u;
+    /* (in the log for the reports of a stop here, issues #57, #236 and #246: which request it was, and from where) */
+    fprintf(stderr, "recomp sc2: the game leaves for the Dashboard: request %u, from 0x%08X, scene %u\n", (unsigned)reason,
+            (unsigned)*recomp_memory_u32(recomp_runtime.registers.esp), (unsigned)sc2_scene);
+    if (reason == 3u) sc2_dashboard();
     sub_0002A350();
 }
 
