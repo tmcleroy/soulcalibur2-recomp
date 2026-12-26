@@ -23,6 +23,8 @@
 - **Android TV**: the app is listed among a TV's apps, with a picture of its own.
 - **The log says more about a stop with `xapi:launch-new-image:dashboard`** (issues #57, #236, #246): which request the game
   made and from where, and why its save could not be set aside.
+- **Frame data: the advantage on guard no longer depends on how long guard is held** (issue #218): the same guarded
+  attack read anything from -9 to +4. The defender counts as free when the guard stun is over.
 
 ## 1.4.1
 

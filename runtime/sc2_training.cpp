@@ -37,7 +37,8 @@
    - Frame data: the byte at +0xa0 is set while a fighter is not free (in a
      move of its own, from its first frame to its last, or reeling from a hit
      or a guard); hit and guard stun both count down at +0x1594, and +0x24c
-     is 6 while guarding. A move's startup is its frames up to its first live
+     is 6 from a guarded hit until guard is let go, or some while after the
+     stun. A move's startup is its frames up to its first live
      one, its recovery those after its last; the advantage, the frames
      between the attacker's being free again and the other's. */
 #include "../recomp-common/frame_time.h"
@@ -97,8 +98,6 @@ enum : uint32_t {
     kShapeCount = SC2_FIGHTER_FIELD(0x1a7cu),
     kAttackLive = 0x00c1u,
     kBusy = 0x00a0u,
-    kGuardState = 0x024cu,
-    kGuarding = 6u,
     /* Frames of nothing before the frame meter starts afresh, and of nothing it shows after a move */
     kMeterIdle = 30u,
     kMeterTail = 12u,
@@ -244,8 +243,8 @@ void FrameData(const bool hit[2])
         const bool busy = *recomp_memory(record + kBusy, 1u) != 0u;
         const bool live = *recomp_memory(record + kAttackLive, 1u) != 0u;
         const int32_t stun = *reinterpret_cast<const int32_t *>(recomp_memory(record + kHitStun, 4u));
-        const bool reeling = stun > 0 || *recomp_memory_u32(record + kReaction) != 0u ||
-            *recomp_memory(record + kGuardState, 1u) == kGuarding;
+        /* (guard stun is in the stun's count too; +0x24c stays 6 after it for as long as guard is held, issue #218) */
+        const bool reeling = stun > 0 || *recomp_memory_u32(record + kReaction) != 0u;
         contact[p] = stun > stun_before[p] || hit[p];   /* (this fighter was hit or guarded) */
         stun_before[p] = stun;
         free_now[p] = !busy && !reeling;
