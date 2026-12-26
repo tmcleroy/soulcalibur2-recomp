@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on
+  a colour wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
+  these ports; to import one, put it in the `menu_themes` folder or drop it on the open menu.
 - **LB and RB change the in-game menu's tab**, and Q and E on a keyboard: neither did anything in this game's menu.
 - **Mono sound** (Sound): left and right played together, the same in both ears, so that with one earbud in nothing is
   missed. Not with Surround sound.
