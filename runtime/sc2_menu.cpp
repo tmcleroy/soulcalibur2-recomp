@@ -494,8 +494,8 @@ bool KeyHeld(uint32_t code)
 }
 
 /* The menu's buttons held now (menu_sdl.h's MenuHeld, from the keys the menu samples and the runtime's gamepads): the
-   arrows, Return (not with Alt: full screen), Space or keypad Enter, Backspace; a gamepad's d-pad or left stick,
-   South, East. */
+   arrows, Return (not with Alt: full screen), Space or keypad Enter, Backspace, Q and E for the tabs; a gamepad's d-pad
+   or left stick, South, East, and its shoulder buttons for the tabs unless the player has them off. */
 unsigned Held(uint64_t pad)
 {
     const auto key = [](SDL_Scancode code) { return KeyHeld(code); };
@@ -509,6 +509,9 @@ unsigned Held(uint64_t pad)
         key(SDL_SCANCODE_KP_ENTER) || button(SDL_GAMEPAD_BUTTON_SOUTH))
         held |= recomp::kMenuConfirm;
     if (key(SDL_SCANCODE_BACKSPACE) || button(SDL_GAMEPAD_BUTTON_EAST)) held |= recomp::kMenuBack;
+    static const bool shoulders = recomp::MenuTabButtonsFromEnvironment();
+    if (key(SDL_SCANCODE_Q) || (shoulders && button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))) held |= recomp::kMenuTabPrev;
+    if (key(SDL_SCANCODE_E) || (shoulders && button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))) held |= recomp::kMenuTabNext;
     if (kHotkeys && (key(SDL_SCANCODE_H) || button(SDL_GAMEPAD_BUTTON_NORTH))) held |= recomp::kMenuHotkey;
     return held;
 }
@@ -525,23 +528,26 @@ unsigned CloseHeld(uint64_t pad)
     held |= KeyHeld(SDL_SCANCODE_ESCAPE) ? kCloseEsc : 0u;
     held |= KeyHeld(SDL_SCANCODE_F1) ? kCloseF1 : 0u;
     held |= KeyHeld(SDL_SCANCODE_AC_BACK) ? kCloseAcBack : 0u;
-    held |= button(SDL_GAMEPAD_BUTTON_GUIDE) ? kCloseGuide : 0u;
-    held |= button(SDL_GAMEPAD_BUTTON_LEFT_STICK) ? kCloseStick : 0u;
+    held |= button(SDL_GAMEPAD_BUTTON_GUIDE) && recomp::sdl::MenuButton(SDL_GAMEPAD_BUTTON_GUIDE) ? kCloseGuide : 0u;
+    held |= button(SDL_GAMEPAD_BUTTON_LEFT_STICK) && recomp::sdl::MenuButton(SDL_GAMEPAD_BUTTON_LEFT_STICK) ? kCloseStick : 0u;
     held |= back_free && button(SDL_GAMEPAD_BUTTON_BACK) ? kCloseBack : 0u;
     held |= button(SDL_GAMEPAD_BUTTON_START) && button(SDL_GAMEPAD_BUTTON_BACK) ? kCloseChord : 0u;
     return held;
 }
 
-/* What opens it: F1, Android's Back, a gamepad's Guide or left stick's click, Start and Back together; Esc and a
-   gamepad's Back alone while no player has been given them. */
+/* What opens it: F1, Android's Back, a gamepad's Guide or left stick's click where the player's choice has them do so
+   (the launcher's Controllers page, MenuButton), Start and Back together; Esc and a gamepad's Back alone while no
+   player has been given them, Back only where Guide opens it too (with Start and Back only, neither does alone). */
 bool OpenHeld()
 {
     if (OnlineInMatch()) return false; /* (the match would wait for the menu: Esc asks to leave, runner.cpp) */
     const uint64_t pad = recomp_input_host_pad_buttons();
     const auto button = [&](SDL_GamepadButton b) { return (pad >> b & 1u) != 0u; };
+    const auto alone = [&](SDL_GamepadButton b) { return button(b) && recomp::sdl::MenuButton(b); };
     return recomp_input_scancode_held(SDL_SCANCODE_F1) || recomp_input_scancode_held(SDL_SCANCODE_AC_BACK) ||
-        (escape_free && recomp_input_scancode_held(SDL_SCANCODE_ESCAPE)) || button(SDL_GAMEPAD_BUTTON_GUIDE) ||
-        button(SDL_GAMEPAD_BUTTON_LEFT_STICK) || (back_free && button(SDL_GAMEPAD_BUTTON_BACK)) ||
+        (escape_free && recomp_input_scancode_held(SDL_SCANCODE_ESCAPE)) || alone(SDL_GAMEPAD_BUTTON_GUIDE) ||
+        alone(SDL_GAMEPAD_BUTTON_LEFT_STICK) ||
+        (back_free && recomp::sdl::MenuButton(SDL_GAMEPAD_BUTTON_GUIDE) && button(SDL_GAMEPAD_BUTTON_BACK)) ||
         (button(SDL_GAMEPAD_BUTTON_START) && button(SDL_GAMEPAD_BUTTON_BACK));
 }
 
@@ -946,6 +952,9 @@ void Run(bool scripted)
                 case 'q': pressed = recomp::kMenuTabPrev; break;
                 case 'e': pressed = recomp::kMenuTabNext; break;
                 case 'b': pressed = recomp::kMenuBack; break;
+                /* (a gamepad's LB and RB, read as the player's are) */
+                case 'L': pressed = Held(1ull << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER); break;
+                case 'R': pressed = Held(1ull << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER); break;
                 default: break;
                 }
             }
@@ -997,7 +1006,6 @@ void Run(bool scripted)
             lobby_shown = true;
             Configure();
         }
-        act(menu.Buttons(pressed));
         /* (the mouse: over a row chooses it, a click confirms, the right button goes back, the wheel goes up and down) */
         std::vector<SDL_Event> events;
         std::vector<std::string> dropped;
@@ -1022,6 +1030,8 @@ void Run(bool scripted)
             recomp::Menu::Chosen chosen;
             if (recomp::sdl::MouseEvent(event, window, PictureIn(window, width, height), menu, chosen)) act(chosen);
         }
+        /* (after what was typed: a key typed on the colour wheel, E or Backspace, is then not the menu's button too) */
+        act(menu.Buttons(pressed));
         picture = frame;
         if (menu.IsOpen()) menu.Draw(picture.data(), static_cast<int>(width), static_cast<int>(height));
         const RecompD3dPresenterError shown = recomp_d3d_presenter_show_image(presenter, picture.data(), width, height);

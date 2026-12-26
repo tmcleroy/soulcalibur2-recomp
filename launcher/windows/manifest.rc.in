@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Tommy McLeroy. Part of Soulcalibur II Recomp: https://github.com/tmcleroy/soulcalibur2-recomp
+// The programs' manifest on Windows (utf8.manifest: 1 is a program's own, 24 a manifest); launcher/CMakeLists.txt and
+// tools/file_prefix.cmake make the .rc from this, with the manifest's full path
+1 24 "@SC2_MANIFEST@"
