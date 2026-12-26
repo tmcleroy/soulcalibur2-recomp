@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The training dummy's replay**: switched on again it starts at the recording's start (it played one frame from where the
+  replay before had been left first), and it is turned round when the two have changed sides since it was recorded.
 - **LB and RB change the in-game menu's tab**, and Q and E on a keyboard: neither did anything in this game's menu.
 - **Mono sound** (Sound): left and right played together, the same in both ears, so that with one earbud in nothing is
   missed. Not with Surround sound.

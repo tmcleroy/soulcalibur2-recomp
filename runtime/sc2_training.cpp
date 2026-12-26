@@ -432,7 +432,7 @@ bool TrainingRestart()
     return true;
 }
 
-/* (checks, tools/check_dummy.py: SC2_DUMMY_LOG=1 says after each frame of a fight what the dummy is at (Dummy), the next
+/* (for checks: SC2_DUMMY_LOG=1 says after each frame of a fight what the dummy is at (Dummy), the next
    place in the recording and its length, what each fighter's controls gave the game (the pad's buttons, the stick across and
    up, X, Y, B and A), whether the dummy stands right of player 1, both places on the ground, the dummy's height, and whether
    each is in a move) */
