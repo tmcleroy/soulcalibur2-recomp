@@ -56,7 +56,8 @@ Android's Back button opens the in-game menu.
 
 Esc, F1, Android's Back, or a gamepad's Guide, left stick click, Back or Start and Back together opens it over the
 paused game (not during an online match: Esc then asks whether to leave; Esc and Back only when no player has them as
-a control). The same close it from any page; Backspace or B goes back a page. The arrows, the d-pad or the left stick
+a control); which of a gamepad's do is the launcher's choice, on its Controllers page: with Start and Back only, Guide, the
+stick click and Back alone do nothing). The same close it from any page; Backspace or B goes back a page. The arrows, the d-pad or the left stick
 choose (held, they repeat), Enter, Space or A confirm; the mouse works it too (a click chooses, the right button goes
 back, the wheel moves). On it, as in the other ports:
 

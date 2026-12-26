@@ -15,6 +15,11 @@
   line where frames begin to drop.
 - **A red close button in the launcher**, always at its top right: with a gamepad, Right along the tabs gets to it. It was
   there only in full screen, and not in Steam's game mode, so a gamepad alone could not close the launcher.
+- **Menu button (launcher, Controllers) is followed in the game** (issue #142): with Start+Select only chosen, the left
+  stick's click and Guide still opened the menu in the middle of a match.
+- **Windows: a disc or a folder named in any language opens** (issues #223, #240): a path with hangul, kana or an
+  accented letter in it ("can't open ...", or the saves' "invalid save journal or path"). Windows 10 1903 and later.
+- **Android TV**: the app is listed among a TV's apps, with a picture of its own.
 
 ## 1.4.1
 
