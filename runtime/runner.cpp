@@ -266,11 +266,17 @@ static const char *const kSetAsideMark = "set-saves-aside";
 
 extern "C" void sc2_dashboard(void)
 {
-    if (dashboardStorage.empty() || netplay) return;   // (nowhere of its own to set them aside in: the caller stops)
+    if (dashboardStorage.empty() || netplay) {   // (nowhere of its own to set them aside in: the caller stops)
+        std::fprintf(stderr, "recomp sc2: its save is not set aside: %s\n", netplay ? "an online match" : "no storage folder of its own");
+        return;
+    }
     std::error_code error;
     const std::filesystem::path mark = std::filesystem::u8path(dashboardStorage) / kSetAsideMark;
     if (std::FILE *file = std::fopen(mark.u8string().c_str(), "wb")) std::fclose(file);
-    else return;
+    else {
+        std::fprintf(stderr, "recomp sc2: its save is not set aside: the storage folder can't be written to\n");
+        return;
+    }
     std::fprintf(stderr, "recomp sc2: the game asks for the Dashboard to delete its save: set aside, starting over\n");
     std::vector<std::string> args = argsAgain();
     args.push_back("--started-over");

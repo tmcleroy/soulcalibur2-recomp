@@ -21,6 +21,8 @@
 - **Windows: a disc or a folder named in any language opens** (issues #223, #240): a path with hangul, kana or an
   accented letter in it ("can't open ...", or the saves' "invalid save journal or path"). Windows 10 1903 and later.
 - **Android TV**: the app is listed among a TV's apps, with a picture of its own.
+- **The log says more about a stop with `xapi:launch-new-image:dashboard`** (issues #57, #236, #246): which request the game
+  made and from where, and why its save could not be set aside.
 
 ## 1.4.1
 
