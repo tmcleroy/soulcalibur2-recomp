@@ -493,8 +493,8 @@ bool KeyHeld(uint32_t code)
 }
 
 /* The menu's buttons held now (menu_sdl.h's MenuHeld, from the keys the menu samples and the runtime's gamepads): the
-   arrows, Return (not with Alt: full screen), Space or keypad Enter, Backspace; a gamepad's d-pad or left stick,
-   South, East. */
+   arrows, Return (not with Alt: full screen), Space or keypad Enter, Backspace, Q and E for the tabs; a gamepad's d-pad
+   or left stick, South, East, and its shoulder buttons for the tabs unless the player has them off. */
 unsigned Held(uint64_t pad)
 {
     const auto key = [](SDL_Scancode code) { return KeyHeld(code); };
@@ -508,6 +508,9 @@ unsigned Held(uint64_t pad)
         key(SDL_SCANCODE_KP_ENTER) || button(SDL_GAMEPAD_BUTTON_SOUTH))
         held |= recomp::kMenuConfirm;
     if (key(SDL_SCANCODE_BACKSPACE) || button(SDL_GAMEPAD_BUTTON_EAST)) held |= recomp::kMenuBack;
+    static const bool shoulders = recomp::MenuTabButtonsFromEnvironment();
+    if (key(SDL_SCANCODE_Q) || (shoulders && button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))) held |= recomp::kMenuTabPrev;
+    if (key(SDL_SCANCODE_E) || (shoulders && button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))) held |= recomp::kMenuTabNext;
     if (kHotkeys && (key(SDL_SCANCODE_H) || button(SDL_GAMEPAD_BUTTON_NORTH))) held |= recomp::kMenuHotkey;
     return held;
 }
@@ -936,6 +939,9 @@ void Run(bool scripted)
                 case 'q': pressed = recomp::kMenuTabPrev; break;
                 case 'e': pressed = recomp::kMenuTabNext; break;
                 case 'b': pressed = recomp::kMenuBack; break;
+                /* (a gamepad's LB and RB, read as the player's are) */
+                case 'L': pressed = Held(1ull << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER); break;
+                case 'R': pressed = Held(1ull << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER); break;
                 default: break;
                 }
             }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **LB and RB change the in-game menu's tab**, and Q and E on a keyboard: neither did anything in this game's menu.
 - **Mono sound** (Sound): left and right played together, the same in both ears, so that with one earbud in nothing is
   missed. Not with Surround sound.
 - **The sticks can be given to any action**: each way of the right stick, and of the left one, in the launcher's
