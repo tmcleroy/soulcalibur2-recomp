@@ -252,11 +252,19 @@ static void find_layers(Model *m, const uint8_t *points)
         const uint32_t own = root_of(up, i);
         for (uint32_t e = head[CELL((int)floorf(p[0] / size), (int)floorf(p[1] / size), (int)floorf(p[2] / size))]; e != 0u; e = list[e][1]) {
             const uint32_t *const v = m->triangles[list[e][0]];
-            if (root_of(up, v[0]) == own) continue;
+            const bool joined = root_of(up, v[0]) == own;
+            if (joined && (v[0] == i || v[1] == i || v[2] == i)) continue;
             float o[3];
             to_triangle(p, AT(v[0]), AT(v[1]), AT(v[2]), o);
             const float far = sqrtf(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]), out = o[0] * n[0] + o[1] * n[1] + o[2] * n[2];
-            if (!(far < NEAR && fabsf(out) > 0.5f * far)) continue;
+            if (!(far < NEAR && fabsf(out) > (joined ? 0.9f : 0.5f) * far)) continue;
+            /* (hair joined to the scalp at a few points is a sheet of its own too: straight above it and facing the same way,
+               which a sheet's own bend or fold never is) */
+            if (joined) {
+                float same = 0.0f;
+                for (int k = 0; k < 3; ++k) for (int c = 0; c < 3; ++c) same += m->normal[v[k]][c] * n[c];
+                if (!(same > 1.8f && far > 0.0005f)) continue;
+            }
             m->layer[i] |= out > 0.0f ? UNDER : OVER;
             /* (a strap crosses the middle of a large triangle whose own points are far from it) */
             if (out < 0.0f) for (int k = 0; k < 3; ++k) m->layer[v[k]] |= UNDER;
