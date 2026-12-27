@@ -83,7 +83,7 @@ steps a frame; H (or Black) hides the life bars and timer; F12 saves a screensho
   take one over).
 - **An in-game menu** (Esc, F1, a gamepad's Guide or Back), in tabs, as the other ports': a row of save states,
   reset and quit on top, and Game, Display, Sound, Online, Training, Modes, Cheats (no damage, one-hit knockouts,
-  everything unlocked) and Capture below.
+  everything unlocked) and Capture below. Its colours are yours to change, by theme or one by one.
 - **Android**: the launcher and the game in one app for 64-bit phones and tablets (Android 10 or later, Vulkan),
   with touch controls (a stick, the four attack buttons, Start and the menu) beside any gamepad.
 - **A PC that only plays**: the launcher can open with the computer, full screen, straight into a game, and restart or

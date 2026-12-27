@@ -395,8 +395,9 @@ write watch (`RECOMP_WATCH`):
   live while the byte at +`0xc1` is 1 (whiffs too; it ends on contact).
 - Frame data: the byte at +`0xa0` is set while a fighter is not free (its own
   move, from the first frame to the last; or reeling from a hit or a guard);
-  guard stun counts down at +`0x1594` as hit stun does, and +`0x24c` is 6 while
-  guarding. (Not yet checked against published frame data.)
+  guard stun counts down at +`0x1594` as hit stun does, and +`0x24c` is 6 from a
+  guarded hit until guard is let go, or some while after the stun (32 frames for a
+  stun of 18): not a sign of it (issue #218). (Not yet checked against published frame data.)
 - The unlockables: the item states at `0x3bb368` (3: had). Weapon Master's chapters and stages are not items: a
   profile's progress is in its own record (`runtime/sc2_wm_unlock.c` has the layout).
 - The endless battle sets +`0x50` to 3 (the computer) for both fighters in any fight: the game's own AI plays

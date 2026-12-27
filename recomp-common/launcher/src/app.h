@@ -60,8 +60,8 @@ struct StoppedLog {
 StoppedLog keep_stopped_log(const std::filesystem::path& folder);
 
 // --play: straight into the game set up earlier (a collection's: --play ID), with `extra` after the launcher's
-// own arguments for it; the exit code
-int play_directly(const std::string& id, const std::vector<std::string>& extra = {});
+// own arguments for it. With needs_setup, return to the UI if the saved file is missing or unusable.
+int play_directly(const std::string& id, const std::vector<std::string>& extra = {}, bool* needs_setup = nullptr);
 
 // Portable mode (folders.h), before anything is read: its folder made, or the player told that it cannot be, and
 // false (the launcher then stops: their things never go elsewhere without their knowing). The first time, the
@@ -568,6 +568,31 @@ private:
         const launcher::Tool* finished_tool = nullptr;
     };
     ToolRun tool_run_;
+    // A Sound card's folder being made from a file (FolderChoice::make_button): the game running unseen, and what it
+    // last said (`said`, shown on the row; after it ends, what it did or why it could not)
+    struct FolderMake {
+        size_t which = 0;
+        int choice = -1;
+        std::unique_ptr<GameProcess> game;
+        std::filesystem::path folder, log;
+        std::string said;
+        bool failed = false;
+        uint64_t looked = 0;  // (when the log was last read: SDL_GetTicks)
+    };
+    FolderMake folder_make_;
+    // Files being added to a Sound card's folder on Android (FolderChoice::add_button), under mutex_: the row, whether
+    // the picker is open or the files are being copied, and how many the last time added (-1: none yet)
+    struct FolderAdd {
+        size_t which = 0;
+        int choice = -1;
+        bool adding = false;
+        int added = -1;
+    };
+    FolderAdd folder_add_;
+    void add_folder_files(size_t which, int choice);
+    void choose_make_file(size_t which, int choice);
+    void folder_make_start(size_t which, int choice, const std::string& file);
+    void folder_make_step();
     void tool_start(const launcher::Tool& tool);
     void tool_step();
     // The Tools tab: every game's saved scenes and replays (looked for on a thread while it shows), then the tools, where
@@ -623,7 +648,7 @@ private:
     // Start up (startup.h): open with the computer, full screen, straight into a game; the computer restarted or shut
     // down from the games' menu and from here
     void startup_card(float width);
-    bool full_screen() const;    // (the window full screen: a close button of the launcher's own)
+    void close_button(ImVec2 at, ImVec2 cell, bool reachable);  // (the launcher's own, red, at the top right)
     void close_launcher();
     void start_game_step();      // (the Start up card's game, started once its file is checked)
     void power_after_game();     // (a game's menu asked for the computer to restart or shut down: done)
@@ -758,6 +783,8 @@ private:
     size_t picked_for_ = 0;
     bool picked_folder_ = false;
     int picked_choice_ = -1;  // (under mutex_) the Sound card's folder the dialog was for (-1: none)
+    int picked_make_ = -1;    // (under mutex_) the Sound card's folder the file dialog was to make it from (-1: none)
+    int picked_make_choice_ = -1;  // (under mutex_) ... while the dialog is open
     std::atomic<bool> finding_{false};  // looking in a folder for the games' files
     std::thread finder_;
     // A game's file found on a thread, with its check
@@ -771,7 +798,7 @@ private:
     std::string find_message_;
 
     // The folder the download was unpacked to, looked in for the games that have no file (Description::find_beside)
-    std::atomic<bool> beside_wanted_{false};  // (a game's description has find_beside, or candidates and a roms folder is beside)
+    std::atomic<bool> beside_wanted_{false};  // (a game has find_beside, or candidates and a roms folder is beside, or another's program)
     std::atomic<bool> beside_started_{false};
     std::atomic<bool> beside_running_{false};  // (until frame() has taken what it found)
     std::atomic<bool> stopping_{false};        // (the launcher is closing: the look stops after the game it is on)
@@ -877,9 +904,12 @@ private:
     bool pad_setup_shown_ = false;    // the Controllers page drew the setup in the last frame
     Uint64 pad_setup_since_ = 0;      // when the step began (ten seconds with nothing pressed skips it)
     std::string bind_note_;           // what a left stick push did while an action waited (App::capture)
+    int bind_note_action_ = -1;       //   (that action: said in its row)
+    recomp::StickPushes capture_sticks_;  // the sticks, while an action waits
     std::string pad_setup_note_;      // what the last setup did, shown by its row
     SDL_JoystickID pad_setup_note_pad_ = 0;
     std::map<std::string, std::string> pad_defaults_;  // a controller's mapping as it was before a setup (by GUID), to go back to
+    void remember_pad_defaults();
     void begin_pad_setup(SDL_JoystickID id);
     void end_pad_setup(bool save);
     void reset_pad_setup(SDL_JoystickID id);
@@ -909,6 +939,10 @@ private:
     unsigned focus_seen_ = 0;      // what it was on in the last frame
     bool focus_page_ = false;      // put the ring on the first thing in the page
     bool right_from_sidebar_ = false;  // Right was pressed in the last frame with the ring in the sidebar
+    bool focus_close_ = false;     // put the ring on the close button (the Sidebar layout)
+    bool close_focused_ = false;   // the ring was on the close button in the last frame
+    bool page_at_top_ = true;      // the page is not scrolled
+    unsigned up_from_ = 0;         // Up was pressed in the last frame with the ring on this (the Sidebar layout; 0: it was not)
     unsigned left_from_ = 0;       // Left was pressed in the last frame with the ring on this (0: it was not)
     bool popup_was_open_ = false;  // a list was open in the last frame (Back closes that, and does no more)
 

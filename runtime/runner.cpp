@@ -72,6 +72,7 @@ RecompFunction recomp_program_lookup(std::uint32_t address);
 }
 
 #include <SDL3/SDL.h>
+#include "../recomp-common/start_launcher.h"
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h> /* (main is the library's SDL_main, which the activity calls) */
 #include "sc2_android.h"
@@ -269,11 +270,17 @@ static const char *const kSetAsideMark = "set-saves-aside";
 
 extern "C" void sc2_dashboard(void)
 {
-    if (dashboardStorage.empty() || netplay) return;   // (nowhere of its own to set them aside in: the caller stops)
+    if (dashboardStorage.empty() || netplay) {   // (nowhere of its own to set them aside in: the caller stops)
+        std::fprintf(stderr, "recomp sc2: its save is not set aside: %s\n", netplay ? "an online match" : "no storage folder of its own");
+        return;
+    }
     std::error_code error;
     const std::filesystem::path mark = std::filesystem::u8path(dashboardStorage) / kSetAsideMark;
     if (std::FILE *file = std::fopen(mark.u8string().c_str(), "wb")) std::fclose(file);
-    else return;
+    else {
+        std::fprintf(stderr, "recomp sc2: its save is not set aside: the storage folder can't be written to\n");
+        return;
+    }
     std::fprintf(stderr, "recomp sc2: the game asks for the Dashboard to delete its save: set aside, starting over\n");
     std::vector<std::string> args = argsAgain();
     args.push_back("--started-over");
@@ -1135,6 +1142,7 @@ static void printUsage(std::ostream &out, const char *argv0)
 
 int main(int argc, char **argv)
 {
+    if (recomp::StartLauncher(argc, "soulcalibur2")) return 0;
 #ifdef __ANDROID__
     sc2_android_start();
 #endif
@@ -1422,6 +1430,7 @@ int main(int argc, char **argv)
         sc2::TrainingState().no_damage[1] = settings.no_damage[1];
         sc2::TrainingState().one_hit = settings.one_hit;
         sc2::TrainingState().fps_counter = settings.fps_counter;
+        sc2::TrainingState().frame_time_graph = settings.frame_time_graph;
         sc2_full_height = settings.full_height;
         sc2_chest_motion = sc2::ChestMotion(settings.chest_motion);
         sc2_chest_size = sc2::ChestSize(settings.chest_size);
@@ -1433,6 +1442,7 @@ int main(int argc, char **argv)
         if (const char *smooth = std::getenv("SC2_SMOOTH")) sc2_mesh_smooth = std::atoi(smooth);
         /* (SC2_SKIN=soft,sheen: for trying amounts) */
         if (const char *skin = std::getenv("SC2_SKIN")) std::sscanf(skin, "%f,%f", &recomp_d3d_skin[0], &recomp_d3d_skin[1]);
+        recomp_audio_output_set_mono(settings.mono_sound);
         sc2::OnlineDisplay() = {settings.online_ping, settings.online_delay, settings.online_hide_names};
         /* (kernel_config.c: XC_LANGUAGE; the European program's alone, the US disc having English only) */
         if (SC2_PAL && std::getenv("RECOMP_XBOX_LANGUAGE") == nullptr)
@@ -1673,8 +1683,12 @@ int main(int argc, char **argv)
         if (!sc2::ApplyGuestRoster(guests.c_str())) std::cerr << "recomp runner: " << guests << " is not a guests' root.olk\n";
     } else if (!guestLink.empty()) sc2::ApplyGuestLink();
     else if (!guestHeihachi.empty()) sc2::ApplyGuestHeihachi();
+    /* (added outfits and the suits: not in a match online, which is played by a copy started for it (the one that joins, or
+       --net-fresh), as both sides' games must hold the same; nor with the European disc, whose rows were never tried) */
+    const bool forMatch = netWanted && (!netSettings.hosting || netFresh);
+    if (forMatch && !discFiles.empty()) std::fprintf(stderr, "online: added outfits are left out of the match\n");
     for (const std::string &file : discFiles)
-        if (file.rfind("root.olk=", 0) == 0) {
+        if (!SC2_PAL && !forMatch && file.rfind("root.olk=", 0) == 0) {
             sc2::ApplyMoreOutfits(file.substr(9).c_str());
             sc2::LoadSuits(std::filesystem::absolute(std::filesystem::u8path(file.substr(9))).u8string(), settingsPath);
         }

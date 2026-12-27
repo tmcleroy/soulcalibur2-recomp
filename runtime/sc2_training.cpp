@@ -37,9 +37,11 @@
    - Frame data: the byte at +0xa0 is set while a fighter is not free (in a
      move of its own, from its first frame to its last, or reeling from a hit
      or a guard); hit and guard stun both count down at +0x1594, and +0x24c
-     is 6 while guarding. A move's startup is its frames up to its first live
+     is 6 from a guarded hit until guard is let go, or some while after the
+     stun. A move's startup is its frames up to its first live
      one, its recovery those after its last; the advantage, the frames
      between the attacker's being free again and the other's. */
+#include "../recomp-common/frame_time.h"
 #include "sc2_training.h"
 #include "sc2_suits.h"
 #include "sc2_guest.h"
@@ -97,8 +99,6 @@ enum : uint32_t {
     kShapeCount = SC2_FIGHTER_FIELD(0x1a7cu),
     kAttackLive = 0x00c1u,
     kBusy = 0x00a0u,
-    kGuardState = 0x024cu,
-    kGuarding = 6u,
     /* Frames of nothing before the frame meter starts afresh, and of nothing it shows after a move */
     kMeterIdle = 30u,
     kMeterTail = 12u,
@@ -244,8 +244,8 @@ void FrameData(const bool hit[2])
         const bool busy = *recomp_memory(record + kBusy, 1u) != 0u;
         const bool live = *recomp_memory(record + kAttackLive, 1u) != 0u;
         const int32_t stun = *reinterpret_cast<const int32_t *>(recomp_memory(record + kHitStun, 4u));
-        const bool reeling = stun > 0 || *recomp_memory_u32(record + kReaction) != 0u ||
-            *recomp_memory(record + kGuardState, 1u) == kGuarding;
+        /* (guard stun is in the stun's count too; +0x24c stays 6 after it for as long as guard is held, issue #218) */
+        const bool reeling = stun > 0 || *recomp_memory_u32(record + kReaction) != 0u;
         contact[p] = stun > stun_before[p] || hit[p];   /* (this fighter was hit or guarded) */
         stun_before[p] = stun;
         free_now[p] = !busy && !reeling;
@@ -692,6 +692,30 @@ void FpsText(char *out, size_t size)
     if (TrainingState().fps_counter) std::snprintf(out, size, "%.0f FPS", rate);
 }
 
+/* The Frame time graph (recomp-common/frame_time.h), all on the game's thread: from one Swap's end to the next one's
+   start, less what was slept waiting for the display meanwhile */
+struct FrameWork {
+    using Clock = std::chrono::steady_clock;
+    recomp::FrameTimeGraph graph;
+    Clock::time_point from{}, wait_from{};
+    Clock::duration waited{};
+    double gap_ms = 0.0;
+    bool begun = false;
+};
+FrameWork &Work()
+{
+    static FrameWork work;
+    return work;
+}
+void FrameTimePicture(Sc2Panel &panel)
+{
+    using Graph = recomp::FrameTimeGraph;
+    static_assert(SC2_PANEL_FRAME_TIME_WIDTH == Graph::kSmallWidth && SC2_PANEL_FRAME_TIME_HEIGHT == Graph::kSmallHeight);
+    panel.frame_time_shown = TrainingState().frame_time_graph;
+    if (panel.frame_time_shown)
+        Work().graph.DrawSmall({panel.frame_time, SC2_PANEL_FRAME_TIME_WIDTH, SC2_PANEL_FRAME_TIME_HEIGHT}, 0, 0, 255);
+}
+
 void ApplyTraining(uint32_t)
 {
     const Training &training = TrainingState();
@@ -702,6 +726,7 @@ void ApplyTraining(uint32_t)
            streak, read from VS Battle's counts, which both games have alike) */
         Sc2Panel online{};
         std::memcpy(online.fps, fps, sizeof fps);
+        FrameTimePicture(online);
         int player = -1;
         const unsigned streak = OnlineStreak(player);
         if (streak >= 2u && player >= 0)
@@ -736,6 +761,7 @@ void ApplyTraining(uint32_t)
     /* The panels */
     Sc2Panel panel{};
     std::memcpy(panel.fps, fps, sizeof fps);
+    FrameTimePicture(panel);
     if (note_frames != 0u) {
         --note_frames;
         std::snprintf(panel.note, sizeof panel.note, "%s", note);
@@ -821,3 +847,28 @@ void ApplyTraining(uint32_t)
 } // namespace sc2
 
 extern "C" void sc2_training_hit_boxes(void) { sc2::TrainingHitBoxes(); }
+
+extern "C" void sc2_frame_work_done(bool counted)
+{
+    sc2::FrameWork &work = sc2::Work();
+    const auto worked = sc2::FrameWork::Clock::now() - work.from - work.waited;
+    const double ms = counted && work.begun ? std::chrono::duration<double, std::milli>(worked).count() : 0.0;
+    work.graph.Frame(ms, 1000.0 / 60.0, work.gap_ms);
+    if (!counted) work.begun = false;
+}
+extern "C" void sc2_frame_work_next(void)
+{
+    sc2::FrameWork &work = sc2::Work();
+    const auto now = sc2::FrameWork::Clock::now();
+    work.gap_ms = work.begun ? std::chrono::duration<double, std::milli>(now - work.from).count() : 0.0;
+    work.from = now;
+    work.waited = {};
+    work.begun = true;
+}
+extern "C" void sc2_frame_work_wait(bool ended)
+{
+    sc2::FrameWork &work = sc2::Work();
+    const auto now = sc2::FrameWork::Clock::now();
+    if (ended) work.waited += now - work.wait_from;
+    else work.wait_from = now;
+}

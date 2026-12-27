@@ -35,6 +35,8 @@ EXTRA_CMAKE = os.environ.get("SC2_CMAKE_ARGS", "").split()
 LIFTER = ROOT / "tools/xboxrecomp"
 SHARED = ROOT / "third_party/doa2u-re"
 PRIVATE = ROOT / "private"
+sys.path.insert(0, str(ROOT / "tools"))
+import outfit_icons
 # --pal: the PAL (Europe, Australia) disc's executable, private/disc-pal/Default.xbe, lifted into
 # private/program-pal and built with runtime/ rewritten to its addresses (tools/sc2/pal_port.py: every address
 # literal through tools/sc2/pal_addresses.txt) as build/runner-pal.
@@ -128,6 +130,11 @@ def manual_list():
     return path, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def icons_sha256():
+    """tools/outfit_icons.py, whose work is in the USA lift (none in the PAL one)."""
+    return None if PAL else sha256(ROOT / "tools/outfit_icons.py")
+
+
 def lift():
     if sha256(XBE) != XBE_SHA256:
         sys.exit("%s is not the supported Soulcalibur II %s executable" % (XBE, "(Europe, Australia)" if PAL else "(USA)"))
@@ -155,11 +162,13 @@ def lift():
          "--functions", PROGRAM / "functions.json", "--func-id-dir", none, "--abi-dir", none,
          "--icall-sites", PROGRAM / "none.json", "--gen-dir", PROGRAM / "generated",
          "--output-dir", PROGRAM / "metadata"], logs / "lift.log", LIFTER)
+    if not PAL:  # (added outfits and the suits are the USA disc's alone)
+        outfit_icons.patch(PROGRAM / "generated")
     manifest, ebp = program_manifest(PROGRAM / "generated")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=LIFTER, text=True).strip()
     (PROGRAM / "receipt.json").write_text(json.dumps(dict(
         xbe_sha256=XBE_SHA256, lifter_commit=revision, manifest_sha256=manifest, ebp_count=ebp,
-        manual_sha256=manual_sha256), indent=2) + "\n")
+        manual_sha256=manual_sha256, icons_sha256=icons_sha256()), indent=2) + "\n")
     print("lifted: manifest %s, uninitialized EBP prologues %d" % (manifest[:12], ebp))
 
 
@@ -172,6 +181,7 @@ def lift_is_current():
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=LIFTER, text=True).strip()
     return (receipt.get("xbe_sha256") == XBE_SHA256 and receipt.get("lifter_commit") == revision
             and manual_list()[1] == receipt.get("manual_sha256")
+            and icons_sha256() == receipt.get("icons_sha256")
             and program_manifest(PROGRAM / "generated") == (receipt["manifest_sha256"], receipt["ebp_count"]))
 
 
@@ -207,6 +217,8 @@ def build():
         sys.exit("private/program/generated differs from its receipt; lift again")
     if manual_list()[1] != receipt.get("manual_sha256"):
         sys.exit("runtime/ binds a different set of functions than the last lift; lift again")
+    if icons_sha256() != receipt.get("icons_sha256"):
+        sys.exit("the last lift is without this tools/outfit_icons.py's work; lift again")
     runtime = merge()
     out = build_dir("SC2_RUNNER_DIR", "runner")
     logs = PRIVATE / ("logs-pal" if PAL else "logs")

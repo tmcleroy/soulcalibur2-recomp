@@ -56,7 +56,8 @@ Android's Back button opens the in-game menu.
 
 Esc, F1, Android's Back, or a gamepad's Guide, left stick click, Back or Start and Back together opens it over the
 paused game (not during an online match: Esc then asks whether to leave; Esc and Back only when no player has them as
-a control). The same close it from any page; Backspace or B goes back a page. The arrows, the d-pad or the left stick
+a control); which of a gamepad's do is the launcher's choice, on its Controllers page: with Start and Back only, Guide, the
+stick click and Back alone do nothing). The same close it from any page; Backspace or B goes back a page. The arrows, the d-pad or the left stick
 choose (held, they repeat), Enter, Space or A confirm; the mouse works it too (a click chooses, the right button goes
 back, the wheel moves). On it, as in the other ports:
 
@@ -115,6 +116,7 @@ Practice mode's own options (the dummy's guard and actions, its attack data) are
 | Resolution | Draws the game at 1x to 8x the Xbox's 640x480 (above 4x needs a fast graphics card) |
 | Shader | The picture through one of RetroArch's shaders (below); also in the in-game menu |
 | FPS counter | Frames shown each second, top right; also in the in-game menu |
+| Frame time graph | How long this machine works on each frame, as bars against the 16.7 ms it has, red where frames begin to drop; top right, also in the in-game menu |
 | Surround sound | 5.1 sound, as the Xbox gave it with its dashboard set to surround and Dolby Digital (sounds placed front or back); takes effect when the game starts |
 | Fill the screen's height | The picture without the Xbox's black bars at its top and bottom, over the whole height as on the GameCube and PS2 (a little taller); also in the in-game menu. Not on Windows yet |
 | Health refills, Infinite time, Input display, Combo readout, Hit boxes, Frame data | Training, as in the menu |
@@ -131,7 +133,8 @@ on the launcher's Game page.
 ## Shaders
 
 The picture through one of RetroArch's [slang shaders](https://github.com/libretro/slang-shaders) (the Graphics
-tab's **Shader** in the in-game menu): CRT Geom (a curved monitor), CRT Lottes, CRT Royale, CRT Guest or a light CRT;
+tab's **Shader** in the in-game menu): CRT Geom (a curved monitor), CRT Lottes, CRT Royale, CRT Guest, a light CRT
+or CRT DOS ([Retro Crisis](https://github.com/RetroCrisis/Retro-Crisis-GDV-NTSC)' presets of a sharp computer monitor);
 scanlines light, strong or as an OSSC draws them; or xBRZ and ScaleFX to smooth edges. The shader always sees the
 game's picture at the Xbox's own 640x480, so its scanlines are the game's 480 lines at any resolution (a higher
 resolution still makes that picture cleaner: it is averaged down). **Your own** takes the first RetroArch slang

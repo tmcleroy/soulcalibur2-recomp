@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+- **Skin shading, Contact shadows and Polygon smoothing** (Graphics, off by default): the fighters' skin lit at every pixel,
+  soft dark where things are close together, and rounder limbs. They work with the game's own outfits, on both discs.
+- **Chest movement and Chest size** (Graphics): Taki's and Sophitia's, as the game has them unless changed.
+- **Suits** (USA disc): added outfits from a suits.pack beside a replaced root.olk, chosen on character select or in a fight,
+  with favorites and colors, and a switch in the Costume tab that turns them all off. Not in online matches.
+- **CRT DOS shaders** (Shader): three of Retro Crisis' presets, a sharp computer monitor made for a 4K screen: clean, dirty
+  (softer, the colours bleeding) and with scanlines.
+- **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on
+  a colour wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
+  these ports; to import one, put it in the `menu_themes` folder or drop it on the open menu.
+- **LB and RB change the in-game menu's tab**, and Q and E on a keyboard: neither did anything in this game's menu.
+- **Mono sound** (Sound): left and right played together, the same in both ears, so that with one earbud in nothing is
+  missed. Not with Surround sound.
+- **The sticks can be given to any action**: each way of the right stick, and of the left one, in the launcher's
+  Controllers page. The right stick was not heard at all. A way of the left stick
+  given to something does that alone, so a stick can be turned a quarter for a screen held upright.
+- **A controller's layout set up in the launcher works in the game**: Set up buttons (Controllers) was kept for the
+  launcher alone, so the game played the controller as if it had not been set up. The layout keeps the right stick now
+  too (one saved before has none: Reset to default, or set it up again).
+- **Frame time graph** (Graphics page and the in-game menu, off by default): how long this machine works on each frame, as
+  bars against the 16.7 ms the game gives one, in the top right corner: green with time to spare, yellow, then red at the
+  line where frames begin to drop.
+- **A red close button in the launcher**, always at its top right: with a gamepad, Right along the tabs gets to it. It was
+  there only in full screen, and not in Steam's game mode, so a gamepad alone could not close the launcher.
+- **Menu button (launcher, Controllers) is followed in the game** (issue #142): with Start+Select only chosen, the left
+  stick's click and Guide still opened the menu in the middle of a match.
+- **Windows: a disc or a folder named in any language opens** (issues #223, #240): a path with hangul, kana or an
+  accented letter in it ("can't open ...", or the saves' "invalid save journal or path"). Windows 10 1903 and later.
+- **Android TV**: the app is listed among a TV's apps, with a picture of its own.
+- **The log says more about a stop with `xapi:launch-new-image:dashboard`** (issues #57, #236, #246): which request the game
+  made and from where, and why its save could not be set aside.
+- **Frame data: the advantage on guard no longer depends on how long guard is held** (issue #218): the same guarded
+  attack read anything from -9 to +4. The defender counts as free when the guard stun is over.
+
 ## 1.4.1
 
 Menu sounds that no longer crackle, menu fades at the Xbox's speed, the movies at full speed on slower processors, and HD textures back in the in-game

@@ -120,6 +120,9 @@ if they differ the match stops (a desync). `SC2_NET_HASHLOG=1` prints the hash's
 
 ## Tested
 
+Suits (docs/suits.md): one side with them installed and Polygon smoothing, Skin shading and Contact shadows on, the other with
+neither, two copies on one Mac: alike through character select and a fight.
+
 Rollback between two machines: the Mac (ARM) hosting, a Steam Machine (x86, Linux) joining over the LAN with its
 packets 50 ms late: the scripted VS match through character select, the fight and back to the select, alike for
 21,180 frames, 469 rollbacks on the Mac's side (before the scene-change rule, the fight's end came apart at frame

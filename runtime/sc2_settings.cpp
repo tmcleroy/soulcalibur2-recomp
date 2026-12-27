@@ -57,7 +57,10 @@ constexpr int kControlCount = static_cast<int>(sizeof kControls / sizeof kContro
    beside the game (tools/shaders.sh copies them and what they use, tools/shaders.py reads this table). */
 const char *const kShaderPresets[] = {
     "crt/crt-geom-mini.slangp", "crt/crt-lottes.slangp", "crt/crt-royale.slangp", "crt/crt-guest-advanced-fast.slangp",
-    "crt/zfast-crt.slangp", "scanlines/scanline-fract.slangp", "pixel-art-scaling/sharp-bilinear-scanlines.slangp",
+    "crt/zfast-crt.slangp",
+    "retro-crisis/crt-dos-clean.slangp", "retro-crisis/crt-dos-dirty.slangp",
+    "retro-crisis/crt-dos-scanlines.slangp",
+    "scanlines/scanline-fract.slangp", "pixel-art-scaling/sharp-bilinear-scanlines.slangp",
     "scanlines/ossc.slangp", "edge-smoothing/xbrz/xbrz-freescale-multipass.slangp",
     "edge-smoothing/scalefx/scalefx.slangp",
 };
@@ -95,11 +98,20 @@ const std::vector<recomp::FeatureInfo> &Features()
             "The picture drawn through one of RetroArch's shaders, at the Xbox's 480 lines whatever the resolution. "
             "CRT Geom: a curved monitor. CRT Lottes and CRT Guest: flat monitors, sharp and bright. CRT Royale: the closest "
             "to a real monitor's glass and the slowest. CRT Light: lines and a faint mask, for a slow computer. "
+            "CRT DOS (by Retro Crisis, for a 4K screen): a sharp computer monitor, "
+            "clean, dirty (softer, the colours bleeding) or with scanlines. "
             "Scanlines: the lines alone, light, strong or as an OSSC draws them. xBRZ and ScaleFX: edges made smooth "
             "lines and curves. Your own: the first .slangp preset in the shaders folder beside the game's settings. "
             "The in-game menu is drawn over it without the shader.",
-            0, {"Off", "CRT Geom", "CRT Lottes", "CRT Royale", "CRT Guest", "CRT Light", "Scanlines: light",
-                "Scanlines: strong", "Scanlines: OSSC", "xBRZ", "ScaleFX", "Your own"}},
+            0, {"Off", "CRT Geom", "CRT Lottes", "CRT Royale", "CRT Guest", "CRT Light",
+                "CRT DOS: clean", "CRT DOS: dirty", "CRT DOS: scanlines", "Scanlines: light",
+                "Scanlines: strong", "Scanlines: OSSC", "xBRZ", "ScaleFX", "Your own"},
+            /* (kept by name since the CRT DOS presets came in among them: a saved number means what it did) */
+            {"off", "crt", "crt-lottes", "crt-royale", "crt-guest", "crt-light",
+             "crt-dos-clean", "crt-dos-dirty", "crt-dos-scanlines",
+             "scanlines-light", "scanlines-strong", "scanlines-ossc", "xbrz", "scalefx", "your-own"},
+            {"off", "crt", "crt-lottes", "crt-royale", "crt-guest", "crt-light",
+             "scanlines-light", "scanlines-strong", "scanlines-ossc", "xbrz", "scalefx", "your-own"}},
         {"hd_textures", "Graphics", "HD textures",
             "The textures in the textures folder beside the game's settings drawn in place of the game's own: an HD "
             "pack imported on the launcher's Textures page, or your own (named as Dump textures names them).",
@@ -113,6 +125,10 @@ const std::vector<recomp::FeatureInfo> &Features()
             "The language of the game's text: menus, profiles and messages. Only the European disc (Europe, Australia) "
             "has other languages, so this is offered only with it. Takes effect when the game starts.",
             recomp::kFeatureLauncher, {"English", "Deutsch", "Fran\u00e7ais", "Espa\u00f1ol", "Italiano"}},
+        {"mono_sound", "Sound", "Mono sound",
+            "Left and right played together, the same in both ears, so that with one earbud in you hear everything (the "
+            "game puts sounds left or right by where they are). Off: stereo, as the Xbox plays it. Not with Surround sound.",
+            0, {}},
         {"surround", "Sound", "Surround sound",
             "5.1 sound, as the Xbox gave it with its dashboard set to surround and Dolby Digital: the game puts each "
             "fighter's and stage's sounds front or back by where they are. Off: stereo, as with the dashboard's "
@@ -161,6 +177,11 @@ const std::vector<recomp::FeatureInfo> &Features()
             "each as four. High: as sixteen. Only the picture changes.", 0, {"Off", "Medium", "High"}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
+        {"frame_time_graph", "Graphics", "Frame time graph",
+            "In the top right corner: how long this machine works on each frame, in milliseconds, as bars against the 16.7 "
+            "the game gives one (the line): green with time to spare, yellow, then red where frames begin to drop. It is "
+            "the time of the game's own thread on the processor: where the graphics chip or the drawing is what falls "
+            "behind, the late frame is marked red over the line.", 0, {}},
         {"health_refill", "Training", "Health refills",
             "A fighter's health fills again once a combo is over (when it has stayed put for a moment).", 0, {}},
         {"infinite_time", "Training", "Infinite time", "The round's clock stays where it started.", 0, {}},
@@ -289,12 +310,14 @@ Settings LoadSettings(const std::string &path)
     for (size_t i = 0; i < features.size(); ++i) {
         if (features[i].name == "health_refill") settings.health_refill = values[i] != 0;
         else if (features[i].name == "surround") settings.surround = values[i] != 0;
+        else if (features[i].name == "mono_sound") settings.mono_sound = values[i] != 0;
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
         else if (features[i].name == "chest_motion") settings.chest_motion = values[i];
         else if (features[i].name == "chest_size") settings.chest_size = values[i];
         else if (features[i].name == "skin_shading") settings.skin_shading = values[i];
         else if (features[i].name == "contact_shadows") settings.contact_shadows = values[i];
         else if (features[i].name == "smooth_fighters") settings.smooth_fighters = values[i];
+        else if (features[i].name == "frame_time_graph") settings.frame_time_graph = values[i] != 0;
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;
         else if (features[i].name == "texture_dump") settings.texture_dump = values[i] != 0;

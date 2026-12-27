@@ -127,7 +127,7 @@ struct Presser {
     SDL_Joystick* pad = nullptr;
 
     void start(const std::string& keys) {
-        if (keys.find_first_of("UDLRAB[]") == std::string::npos) {
+        if (keys.find_first_of("UDLRAB[]^v<>") == std::string::npos) {
             return;
         }
         // (a window that is not shown is never the one in front, and a gamepad is otherwise heard only there)
@@ -199,6 +199,11 @@ struct Presser {
                 event.key.mod = key == 'f' ? SDL_KMOD_LCTRL : SDL_KMOD_NONE;  // (f: Ctrl+F)
                 SDL_PushEvent(&event);
             }
+        }
+        // (^ v < >: the right stick)
+        const int stick = key == '^' || key == 'v' ? SDL_GAMEPAD_AXIS_RIGHTY : key == '<' || key == '>' ? SDL_GAMEPAD_AXIS_RIGHTX : -1;
+        if (stick >= 0 && pad) {
+            SDL_SetJoystickVirtualAxis(pad, stick, !down ? 0 : key == 'v' || key == '>' ? SDL_JOYSTICK_AXIS_MAX : SDL_JOYSTICK_AXIS_MIN);
         }
         for (const auto& known : kButtons) {
             if (known.key == key && pad) {
@@ -307,7 +312,7 @@ int main(int argc, char** argv) {
     std::string screenshot_prefix;
     std::string press;
     bool pressing = false;
-    bool play = false;
+    bool play = false, setup = false;
     std::string play_id, page_id;
     bool big_picture = false;
     std::vector<std::string> extra;  // (after --: the game's)
@@ -327,7 +332,8 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--press") == 0 && i + 1 < argc) {
             press = argv[++i];
             pressing = true;
-        } else if (std::strcmp(argv[i], "--play") == 0) {
+        } else if (std::strcmp(argv[i], "--play") == 0 || std::strcmp(argv[i], "--play-or-setup") == 0) {
+            setup = std::strcmp(argv[i], "--play-or-setup") == 0;
             play = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 play_id = argv[++i];
@@ -346,9 +352,13 @@ int main(int argc, char** argv) {
     }
     if (play) {
         // Straight into the game, e.g. from a Steam shortcut in Game Mode.
-        int code = play_directly(play_id, extra);
-        SDL_Quit();
-        return code;
+        bool needs_setup = false;
+        int code = play_directly(play_id, extra, setup ? &needs_setup : nullptr);
+        if (!needs_setup) {
+            SDL_Quit();
+            return code;
+        }
+        page_id = play_id;
     }
 #if defined(__linux__) && !defined(__ANDROID__)
     // (started by Steam, as on a Steam Deck in Game Mode: the Deck's own controller through Steam Input's pad, not SDL's
