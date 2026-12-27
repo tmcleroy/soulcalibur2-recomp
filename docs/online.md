@@ -121,7 +121,8 @@ if they differ the match stops (a desync). `SC2_NET_HASHLOG=1` prints the hash's
 ## Tested
 
 Suits (docs/suits.md): one side with them installed and Polygon smoothing, Skin shading and Contact shadows on, the other with
-neither, two copies on one Mac: alike through character select and a fight.
+neither, two copies on one Mac: Cassandra (who has suits) in her own costume on both, alike for 6,240 frames through
+character select and into a fight in which neither moved about; no packets made late.
 
 Rollback between two machines: the Mac (ARM) hosting, a Steam Machine (x86, Linux) joining over the LAN with its
 packets 50 ms late: the scripted VS match through character select, the fight and back to the select, alike for
