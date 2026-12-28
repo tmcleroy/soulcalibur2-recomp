@@ -271,6 +271,10 @@ def app():
     shaders = subprocess.check_output([str(ROOT / "tools/shaders.sh")], text=True).strip()
     shutil.copytree(shaders, bundle / "Contents/Resources/shaders")
     shutil.copy2(ROOT / "assets/icon/icon.icns", bundle / "Contents/Resources/icon.icns")  # (Info.plist's CFBundleIconFile)
+    # (the program that makes the suits, launcher/src/suits_page.cpp: without it the launcher has no Suits page)
+    maker = Path(os.environ.get("SC2_SUITMAKER", PRIVATE / "suitmaker"))
+    if maker.is_dir():
+        shutil.copytree(maker, bundle / "Contents/Resources/suitmaker", symlinks=True)
     version = (ROOT / "VERSION").read_text().strip()
     plist = (ROOT / "tools/release/Info.plist").read_text()
     for key, value in (("@VERSION@", version), ("@NAME@", APP_NAME), ("@APP_ID@", APP_ID),

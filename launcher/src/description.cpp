@@ -7,6 +7,7 @@
 #include "../../assets/icon/icon_png.h"
 
 #include "guest_page.h"
+#include "suits_page.h"
 #include "textures_page.h"
 
 #include "../../runtime/sc2_settings.h"
@@ -219,7 +220,10 @@ std::vector<std::string> arguments(const launcher::Launch &launch) {
     if (launch.on("fullscreen")) args.push_back("--fullscreen");
     if (launch.on("widescreen")) args.push_back("--widescreen");
     if (launch.on("free_camera")) args.push_back("--free-camera");
-    for (const std::string &arg : GuestArguments(launch.folder, launch.file)) args.push_back(arg);
+    const std::vector<std::string> guests = GuestArguments(launch.folder, launch.file);
+    args.insert(args.end(), guests.begin(), guests.end());
+    for (const std::string &arg : SuitsArguments(launch.folder, launch.file, guests.empty() ? std::string() : guests.back()))
+        args.push_back(arg);
     return args;
 }
 
@@ -248,6 +252,7 @@ const launcher::Description &launcher::describe() {
         d.features_name = "Settings";
         d.layout = launcher::Description::Layout::Tabs; /* (the in-game menu's look: tabs along the top) */
         d.pages = {{"Guest", GuestPage, GuestDrop, GuestBusy}, {"Textures", TexturesPage, TexturesDrop, TexturesBusy}};
+        if (SuitsAvailable()) d.pages.insert(d.pages.begin() + 1, {"Suits", SuitsPage, SuitsDrop, SuitsBusy});
         d.open_on_game_page = true;
         d.notice = GuestNotice;
         d.file_heading = "GAME FILES";

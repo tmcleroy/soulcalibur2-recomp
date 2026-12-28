@@ -12,6 +12,7 @@
      --guest-link FILE Link in the guest's place: FILE is the root.olk built
                        from the player's discs (tools/guests/build_guest.py)
      --guest-heihachi FILE  Heihachi in the guest's place, the same way
+     --suits FILE      the suits' root.olk, with suits.pack beside it (docs/suits.md)
      --guests FILE     Link and Heihachi beside Spawn: FILE is the root.olk
                        built by tools/guests/roster.py
      --fullscreen  --widescreen (the game's own 16:9 mode)  --mute
@@ -1132,6 +1133,7 @@ static void printUsage(std::ostream &out, const char *argv0)
         << "  --mute                   start muted\n"
         << "  --free-camera            enable free camera (` or right-stick click)\n"
         << "  --guests <root.olk>      built Link and Heihachi file\n"
+        << "  --suits <root.olk>       the suits' file, suits.pack beside it (docs/suits.md)\n"
         << "  --disc-file <name>=<file>  override a disc file\n"
         << "  --host [port]            host an online match\n"
         << "  --join <code|addr[:port]>  join an online match\n"
@@ -1183,7 +1185,7 @@ int main(int argc, char **argv)
     recomp_d3d_frame_breakdown = recomp_kernel_thread_times;
     std::string xbePath, discRoot, expectStop, milestoneLog, settingsPath, storageRoot, discImage, menuShot, exportPictures;
     std::vector<std::string> discFiles;
-    std::string guestLink, guestHeihachi, guests;
+    std::string guestLink, guestHeihachi, guests, suits;
     sc2::Netplay::Settings netSettings;
     bool netWanted = false;
     recomp_input_pulse_source_init(&inputPulses, recomp_input_host_sample, 0u);
@@ -1347,7 +1349,7 @@ int main(int argc, char **argv)
         if ((argument != "--xbe" && argument != "--disc-root" && argument != "--settings" &&
              argument != "--disc" && argument != "--menu-shot" && argument != "--export-pictures" &&
              argument != "--storage" && argument != "--disc-file" && argument != "--guest-link" &&
-             argument != "--guest-heihachi" && argument != "--guests" &&
+             argument != "--guest-heihachi" && argument != "--guests" && argument != "--suits" &&
              argument != "--expect-stop" && argument != "--milestone-log") || i + 1 >= argc) {
             printUsage(std::cerr, argc > 0 ? argv[0] : nullptr);
             return 64;
@@ -1364,6 +1366,7 @@ int main(int argc, char **argv)
         else if (argument == "--guest-link") guestLink = value;
         else if (argument == "--guest-heihachi") guestHeihachi = value;
         else if (argument == "--guests") guests = value;
+        else if (argument == "--suits") suits = value;
         else if (argument == "--expect-stop") expectStop = value;
         else milestoneLog = value;
     }
@@ -1556,7 +1559,12 @@ int main(int argc, char **argv)
     if (!storageRoot.empty()) recomp_storage_root_path = storageRoot.c_str();
     /* (a guests' file built from the other release's disc is left out: the game reads its menus by this disc's numbers) */
     if (!guests.empty() && !sc2::GuestFileMatches(guests.c_str())) guests.clear();
-    if (!guests.empty()) discFiles.push_back("root.olk=" + guests);
+    /* (the suits' file is the disc's or the guests' with room for suits: in its place, but never in a match online, whose
+       two sides need the same file) */
+    if (SC2_PAL || (netWanted && (!netSettings.hosting || netFresh)) ||
+        !std::filesystem::is_regular_file(std::filesystem::u8path(suits), filesystemError)) suits.clear();
+    if (!suits.empty()) discFiles.push_back("root.olk=" + suits);
+    else if (!guests.empty()) discFiles.push_back("root.olk=" + guests);
     else if (!guestLink.empty()) discFiles.push_back("root.olk=" + guestLink);
     else if (!guestHeihachi.empty()) discFiles.push_back("root.olk=" + guestHeihachi);
     for (const std::string &file : discFiles) {
