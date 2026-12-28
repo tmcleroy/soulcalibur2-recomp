@@ -34,9 +34,12 @@ cp "$root/private/toolchains/shaderc-windows/libshaderc_shared.dll" \
     "$root/private/toolchains/shaderc-windows/LICENSE.shaderc.txt" "$pkg/"
 cp "$root/LICENSE" "$root/README.md" "$root/THIRD_PARTY_NOTICES.md" "$pkg/"
 cp -R "$root/docs/licenses" "$pkg/licenses"
-# (the program that makes the suits, made on the Mac first: tools/suits/package.sh private/suitmaker-windows windows;
-# without it the launcher has no Suits page)
-if [ -d "$root/private/suitmaker-windows/suitmaker" ]; then cp -R "$root/private/suitmaker-windows/suitmaker" "$pkg/suitmaker"; fi
+# the program that makes the suits (the launcher's Suits page), made on the Mac first
+if [ ! -f "$root/private/suitmaker-windows/suitmaker/make_suits.py" ]; then
+    echo "private/suitmaker-windows is missing: tools/suits/package.sh private/suitmaker-windows windows (on the Mac)" >&2
+    exit 1
+fi
+cp -R "$root/private/suitmaker-windows/suitmaker" "$pkg/suitmaker"
 # (the Shader feature's presets, beside the game: tools/shaders.sh)
 cp -R "$("$root/tools/shaders.sh")" "$pkg/shaders"
 (cd "$out" && rm -f "$root/build/Soulcalibur2Recomp-windows-x64.zip" && python3 -c "

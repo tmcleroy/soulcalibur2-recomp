@@ -36,9 +36,12 @@ cp "$root/private/toolchains/shaderc-linux/libshaderc_shared.so.1" "$pkg/"
 cp "$root/assets/icon/png/icon-256.png" "$pkg/icon.png"
 cp "$root/LICENSE" "$root/README.md" "$root/THIRD_PARTY_NOTICES.md" "$pkg/"
 cp -R "$root/docs/licenses" "$pkg/licenses"
-# (the program that makes the suits, made on the Mac first: tools/suits/package.sh private/suitmaker-linux linux;
-# without it the launcher has no Suits page)
-if [ -d "$root/private/suitmaker-linux/suitmaker" ]; then cp -R "$root/private/suitmaker-linux/suitmaker" "$pkg/suitmaker"; fi
+# the program that makes the suits (the launcher's Suits page), made on the Mac first
+if [ ! -f "$root/private/suitmaker-linux/suitmaker/make_suits.py" ]; then
+    echo "private/suitmaker-linux is missing: tools/suits/package.sh private/suitmaker-linux linux (on the Mac)" >&2
+    exit 1
+fi
+cp -R "$root/private/suitmaker-linux/suitmaker" "$pkg/suitmaker"
 # (the Shader feature's presets, beside the game: tools/shaders.sh)
 cp -R "$("$root/tools/shaders.sh")" "$pkg/shaders"
 tar czf "$root/build/Soulcalibur2Recomp-linux-x86_64.tar.gz" -C "$out" Soulcalibur2Recomp

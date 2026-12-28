@@ -272,7 +272,7 @@ def app():
     shutil.copytree(shaders, bundle / "Contents/Resources/shaders")
     shutil.copy2(ROOT / "assets/icon/icon.icns", bundle / "Contents/Resources/icon.icns")  # (Info.plist's CFBundleIconFile)
     # (the program that makes the suits, launcher/src/suits_page.cpp: without it the launcher has no Suits page)
-    maker = Path(os.environ.get("SC2_SUITMAKER", PRIVATE / "suitmaker"))
+    maker = Path(os.environ.get("SC2_SUITMAKER", PRIVATE / "suitmaker-macos/suitmaker"))
     if maker.is_dir():
         shutil.copytree(maker, bundle / "Contents/Resources/suitmaker", symlinks=True)
     version = (ROOT / "VERSION").read_text().strip()

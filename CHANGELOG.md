@@ -5,8 +5,9 @@
 - **Skin shading, Contact shadows and Polygon smoothing** (Graphics, off by default): the fighters' skin lit at every pixel,
   soft dark where things are close together, and rounder limbs. They work with the game's own outfits, on both discs.
 - **Chest movement and Chest size** (Graphics): Taki's and Sophitia's, as the game has them unless changed.
-- **Suits** (USA disc): added outfits from a suits.pack beside a replaced root.olk, chosen on character select or in a fight,
-  with favorites and colors, and a switch in the Costume tab that turns them all off. Not in online matches.
+- **Suits** (USA disc; Windows, macOS and Linux): the launcher's new Suits page makes them for six of the fighters from your own
+  *Dead or Alive Xtreme Beach Volleyball* disc. Chosen on character select or in a fight, with favorites and colors, and a
+  switch in the Costume tab that turns them all off. Not in online matches.
 - **CRT DOS shaders** (Shader): three of Retro Crisis' presets, a sharp computer monitor made for a 4K screen: clean, dirty
   (softer, the colours bleeding) and with scanlines.
 - **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on

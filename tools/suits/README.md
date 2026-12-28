@@ -11,8 +11,8 @@ python3 tools/suits/make_suits.py --xbv XBV.iso --sc2 SC2.iso --out FOLDER [--wh
 `FOLDER` gets `suits.pack` and `swimsuits-root.olk` (the game's `--suits`). Stopped, it goes on where it was. The same discs
 give the same files on one system; another system's differ in the last digits.
 
-- `package.sh`: the packed program for macOS, Linux and Windows. Put it in `private/suitmaker` (macOS, for
-  `tools/build_game.py app`), `private/suitmaker-linux` or `private/suitmaker-windows` before `tools/release/`.
+- `package.sh`: the packed program for macOS, Linux or Windows, into `private/suitmaker-<system>`, where
+  `tools/build_game.py app` and `tools/release/` take it from. `tools/release/release.sh` makes all three.
 - `make_suits.py` (what runs the rest), `mk.py` (one suit on one fighter), `snug.py` (lays it on the skin), `ride.py` and
   `cord.py` (straps), `skirt.py`, `fringe.py`, `writevmx.py` (the model), `swimsuit.py` (the two files the game reads).
 - `c/`: reads a suit from the disc (from the DOA3 port, doa3-re). The straps are laid by the game's own `runtime/sc2_straps.c`.

@@ -61,7 +61,7 @@ bool is_file(const fs::path &path) {
 }
 
 // The program that makes them, in suitmaker/ beside the launcher (SDL's base path: in an app on macOS its Resources
-// folder): one program on macOS, elsewhere a Python of its own and its script. Empty: this build has none.
+// folder): a Python of its own and its script (tools/suits/package.sh). Empty: this build has none.
 std::vector<std::string> maker() {
     const char *base = SDL_GetBasePath();
     if (!base) return {};
@@ -70,9 +70,8 @@ std::vector<std::string> maker() {
     const fs::path python = folder / "python" / "python.exe";
 #else
     const fs::path python = folder / "python" / "bin" / "python3";
-    if (is_file(folder / "suitmaker")) return {(folder / "suitmaker").u8string()};
 #endif
-    if (is_file(python) && is_file(script)) return {python.u8string(), script.u8string()};
+    if (is_file(python) && is_file(script)) return {python.u8string(), "-B", script.u8string()};  // (-B: nothing written beside it)
     return {};
 }
 
