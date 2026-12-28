@@ -8,7 +8,7 @@ You need your own disc of *Dead or Alive Xtreme Beach Volleyball* (USA, Xbox), a
 folder, and Soulcalibur II (USA) already chosen on the launcher's Game page.
 
 1. Open the launcher's **Suits** page and choose the disc (or drop it on the window).
-2. Press **Make a few** for two suits a fighter, in a few minutes, or **Make all** for all 976: an hour or more, with
+2. Press **Make a few** for two suits a fighter, in a few minutes, or **Make all** for all 976: an hour or two, with
    about 6 GB free. It can be stopped; the next build goes on from there.
 3. Play. RB on character select lists a fighter's suits; the right stick changes them in a fight.
 
