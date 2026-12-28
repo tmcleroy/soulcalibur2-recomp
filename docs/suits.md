@@ -8,18 +8,18 @@ You need your own disc of *Dead or Alive Xtreme Beach Volleyball* (USA, Xbox), a
 folder, and Soulcalibur II (USA) already chosen on the launcher's Game page.
 
 1. Open the launcher's **Suits** page and choose the disc (or drop it on the window).
-2. Press **Make a few** for two suits a fighter, in a minute or two, or **Make all** for all 976: an hour or more, with
+2. Press **Make a few** for two suits a fighter, in a few minutes, or **Make all** for all 976: an hour or more, with
    about 6 GB free. It can be stopped; the next build goes on from there.
 3. Play. RB on character select lists a fighter's suits; the right stick changes them in a fight.
 
 To go without them for a while: in-game menu, Costume, **Turn swimsuits off**. To remove them for good: delete the
 `suits` folder in the player's folder. Link and Heihachi (the Guest page) work beside them, in either order.
-There is no Suits page on Android, nor in a build without the program that makes them (`suitmaker/`).
+There is no Suits page on Android, nor in a build without the program that makes them (`suitmaker/`, from `tools/suits`).
 
 ## Suits (USA disc)
 
 With `--suits FILE` (a root.olk with room for suits) and a `suits.pack` beside FILE, a fighter named in the pack has any number of
-suits (`runtime/sc2_suits.cpp`). Both files are made by a separate tool from the player's own discs; nothing of
+suits (`runtime/sc2_suits.cpp`). Both files are made by `tools/suits` from the player's own discs; nothing of
 either game is in this repository. Without a pack there is no Costume tab, no list on character select and no
 change to the game's outfits.
 

@@ -16,7 +16,11 @@ private=$(printf '%s\n' "$files" | grep '^private/' | grep -v '^private/README\.
 for f in $files; do
     [ -f "$f" ] || continue
     size=$(wc -c < "$f" | tr -d ' ')
-    [ "$size" -le 1048576 ] || fail "$f is $size bytes"
+    limit=1048576
+    # (the suits' recipes: where on the player's disc each piece is, and how pieces join. Nothing copied from the disc is
+    # in it: tools/suits/fromdisc.py --check, run by whoever changes it)
+    [ "$f" != tools/suits/suits.pack.gz ] || limit=2200000
+    [ "$size" -le "$limit" ] || fail "$f is $size bytes"
 done
 # (a SHA-256 is 64 digits; data dumped as hex runs far longer)
 hex=$(git grep -lE '[0-9a-fA-F]{128}' -- ':!*.png' ':!*.jpg' || true)

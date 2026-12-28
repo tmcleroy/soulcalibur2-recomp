@@ -6,7 +6,7 @@ and that folder.
 
 Nothing of Soulcalibur II is in this repository or its releases' data: the player's own disc is read on their
 machine, and the guests (Link, Heihachi) are converted there from the player's own GameCube and PlayStation 2
-discs. The HD texture import (the Textures page) holds only a map of texture names (hashes), and reads the pack
+discs, and the suits from their own Dead or Alive Xtreme Beach Volleyball disc. The HD texture import (the Textures page) holds only a map of texture names (hashes), and reads the pack
 the player downloaded themselves.
 
 ## In this repository
@@ -39,6 +39,7 @@ the player downloaded themselves.
 | [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) | Apache-2.0 ([SPIRV-Cross.txt](docs/licenses/SPIRV-Cross.txt)) | The macOS game: its shaders turned into Metal |
 | [slang-shaders](https://github.com/libretro/slang-shaders) (commit `2b0530b`) | Each file its own, stated at its top: crt-geom-mini (after cgwg's crt-geom), CRT Royale (TroggleMonkey), CRT Guest (guest(r), Dr. Venom) and zfast-crt, CRT Light (Greg Hogan) GPL-2.0-or-later; CRT Lottes (Timothy Lottes), scanline-fract (hunterk) and sharp-bilinear-scanlines (rsn8887) public domain; xBRZ (Hyllian, Zenju) and ScaleFX (Sp00kyFox) and the blur and gamma includes MIT; CRT DOS (`shaders/retro-crisis/`): presets by [Retro Crisis](https://github.com/RetroCrisis/Retro-Crisis-GDV-NTSC) (2026.09.27) GPL-3.0, their paths changed, drawing with guest(r) and Dr. Venom's NTSC CRT Guest, GPL-2.0-or-later, whose three NTSC passes say only that they are based on Themaister's NTSC shader; the stock pass (libretro), ossc (DariusG) and integer-scaling-scanlines with no notice | The Graphics page's shader presets, in `shaders/` beside the game (`tools/shaders.sh`), each file with its header |
 | [Switchres](https://github.com/antonioginer/switchres) 2.2.2 | GPL-2.0-or-later (used here under GPL-3.0). Copyright 2010-2021 Chris Kennedy, Antonio Giner, Alexandre Wodarczyk, Gil Delescluse | The Windows game's arcade monitor mode made at the Xbox's exact rate (`runtime/sc2_crt.cpp`, `recomp-common/arcade_screen.h`, downloaded by `recomp-common/switchres.cmake`): its common and Windows sources, as published, compiled into the program |
+| [Python](https://www.python.org) 3.13, [NumPy](https://numpy.org) 2.3.5 (with OpenBLAS) and [Pillow](https://python-pillow.org) 11.3.0 | PSF-2.0; BSD-3-Clause; MIT-CMU (their texts are in the folder, and in [docs/licenses](docs/licenses)) | `suitmaker/`, the program that makes the suits from the player's disc (`tools/suits/package.sh`). Linux's Python is [python-build-standalone](https://github.com/astral-sh/python-build-standalone)'s; the Mac's program is put together by [PyInstaller](https://pyinstaller.org), whose loader is GPL-2.0-or-later with an exception for what it carries |
 | LLVM's libc++ and libunwind (from [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)) | Apache-2.0 with LLVM exceptions ([llvm-mingw.txt](docs/licenses/llvm-mingw.txt)) | `libc++.dll` and `libunwind.dll` in the Windows folder |
 
 ## Used while developing (nothing of it here or in the releases)
@@ -50,5 +51,5 @@ the player downloaded themselves.
 ## Names
 
 Soulcalibur is a trademark of Bandai Namco Entertainment; Link and The Legend of Zelda of Nintendo; Heihachi Mishima
-and Tekken of Bandai Namco Entertainment; Spawn of Todd McFarlane Productions. They are used only to say what this
+and Tekken of Bandai Namco Entertainment; Spawn of Todd McFarlane Productions; Dead or Alive of Koei Tecmo Games. They are used only to say what this
 program works with. This project is not affiliated with or endorsed by any of them.

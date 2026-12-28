@@ -55,21 +55,25 @@ State &state() {
     return s;
 }
 
-fs::path maker() {
-    const char *base = SDL_GetBasePath();
-    if (!base) return {};
-#ifdef _WIN32
-    const char *name = "suitmaker/suitmaker.exe";
-#else
-    const char *name = "suitmaker/suitmaker";
-#endif
-    // (SDL's base path is an app's Resources folder on macOS, else the program's)
-    return fs::u8path(base) / name;
-}
-
 bool is_file(const fs::path &path) {
     std::error_code error;
     return fs::is_regular_file(path, error);
+}
+
+// The program that makes them, in suitmaker/ beside the launcher (SDL's base path: in an app on macOS its Resources
+// folder): one program on macOS, elsewhere a Python of its own and its script. Empty: this build has none.
+std::vector<std::string> maker() {
+    const char *base = SDL_GetBasePath();
+    if (!base) return {};
+    const fs::path folder = fs::u8path(base) / "suitmaker", script = folder / "make_suits.py";
+#ifdef _WIN32
+    const fs::path python = folder / "python" / "python.exe";
+#else
+    const fs::path python = folder / "python" / "bin" / "python3";
+    if (is_file(folder / "suitmaker")) return {(folder / "suitmaker").u8string()};
+#endif
+    if (is_file(python) && is_file(script)) return {python.u8string(), script.u8string()};
+    return {};
 }
 
 fs::path suits_folder(const fs::path &folder) { return folder / "suits"; }
@@ -178,8 +182,9 @@ void start(launcher::PageContext &page, bool all) {
     if (s.building) return;
     if (s.worker.joinable()) s.worker.join();
     const std::string game_file = page.prefs.get("game", "disc"), guests = guests_of(page.folder, game_file);
-    std::vector<std::string> args = {maker().u8string(), "--xbv", disc_source(page.prefs.get("suits", "disc")), "--sc2",
-        disc_source(game_file), "--out", suits_folder(page.folder).u8string()};
+    std::vector<std::string> args = maker();
+    args.insert(args.end(), {"--xbv", disc_source(page.prefs.get("suits", "disc")), "--sc2", disc_source(game_file), "--out",
+        suits_folder(page.folder).u8string()});
     if (!all) args.insert(args.end(), {"--suits", kFew});
     else args.push_back("--tidy");   // (with every suit made there is nothing left to go on with)
     if (!guests.empty()) args.insert(args.end(), {"--base", guests});
@@ -228,7 +233,7 @@ void take(launcher::PageContext &page, const std::string &path) {
 
 } // namespace
 
-bool SuitsAvailable() { return is_file(maker()); }
+bool SuitsAvailable() { return !maker().empty(); }
 
 void SuitsPage(launcher::PageContext &page) {
     State &s = state();
@@ -274,7 +279,7 @@ void SuitsPage(launcher::PageContext &page) {
         ui::gap(4);
         ui::progress_bar(ImGui::GetID("suits_progress"), float(s.done) / float(std::max(1, int(s.total))), page.width, ui::px(6));
     } else {
-        row(page.width, "A few suits first", (status + " Two for each fighter, in a minute or two.").c_str(), 130, 36, [&] {
+        row(page.width, "A few suits first", (status + " Two for each fighter, in a few minutes.").c_str(), 130, 36, [&] {
             if (ui::button("Make a few##suits", Kind::Secondary, 130.0f, can && count < 976)) start(page, false);
         });
         layout::inset_separator(page.width);
@@ -307,9 +312,10 @@ std::vector<std::string> SuitsArguments(const fs::path &folder, const std::strin
         const fs::path beside = fs::u8path(game_file).parent_path() / "root.olk";
         const std::string base = !guests.empty() ? guests : is_image(game_file) ? game_file : beside.u8string();
         state().stopping = false;
-        if (!SuitsAvailable() ||
-            run({maker().u8string(), "root", base, (suits_folder(folder) / "suits.pack").u8string(), root.u8string()}) != 0)
-            return {};
+        std::vector<std::string> args = maker();
+        if (args.empty()) return {};
+        args.insert(args.end(), {"root", base, (suits_folder(folder) / "suits.pack").u8string(), root.u8string()});
+        if (run(args) != 0) return {};
         write_stamp(folder, stamp);
     }
     return {"--suits", root.u8string()};
