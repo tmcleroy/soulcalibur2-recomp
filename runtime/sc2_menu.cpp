@@ -432,7 +432,7 @@ void Configure()
     config.commands.push_back({"Arcade monitor", "CRT picture",
         "The picture's size and place on the CRT, set on the CRT itself: a test grid in place of the game, the d-pad "
         "or the arrows moving it, the shoulders or Q and E making it narrower or wider (the mode's own timings, never "
-        "scaled). Kept for every game on this computer. Only with the CRT output on, on Windows."});
+        "scaled). Kept for every game on this computer. Only with the CRT output on, on Windows or Linux (X11)."});
     config.pages.push_back({"Arcade monitor", layout::kDisplay,
         "A TV or arcade monitor of 15 kHz at the Xbox's own 640 x 480, interlaced: set on the launcher."});
 #endif
@@ -1331,7 +1331,7 @@ void Run(bool scripted)
                 crt_picture = true;
                 menu.Close();
             } else {
-                menu.Note("Only with the CRT output on, in full screen on the CRT, on Windows.");
+                menu.Note("Only with the CRT output on, in full screen on the CRT, on Windows or Linux (X11).");
             }
         }
         if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == kUnlock) {

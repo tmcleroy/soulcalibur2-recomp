@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **CRT output on Linux** (X11: a CRT on Batocera, say): the game makes its own mode at the Xbox's exact rate as it starts, as on
+  Windows, and puts the desktop back at the end. CRT picture works there too. Before, it only took a mode the system listed.
+- **Launcher: IP addresses are hidden** on the Online page until you turn on **Show IP addresses**.
 - **Skin shading, Contact shadows and Polygon smoothing** (Graphics, off by default): the fighters' skin lit at every pixel,
   soft dark where things are close together, and rounder limbs. They work with the game's own outfits, on both discs.
 - **Chest movement and Chest size** (Graphics): Taki's and Sophitia's, as the game has them unless changed.
