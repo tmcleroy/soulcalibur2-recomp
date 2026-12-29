@@ -46,6 +46,10 @@ void MarkSuit(size_t fighter, size_t suit, bool favourite);
 /* Off: every fighter in the game's own outfits, at once, and nothing of this shown; kept in settings.ini ([suits] on) */
 bool SuitsOn();
 void SetSuitsOn(bool on);
+/* On: RB's list and the right stick go through a fighter's favourites alone, every suit for one with none; kept in
+   settings.ini ([suits] favourites_only) */
+bool SuitFavouritesOnly();
+void SetSuitFavouritesOnly(bool only);
 /* Every suit in its own colours again; no fighter with a favourite. How many there were. */
 size_t ClearSuitColours();
 size_t ClearSuitFavourites();
