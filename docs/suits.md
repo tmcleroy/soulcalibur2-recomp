@@ -27,6 +27,8 @@ change to the game's outfits.
   game's own outfits at once, and RB and the right stick do what they did. The choices, favorites and colors are kept.
 - Character select: RB (or Q) lists a fighter's suits. In a fight the right stick goes through them, held it
   runs, and its click makes a favorite. The newest 12 favorites are also outfits under the outfit button.
+- **Favorites only** (menu, Costume; `[suits] favourites_only=1`): RB's list and the right stick go through a fighter's
+  favorites alone, or every suit for one with none.
 - **Not online**: the copy of the game that plays a match leaves the suits out, so both sides hold the same.
   After a match they are back when the game is started again.
 - **Not with the European disc**: never tried there, so not loaded.

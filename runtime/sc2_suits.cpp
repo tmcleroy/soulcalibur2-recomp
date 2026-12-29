@@ -89,6 +89,7 @@ struct WornCloth { Fighter *fighter = nullptr; Place *place = nullptr; unsigned 
 std::string pack_path, olk_path, settings;
 uint32_t picture_width, picture_height;
 bool suits_on = true; /* (settings.ini's [suits] on=0: every fighter in the game's own outfits) */
+bool favourites_only = false; /* ([suits] favourites_only=1: RB's list and the right stick go through those alone) */
 
 template <typename T> T Get(uint32_t address)
 {
@@ -121,6 +122,29 @@ std::vector<size_t> Buttoned(const Fighter &fighter)
     std::vector<size_t> few(all.end() - static_cast<std::ptrdiff_t>(std::min(all.size(), kOutfitFavourites)), all.end());
     std::sort(few.begin(), few.end());
     return few;
+}
+
+/* What RB's list and the right stick go through, by number: every suit, or with favourites_only a fighter's favourites
+   (all of them for one with none) and the suit it is at, which may not be one */
+std::vector<size_t> Listed(const Fighter &fighter, size_t at)
+{
+    std::vector<size_t> list;
+    if (favourites_only && !fighter.favourites.empty()) {
+        list = fighter.favourites;
+        if (std::find(list.begin(), list.end(), at) == list.end()) list.push_back(at);
+        std::sort(list.begin(), list.end());
+    } else {
+        for (size_t suit = 0; suit < fighter.suits.size(); ++suit) list.push_back(suit);
+    }
+    return list;
+}
+
+/* The suit after `at` there, or before it, round the ends */
+size_t Next(const Fighter &fighter, size_t at, bool on)
+{
+    const std::vector<size_t> list = Listed(fighter, at);
+    const size_t place = static_cast<size_t>(std::find(list.begin(), list.end(), at) - list.begin());
+    return list[(place + (on ? 1u : list.size() - 1u)) % list.size()];
 }
 
 /* The game's counts: the profile's and the select cell's, unless another fighter has the cell */
@@ -334,6 +358,7 @@ void LoadSuits(const std::string &root_olk, const std::string &settings_path)
     recomp::Ini ini(settings);
     if (!settings.empty()) ini.load();
     suits_on = ini.get("suits", "on") != "0";
+    favourites_only = ini.get("suits", "favourites_only") == "1";
     for (Fighter &fighter : fighters) {
         fighter.own = Get<int16_t>(kProfiles + 0xf8u * fighter.character + 0x8au);
         const int worn = SuitOf(fighter, std::atoi(ini.get("suits", fighter.key).c_str()));
@@ -431,6 +456,19 @@ void SetSuitsOn(bool on)
     recomp::Ini ini(settings);
     ini.load();
     ini.set("suits", "on", on ? "1" : "0");
+    ini.save();
+}
+
+bool SuitFavouritesOnly() { return favourites_only; }
+
+void SetSuitFavouritesOnly(bool only)
+{
+    if (only == favourites_only) return;
+    favourites_only = only;
+    if (settings.empty()) return;
+    recomp::Ini ini(settings);
+    ini.load();
+    ini.set("suits", "favourites_only", only ? "1" : "0");
     ini.save();
 }
 
@@ -612,7 +650,7 @@ void FightStick(uint32_t port, const RecompInputGamepad &pad)
         one.before = one.at;
         one.stepped = 0u;
     }
-    one.at = (one.at + (now & (kRight | kDown) ? 1u : count - 1u)) % count;
+    one.at = Next(*fighter, one.at, (now & (kRight | kDown)) != 0u);
     one.rest = kRestReads;
     one.shown = kListReads;
     one.note.clear();
@@ -772,7 +810,7 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
     }
 
     Fighter &fighter = *SideFighter(side);
-    const size_t which = static_cast<size_t>(&fighter - fighters.data()), count = fighter.suits.size();
+    const size_t which = static_cast<size_t>(&fighter - fighters.data());
     state.swallow = true;
     const RecompInputGamepad pad = *gamepad;
     *gamepad = RecompInputGamepad{};
@@ -804,7 +842,7 @@ bool SuitsPad(uint32_t port, RecompInputGamepad *gamepad, bool sampled)
     const unsigned run = state.frames >= 150u ? 1u : state.frames >= 80u ? 2u : 5u;
     const unsigned rows = pressed | (state.frames >= 24u && (state.frames - 24u) % run == 0u ? now & 0xfu : 0u);
     if (rows & (kUp | kDown)) {
-        one.at = (one.at + (rows & kDown ? 1u : count - 1u)) % count;
+        one.at = Next(fighter, one.at, (rows & kDown) != 0u);
         one.rest = 10u;
     }
     if ((pressed & (kLeft | kRight))) wear();
@@ -836,13 +874,14 @@ bool SuitsPanel(int player, SuitsList &list, std::string &hint)
 {
     const Fighter *fighter = SideFighter(player);
     const auto suits = [&list](const Fighter &of, size_t chosen) {
-        const int count = static_cast<int>(of.suits.size()), at = static_cast<int>(chosen);
+        const std::vector<size_t> all = Listed(of, chosen);
+        const int count = static_cast<int>(all.size()), at = static_cast<int>(std::find(all.begin(), all.end(), chosen) - all.begin());
         const int rows = std::min(count, static_cast<int>(SuitsList::kRows)), first = std::max(0, std::min(at - rows / 2, count - rows));
         list.rows = rows;
         list.at = at - first;
-        list.title = of.name + "  " + std::to_string(at + 1) + "/" + std::to_string(count);
+        list.title = of.name + (favourites_only && !of.favourites.empty() ? "  * " : "  ") + std::to_string(at + 1) + "/" + std::to_string(count);
         for (int i = 0; i < rows; ++i) {
-            const size_t suit = static_cast<size_t>(first + i);
+            const size_t suit = all[static_cast<size_t>(first + i)];
             list.row[i] = of.suits[suit].name;
             list.favourite[i] = std::find(of.favourites.begin(), of.favourites.end(), suit) != of.favourites.end();
         }
@@ -857,7 +896,9 @@ bool SuitsPanel(int player, SuitsList &list, std::string &hint)
     }
     if (!fighter) return false;
     const Chooser &one = choosers[player];
-    hint = fighter->name + ": " + std::to_string(fighter->suits.size()) + (fighter->suits.size() == 1u ? " suit" : " suits");
+    const bool few = favourites_only && !fighter->favourites.empty();
+    const size_t many = few ? fighter->favourites.size() : fighter->suits.size();
+    hint = fighter->name + ": " + std::to_string(many) + (few ? " favorite" : " suit") + (many == 1u ? "" : "s");
     if (!one.open) return true;
     if (one.colours) {
         static const char *const kModes[] = {"Its own", "Solid", "Shift"};

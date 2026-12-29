@@ -222,7 +222,7 @@ enum Command { kHost, kStartOver, kUnlock, kUnlockWeaponMaster, kExportPictures,
    typed for "Join with a code" (shown in the menu's note) */
 std::vector<OpenMatch> listed;
 constexpr const char *kCostume = "Costume";
-int suits_on_command = -1, suits_colours_command = -1, suits_favourites_command = -1, suits_sure = -1; /* (suits_sure: chosen once) */
+int suits_on_command = -1, suits_only_command = -1, suits_colours_command = -1, suits_favourites_command = -1, suits_sure = -1; /* (suits_sure: chosen once) */
 int suits_command = -1; /* (the wardrobe's, by its place in the commands: only with suits, sc2_suits.h) */
 bool typing_code;
 std::string typed_code;
@@ -467,6 +467,10 @@ void Configure()
             SuitsOn() ? "Every fighter back in the game's own outfits, and the right stick and RB as they were. Your suits, favorites "
                         "and colors are kept for when it is on again."
                       : "The fighters in the suits you last chose, with your favorites and colors."});
+        suits_only_command = static_cast<int>(config.commands.size());
+        config.commands.push_back({kCostume, SuitFavouritesOnly() ? "Favorites only: on" : "Favorites only: off",
+            "On: RB on character select and the right stick in a fight go through a fighter's favorites alone. A fighter "
+            "with no favorites still has every suit. Swimsuits, above, always shows them all."});
         suits_colours_command = static_cast<int>(config.commands.size());
         config.commands.push_back({kCostume, "Reset every custom color",
             "Every suit of every fighter in its own colors again. Asks once more first."});
@@ -1266,6 +1270,12 @@ void Run(bool scripted)
             menu.Note(SuitsOn() ? "Swimsuits are on." : "Swimsuits are off: every fighter in the game's own outfits.");
             return;
         }
+        if (chosen.kind == recomp::Menu::Chosen::Command && suits_command >= 0 && chosen.id == suits_only_command) {
+            SetSuitFavouritesOnly(!SuitFavouritesOnly());
+            Configure();
+            menu.Note(SuitFavouritesOnly() ? "RB and the right stick: favorites only." : "RB and the right stick: every suit.");
+            return;
+        }
         if (chosen.kind == recomp::Menu::Chosen::Command && suits_command >= 0 &&
             (chosen.id == suits_colours_command || chosen.id == suits_favourites_command)) {
             const bool colours = chosen.id == suits_colours_command;
@@ -1715,6 +1725,7 @@ void OnPresent(uint32_t swap_counter)
                 }
                 else if (action == "shot") recomp_screenshot_request();
                 else if (action == "suits") SetSuitsOn(!SuitsOn());
+                else if (action == "only") SetSuitFavouritesOnly(!SuitFavouritesOnly());
                 else if (action == "colours") std::fprintf(stderr, "recomp sc2: %zu colours cleared\n", ClearSuitColours());
                 else if (action == "favourites") std::fprintf(stderr, "recomp sc2: %zu favourites cleared\n", ClearSuitFavourites());
                 else if (action == "hd") ApplyTextures(settings_path, !TexturesHd(), TexturesDump());
