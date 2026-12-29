@@ -14,10 +14,12 @@
 #include "sc2_online.h"
 #include "sc2_pictures.h"
 #include "sc2_state.h"
+#include "sc2_suits.h"
 #include "sc2_version.h"
 #include "sc2_training.h"
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
+#include "../recomp-common/menu_look.h"
 #include "../recomp-common/menu_sdl.h"
 #include "../recomp-common/menu_theme_file.h"
 #include "../recomp-common/shader_params.h"
@@ -37,6 +39,7 @@ extern "C" {
 #include "scene_freeze_adapter.h"
 #include "program_manual.h"
 #include "sc2_hooks.h"
+#include "sc2_mesh.h"
 #include "stop_report.h"
 #include "runtime.h"
 }
@@ -57,6 +60,8 @@ extern "C" {
 #include <mutex>
 #include <thread>
 #include <vector>
+
+extern "C" void recomp_screenshot_request(void);
 
 namespace sc2 {
 
@@ -104,6 +109,37 @@ std::vector<size_t> menu_features;
 
 /* The features the menu changes while playing: training's, and what an online match shows (sc2_online.h). -1: not
    one of them. */
+int chest_choice()
+{
+    for (int i = 1; i < 6; ++i)
+        if (ChestMotion(i) == sc2_chest_motion) return i;
+    return 0;
+}
+
+int skin_choice()
+{
+    for (int i = 1; i < 4; ++i) {
+        float amounts[2];
+        SkinShading(i, amounts);
+        if (amounts[0] == recomp_d3d_skin[0] && amounts[1] == recomp_d3d_skin[1]) return i;
+    }
+    return 0;
+}
+
+int contact_choice()
+{
+    for (int i = 1; i < 4; ++i)
+        if (ContactShadows(i) == recomp_d3d_occlusion) return i;
+    return 0;
+}
+
+int chest_size_choice()
+{
+    for (int i = 1; i < kChestSizes; ++i)
+        if (ChestSize(i) == sc2_chest_size) return i;
+    return 0;
+}
+
 int FeatureValue(const std::string &name)
 {
     Training &training = TrainingState();
@@ -121,6 +157,11 @@ int FeatureValue(const std::string &name)
     if (name == "fps_counter") return training.fps_counter;
     if (name == "frame_time_graph") return training.frame_time_graph;
     if (name == "full_height") return sc2_full_height;
+    if (name == "chest_motion") return chest_choice();
+    if (name == "chest_size") return chest_size_choice();
+    if (name == "skin_shading") return skin_choice();
+    if (name == "contact_shadows") return contact_choice();
+    if (name == "smooth_fighters") return sc2_mesh_smooth;
     if (name == "mono_sound") return recomp_audio_output_mono();
     if (name == "hd_textures") return TexturesHd();
     if (name == "texture_dump") return TexturesDump();
@@ -149,6 +190,11 @@ void SetFeatureValue(const std::string &name, int value)
     else if (name == "fps_counter") training.fps_counter = value != 0;
     else if (name == "frame_time_graph") training.frame_time_graph = value != 0;
     else if (name == "full_height") sc2_full_height = value != 0;
+    else if (name == "chest_motion") sc2_chest_motion = ChestMotion(value);
+    else if (name == "chest_size") sc2_chest_size = ChestSize(value);
+    else if (name == "skin_shading") SkinShading(value, recomp_d3d_skin);
+    else if (name == "contact_shadows") recomp_d3d_occlusion = ContactShadows(value);
+    else if (name == "smooth_fighters") sc2_mesh_smooth = value;
     else if (name == "mono_sound") recomp_audio_output_set_mono(value != 0);
     else if (name == "hd_textures") ApplyTextures(settings_path, value != 0, TexturesDump());
     else if (name == "texture_dump") ApplyTextures(settings_path, TexturesHd(), value != 0);
@@ -175,6 +221,9 @@ enum Command { kHost, kStartOver, kUnlock, kUnlockWeaponMaster, kExportPictures,
 /* Joining from the Online page: the lobby's matches shown (by their place after kJoinListed), and the code being
    typed for "Join with a code" (shown in the menu's note) */
 std::vector<OpenMatch> listed;
+constexpr const char *kCostume = "Costume";
+int suits_on_command = -1, suits_colours_command = -1, suits_favourites_command = -1, suits_sure = -1; /* (suits_sure: chosen once) */
+int suits_command = -1; /* (the wardrobe's, by its place in the commands: only with suits, sc2_suits.h) */
 bool typing_code;
 std::string typed_code;
 
@@ -219,6 +268,7 @@ bool InGameMenu(const std::string &name)
 int MenuRank(const std::string &name)
 {
     static const char *const order[] = {
+        "shader", "hd_textures", "full_height", "skin_shading", "contact_shadows", "smooth_fighters", "chest_size", "chest_motion", "fps_counter",                                /* Display */
         "shader", "hd_textures", "full_height", "fps_counter", "frame_time_graph",                                /* Display */
         "health_refill", "infinite_time", "input_display", "hit_boxes", "frame_data", "combo_readout", "dummy", /* Training */
         "endless",                                                                           /* Modes */
@@ -301,6 +351,9 @@ void Configure()
     for (size_t i : menu_features) {
         config.features.push_back({MenuCategory(features[i].category), features[i].title, features[i].description,
             features[i].choices});
+        if (features[i].name == "chest_size")   /* (in order, smallest to largest) */
+            for (int place = 0; place < kChestSizes; ++place)
+                config.features.back().choices[static_cast<size_t>(place)] = features[i].choices[static_cast<size_t>(ChestSizeAt(place))];
     }
     /* The Shader settings page's rows, after the features' (feature numbers from menu_features.size() on) */
     ReadShaderParameters();
@@ -315,7 +368,8 @@ void Configure()
             const size_t k = feature - menu_features.size();
             return k < shader_rows.size() && k < shader_values.size() ? shader_rows[k].steps.IndexOf(shader_values[k]) : 0;
         }
-        return FeatureValue(Features()[menu_features[feature]].name);
+        const std::string &name = Features()[menu_features[feature]].name;
+        return name == "chest_size" ? ChestSizePlace(FeatureValue(name)) : FeatureValue(name);
     };
     config.setValue = [](size_t feature, int value) {
         if (feature >= menu_features.size()) {
@@ -335,6 +389,7 @@ void Configure()
             return;
         }
         const size_t index = menu_features[feature];
+        if (Features()[index].name == "chest_size") value = ChestSizeAt(value);
         SetFeatureValue(Features()[index].name, value);
         /* Kept for the next start, as the launcher keeps it (not the dummy: this run's) */
         if (!settings_path.empty() && !(Features()[index].flags & recomp::kFeatureSession)) {
@@ -400,6 +455,25 @@ void Configure()
                      : "Their game is version " + one.version + " and yours " SC2_VERSION ": both need the same to play."});
         }
     }
+    suits_command = -1;
+    if (HaveSuits()) {
+        suits_command = static_cast<int>(config.commands.size());
+        config.commands.push_back({kCostume, "Swimsuits",
+            "Every suit there is, as pictures: the one to wear, put on at once in a fight too, and favorites to go through "
+            "with the outfit button on character select. In a fight the right stick goes through them: left and right "
+            "your fighter's, up and down the other's; held it runs, and its click makes a suit a favorite."});
+        suits_on_command = static_cast<int>(config.commands.size());
+        config.commands.push_back({kCostume, SuitsOn() ? "Turn swimsuits off" : "Turn swimsuits on",
+            SuitsOn() ? "Every fighter back in the game's own outfits, and the right stick and RB as they were. Your suits, favorites "
+                        "and colors are kept for when it is on again."
+                      : "The fighters in the suits you last chose, with your favorites and colors."});
+        suits_colours_command = static_cast<int>(config.commands.size());
+        config.commands.push_back({kCostume, "Reset every custom color",
+            "Every suit of every fighter in its own colors again. Asks once more first."});
+        suits_favourites_command = static_cast<int>(config.commands.size());
+        config.commands.push_back({kCostume, "Clear every favorite",
+            "No fighter has a favorite any more. To see them, or take away one: Swimsuits, then Y. Asks once more first."});
+    }
     layout::Speeds(config);
     /* (layout::kSpeedDescription's words, with the Xbox for the board) */
     config.speedDescription = "Left/Right: slow motion, or faster than the Xbox. While playing, P stops the game and "
@@ -425,6 +499,13 @@ void Configure()
     rows.resetDescription = "Starts the game again, as if switched off and on: the window closes and opens again, "
                             "and the game reads your save as it last saved it.";
     layout::Tabbed(config, rows);
+    if (suits_command >= 0) {
+        /* (a tab of its own, after Display) */
+        recomp::MenuTab costume;
+        costume.name = kCostume;
+        costume.pages.push_back(kCostume);
+        config.tabs.insert(config.tabs.begin() + 2, costume);
+    }
     /* (the Capture tab's: pictures taken out of the game) */
     config.pages.push_back({"Pictures", "",
         "Export the Art Gallery's pictures as JPEG files, and show the folder they go to.", false});
@@ -433,7 +514,7 @@ void Configure()
         /* (Tabbed, not knowing the page, made a row of it on the Game tab) */
         if (tab.name == layout::kTabGame)
             tab.rows.erase(std::remove_if(tab.rows.begin(), tab.rows.end(),
-                [](const recomp::MenuRow &row) { return row.kind == recomp::MenuRow::Page && row.title == "Pictures"; }),
+                [](const recomp::MenuRow &row) { return row.kind == recomp::MenuRow::Page && (row.title == "Pictures" || row.title == kCostume); }),
                 tab.rows.end());
     }
     /* (an option's default, which X puts back and against which a row shows as changed: as the launcher's Enhanced
@@ -448,7 +529,8 @@ void Configure()
                 return k < shader_rows.size() ? shader_rows[k].steps.initial : 0; /* (the preset's own value) */
             }
             const size_t index = menu_features[feature];
-            return index < defaults.size() ? defaults[index] : 0;
+            const int initial = index < defaults.size() ? defaults[index] : 0;
+            return Features()[index].name == "chest_size" ? ChestSizePlace(initial) : initial;
         };
     }
     config.tabsName = recomp::sdl::kTabsName;
@@ -816,6 +898,314 @@ void RunCrtPicture(RecompD3dPresenter *presenter, uint32_t width, uint32_t heigh
     }
 }
 
+/* The wardrobe's page (sc2_suits.h), in the menu's place: a fighter's suits as pictures. The one worn is outfit 1 on
+   character select; the favourites are the outfits after the game's own. */
+struct SuitsPage {
+    struct Box { float x, y, w, h; int suit, fighter; }; /* (suit: its place in the list) */
+    static constexpr unsigned kFavouritesOnly = 1u << 30;
+    size_t fighter = 0, at = 0;
+    size_t row = 0; /* (the first shown) */
+    int columns = 1, rows = 1;
+    bool only = false; /* (Y: the favourites alone) */
+    std::string note;
+    std::vector<Box> boxes;
+    std::vector<size_t> list; /* (the suits shown; `at` and `row` count in it) */
+
+    void List()
+    {
+        list.clear();
+        for (size_t i = 0; i < SuitCount(fighter); ++i)
+            if (!only || SuitFavourite(fighter, i)) list.push_back(i);
+        at = list.empty() ? 0u : std::min(at, list.size() - 1u);
+    }
+    void Go(size_t suit)
+    {
+        List();
+        const auto found = std::find(list.begin(), list.end(), suit);
+        at = found == list.end() ? 0u : static_cast<size_t>(found - list.begin());
+    }
+
+    void Show(size_t which)
+    {
+        fighter = which;
+        Go(SuitWorn(which));
+        note.clear();
+    }
+
+    /* False: back to the menu */
+    bool Press(unsigned pressed)
+    {
+        List();
+        const size_t count = list.size(), across = static_cast<size_t>(columns);
+        if (pressed != 0u) note.clear();
+        if (pressed & recomp::kMenuBack) return false;
+        if (pressed & recomp::kMenuTabPrev) Show((fighter + SuitFighters() - 1u) % SuitFighters());
+        if (pressed & recomp::kMenuTabNext) Show((fighter + 1u) % SuitFighters());
+        if (pressed & kFavouritesOnly) {
+            const size_t suit = at < list.size() ? list[at] : SuitWorn(fighter);
+            only = !only;
+            Go(suit);
+            return true;
+        }
+        if (pressed & (recomp::kMenuTabPrev | recomp::kMenuTabNext)) return true;
+        if (count == 0u) return true;
+        if ((pressed & recomp::kMenuLeft) && at > 0u) --at;
+        if ((pressed & recomp::kMenuRight) && at + 1u < count) ++at;
+        if ((pressed & recomp::kMenuUp) && at >= across) at -= across;
+        if ((pressed & recomp::kMenuDown) && at / across < (count - 1u) / across) at = std::min(at + across, count - 1u);
+        const size_t suit = list[at];
+        if (pressed & recomp::kMenuConfirm) {
+            note = SuitName(fighter, suit) + (WearSuitNow(fighter, suit) ? " is on."
+                : " is outfit 1: on at once on character select, else from the next match.");
+        }
+        if (pressed & recomp::kMenuDefault) {
+            const bool add = !SuitFavourite(fighter, suit);
+            MarkSuit(fighter, suit, add);
+            if (add)
+                note = SuitName(fighter, suit) + " is a favorite: outfit " + std::to_string(SuitOutfit(fighter, suit)) + " on character select.";
+            else
+                note = SuitName(fighter, suit) + " is no longer a favorite.";
+        }
+        List();
+        return true;
+    }
+
+    bool Mouse(recomp::MenuMouse what, float x, float y)
+    {
+        if (what == recomp::MenuMouse::Back) return false;
+        if (what == recomp::MenuMouse::WheelUp) return Press(recomp::kMenuUp);
+        if (what == recomp::MenuMouse::WheelDown) return Press(recomp::kMenuDown);
+        for (const Box &box : boxes) {
+            if (x < box.x || y < box.y || x >= box.x + box.w || y >= box.y + box.h) continue;
+            if (box.suit >= 0) {
+                at = static_cast<size_t>(box.suit);
+                if (what == recomp::MenuMouse::Click) return Press(recomp::kMenuConfirm);
+            } else if (what == recomp::MenuMouse::Click) {
+                Show(static_cast<size_t>(box.fighter));
+            }
+            return true;
+        }
+        return true;
+    }
+
+    void Draw(uint32_t *pixels, int width, int height)
+    {
+        namespace look = recomp::menu_look;
+        const recomp::text::Canvas canvas{pixels, width, height};
+        const look::Look style = menu.Compact() ? look::CrtLook(width, height) : look::WindowLook(width, height);
+        const look::Type type{canvas, menu.Font()};
+        const float u = style.crt ? style.u * 224.0f / 720.0f : style.u, dot = style.dot, line = 7 * dot;
+        const float left = 24 * u, right = width - 24 * u, pad = 10 * u;
+        boxes.clear();
+        List();
+        canvas.Fill(0, 0, static_cast<float>(width), static_cast<float>(height), style.shade);
+        canvas.Fill(left - pad, 14 * u, right - left + 2 * pad, height - 28 * u, style.panel);
+
+        /* The fighters */
+        float x = left, y = 26 * u;
+        const float tab = line + 16 * u;
+        for (size_t i = 0; i < SuitFighters(); ++i) {
+            const std::string &name = SuitFighterName(i);
+            const float w = type.Width(name, dot) + 24 * u;
+            if (i == fighter) canvas.Fill(x, y, w, tab, style.accent);
+            type.Draw(x + 12 * u, y + 8 * u, dot, i == fighter ? style.onAccent : style.dim, name);
+            boxes.push_back({x, y, w, tab, -1, static_cast<int>(i)});
+            x += w + 8 * u;
+        }
+        const std::string total = std::string(SuitsOn() ? "" : "Off (Costume tab)   ") + std::to_string(SuitCount(fighter)) + " suits, " + std::to_string(SuitFavourites(fighter)) +
+            (SuitFavourites(fighter) == 1u ? " favorite" : " favorites") +
+            (SuitFavourites(fighter) > kOutfitFavourites ? " (the newest " + std::to_string(kOutfitFavourites) + " are outfits)" : "");
+        const bool beside = x + type.Width(total, dot) <= right; /* (else on the line under the suits) */
+        if (beside) type.Draw(right - type.Width(total, dot), y + 8 * u, dot, style.dim, total);
+        y += tab + 10 * u;
+
+        /* The suits */
+        const float foot = 2 * (line + 10 * u) + 26 * u, room = height - y - foot, gap = 8 * u, label = line + 10 * u;
+        rows = room > 440 * u ? 2 : 1;
+        const float tall = (room - (rows - 1) * gap) / rows, picture = tall - label;
+        const float wide = picture * SuitPictureWidth() / SuitPictureHeight();
+        columns = std::max(1, static_cast<int>((right - left + gap) / (wide + gap)));
+        const float start = left + (right - left - columns * wide - (columns - 1) * gap) / 2;
+        const size_t across = static_cast<size_t>(columns), all = (list.size() + across - 1u) / across;
+        if (at / across < row) row = at / across;
+        if (at / across >= row + static_cast<size_t>(rows)) row = at / across - static_cast<size_t>(rows) + 1u;
+        row = std::min(row, all > static_cast<size_t>(rows) ? all - static_cast<size_t>(rows) : 0u);
+        for (size_t i = row * across; i < list.size() && i < (row + static_cast<size_t>(rows)) * across; ++i) {
+            const size_t suit = list[i];
+            const float bx = std::round(start + (i % across) * (wide + gap)), by = std::round(y + (i / across - row) * (tall + gap));
+            Picture(canvas, SuitPicture(fighter, suit), bx, by, wide, picture);
+            const int outfit = SuitOutfit(fighter, suit);
+            const bool worn = SuitWorn(fighter) == suit;
+            const std::string mark = worn ? (outfit ? "1 and " + std::to_string(outfit) : "1") : outfit ? std::to_string(outfit)
+                : SuitFavourite(fighter, suit) ? "*" : "";
+            if (!mark.empty()) {
+                const float w = type.Width(mark, dot) + 12 * u;
+                canvas.Fill(bx + wide - w, by, w, line + 12 * u, worn ? style.accent : style.strip);
+                type.Draw(bx + wide - w + 6 * u, by + 6 * u, dot, worn ? style.onAccent : style.textColor, mark);
+            }
+            canvas.Fill(bx, by + picture, wide, label, i == at ? style.focusFill : style.strip);
+            const recomp::text::Color ink = i == at ? (style.crt ? style.onAccent : style.accent) : style.textColor;
+            type.Draw(bx + 5 * u, by + picture + 5 * u, dot, ink, type.Fit(SuitName(fighter, suit), dot, wide - 10 * u));
+            if (i == at) look::Ring(canvas, bx - 3 * u, by - 3 * u, wide + 6 * u, tall + 6 * u, std::max(1.0f, 3 * u), style.accent);
+            boxes.push_back({bx, by, wide, tall, static_cast<int>(i), -1});
+        }
+
+        /* The one chosen, and the buttons */
+        y = height - foot + 6 * u;
+        std::string about = note;
+        if (about.empty() && list.empty()) {
+            about = SuitFighterName(fighter) + " has no favorites. X makes a suit one, in the whole list (Y).";
+        } else if (about.empty()) {
+            const size_t suit = list[at];
+            about = std::to_string(SuitNumber(fighter, suit)) + "  " + SuitName(fighter, suit);
+            if (SuitWorn(fighter) == suit) about += ": worn (outfit 1)";
+            else if (SuitOutfit(fighter, suit)) about += ": outfit " + std::to_string(SuitOutfit(fighter, suit));
+            else if (SuitFavourite(fighter, suit)) about += ": a favorite";
+        }
+        const float taken = beside ? 0.0f : type.Width(total, dot) + 24 * u;
+        type.Draw(left, y, dot, style.textColor, type.Fit(about, dot, right - left - taken));
+        if (!beside) type.Draw(right - type.Width(total, dot), y, dot, style.dim, total);
+        y += line + 10 * u;
+        type.Draw(left, y, dot, style.dim, type.Fit(
+            [&]() -> std::string {
+                const std::string whole = only ? "A or Return: wear   X or F: take away   Y or V: every suit   LB/RB or Q/E: fighter   B: back"
+                                               : "A or Return: wear   X or F: favorite   Y or V: favorites only   LB/RB or Q/E: fighter   B: back";
+                if (!menu.Compact() && type.Width(whole, dot) <= right - left) return whole;
+                return only ? "A wear  X take away  Y all  LB/RB fighter  B back" : "A wear  X favorite  Y favorites  LB/RB fighter  B back";
+            }(), dot, right - left));
+    }
+
+private:
+    /* (smaller: each pixel the average of those it covers; larger: the nearest) */
+    static void Picture(const recomp::text::Canvas &canvas, const std::vector<uint32_t> &from, float x, float y, float w, float h)
+    {
+        const int fw = SuitPictureWidth(), fh = SuitPictureHeight(), tw = static_cast<int>(w), th = static_cast<int>(h);
+        const int ox = static_cast<int>(x), oy = static_cast<int>(y);
+        if (from.empty() || tw < 1 || th < 1) return;
+        for (int ty = 0; ty < th; ++ty) {
+            if (oy + ty < 0 || oy + ty >= canvas.height) continue;
+            const int y0 = ty * fh / th, y1 = std::max(y0 + 1, (ty + 1) * fh / th);
+            for (int tx = 0; tx < tw; ++tx) {
+                if (ox + tx < 0 || ox + tx >= canvas.width) continue;
+                const int x0 = tx * fw / tw, x1 = std::max(x0 + 1, (tx + 1) * fw / tw);
+                uint32_t r = 0, g = 0, b = 0, n = 0;
+                for (int sy = y0; sy < y1; ++sy)
+                    for (int sx = x0; sx < x1; ++sx, ++n) {
+                        const uint32_t c = from[static_cast<size_t>(sy) * fw + sx];
+                        r += c & 0xFFu;
+                        g += c >> 8 & 0xFFu;
+                        b += c >> 16 & 0xFFu;
+                    }
+                canvas.pixels[static_cast<size_t>(oy + ty) * canvas.width + ox + tx] = 0xFF000000u | b / n << 16 | g / n << 8 | r / n;
+            }
+        }
+    }
+};
+SuitsPage suits_page; /* (kept, with the place in it, while the game runs) */
+
+/* The page until it is left. `script` (tests): what is left of the shot's keys, then its picture saved. */
+void RunSuits(RecompD3dPresenter *presenter, const std::vector<uint32_t> &frame, uint32_t width, uint32_t height, const std::string *script)
+{
+    const auto held_now = [] {
+        const uint64_t pad = recomp_input_host_pad_buttons();
+        const auto button = [pad](SDL_GamepadButton b) { return (pad >> b & 1u) != 0u; };
+        unsigned held = Held(pad);
+        if (KeyHeld(SDL_SCANCODE_Q) || button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) held |= recomp::kMenuTabPrev;
+        if (KeyHeld(SDL_SCANCODE_E) || button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) held |= recomp::kMenuTabNext;
+        if (KeyHeld(SDL_SCANCODE_X) || KeyHeld(SDL_SCANCODE_F) || button(SDL_GAMEPAD_BUTTON_WEST)) held |= recomp::kMenuDefault;
+        if (KeyHeld(SDL_SCANCODE_V) || button(SDL_GAMEPAD_BUTTON_NORTH)) held |= SuitsPage::kFavouritesOnly;
+        if (CloseHeld(pad) != 0u) held |= recomp::kMenuBack;
+        return held;
+    };
+    recomp::MenuRepeat repeat;
+    std::vector<uint32_t> picture = frame;
+    SampleMenuKeys();
+    repeat.Step(script ? 0u : held_now()); /* (the press that chose it) */
+    suits_page.fighter = std::min(suits_page.fighter, SuitFighters() - 1u);
+    suits_page.List();
+    suits_page.note.clear();
+    suits_page.Draw(picture.data(), static_cast<int>(width), static_cast<int>(height)); /* (how many in a row) */
+    size_t next = 0;
+    /* (tests: SC2_TEST_SUITS_CLICK="X,Y X,Y ..." clicks there, a frame each, as fractions of the window; the script's
+       other letters wait a frame) */
+    const char *clicks = script ? std::getenv("SC2_TEST_SUITS_CLICK") : nullptr;
+    if (clicks) mouse_wanted = true;
+    for (bool open = true; open;) {
+        int windows_open = 0, taken = 0, w = 0, h = 0;
+        float fx, fy;
+        if (clicks && std::sscanf(clicks, " %f,%f%n", &fx, &fy, &taken) == 2) {
+            clicks += taken;
+            SDL_Window **windows = SDL_GetWindows(&windows_open);
+            if (windows && windows_open > 0 && SDL_GetWindowSize(windows[0], &w, &h)) {
+                SDL_Event event{};
+                event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+                event.button.windowID = SDL_GetWindowID(windows[0]);
+                event.button.button = SDL_BUTTON_LEFT;
+                event.button.down = true;
+                event.button.x = fx * w;
+                event.button.y = fy * h;
+                SDL_PushEvent(&event);
+            }
+            SDL_free(windows);
+        }
+        idle_mouse.Frame(true);
+        SampleMenuKeys();
+        unsigned pressed = 0u;
+        if (script && next < script->size()) {
+            static const std::pair<char, unsigned> keys[] = {{'u', recomp::kMenuUp}, {'d', recomp::kMenuDown}, {'l', recomp::kMenuLeft},
+                {'r', recomp::kMenuRight}, {'c', recomp::kMenuConfirm}, {'b', recomp::kMenuBack}, {'q', recomp::kMenuTabPrev},
+                {'e', recomp::kMenuTabNext}, {'x', recomp::kMenuDefault}, {'y', SuitsPage::kFavouritesOnly}};
+            for (const auto &key : keys)
+                if (key.first == (*script)[next]) pressed = key.second;
+            ++next;
+        } else if (!script) {
+            pressed = repeat.Step(held_now());
+        }
+        open = suits_page.Press(pressed);
+        std::vector<SDL_Event> events;
+        {
+            std::lock_guard<std::mutex> hold(mouse_lock);
+            events.swap(mouse_events);
+        }
+        for (const SDL_Event &event : events) {
+            SDL_WindowID id;
+            recomp::MenuMouse what;
+            float px, py;
+            if (event.type == SDL_EVENT_MOUSE_MOTION) {
+                id = event.motion.windowID, what = recomp::MenuMouse::Move, px = event.motion.x, py = event.motion.y;
+            } else if (event.type == SDL_EVENT_MOUSE_WHEEL && event.wheel.y != 0) {
+                id = event.wheel.windowID, px = event.wheel.mouse_x, py = event.wheel.mouse_y;
+                what = (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y) > 0 ? recomp::MenuMouse::WheelUp
+                                                                                                         : recomp::MenuMouse::WheelDown;
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)) {
+                id = event.button.windowID, px = event.button.x, py = event.button.y;
+                what = event.button.button == SDL_BUTTON_LEFT ? recomp::MenuMouse::Click : recomp::MenuMouse::Back;
+            } else {
+                continue;
+            }
+            SDL_Window *window = SDL_GetWindowFromID(id);
+            const recomp::sdl::MenuPlace place = PictureIn(window, width, height);
+            if (!window || place.w <= 0 || place.h <= 0) continue;
+            const float density = SDL_GetWindowPixelDensity(window), scale = density > 0 ? density : 1.0f;
+            float x = 0, y = 0;
+            place.ToMenu(px * scale, py * scale, x, y);
+            if (!suits_page.Mouse(what, x, y)) open = false;
+        }
+        picture = frame;
+        suits_page.Draw(picture.data(), static_cast<int>(width), static_cast<int>(height));
+        if (recomp_d3d_presenter_show_image(presenter, picture.data(), width, height) == RECOMP_D3D_PRESENTER_CLOSED)
+            recomp_stop(0, "host-window-closed");
+        WindowUpdate();
+        if (script && next >= script->size()) {
+            SaveBmp(shot.path, picture, width, height);
+            std::fprintf(stderr, "recomp sc2: menu picture %s\n", shot.path.c_str());
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+}
+
 void Run(bool scripted)
 {
     RecompD3dPresenter *presenter = recomp_d3d8_presenter();
@@ -838,6 +1228,7 @@ void Run(bool scripted)
     /* (compact on the CRT: a page's rows all shown at once on its 480 lines, as every port's menu there) */
     menu.SetCompact(CrtShown());
     menu.SetSpeed(speed);
+    suits_sure = -1;
     menu.Open();
     bool crt_picture = false;
     sc2_touch_set_menu(true);
@@ -860,6 +1251,36 @@ void Run(bool scripted)
     size_t script = 0u;
     /* What the menu returned, done */
     const auto act = [&](const recomp::Menu::Chosen &chosen) {
+        if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == suits_command) {
+            const std::string rest = scripted ? shot.keys.substr(script) : std::string();
+            RunSuits(presenter, frame, width, height, scripted ? &rest : nullptr);
+            if (scripted) menu.Close(); /* (its picture is the page's) */
+            SampleMenuKeys();
+            repeat.Step(Held(recomp_input_host_pad_buttons()));
+            close_before = CloseHeld(recomp_input_host_pad_buttons());
+            return;
+        }
+        if (chosen.kind == recomp::Menu::Chosen::Command && suits_command >= 0 && chosen.id == suits_on_command) {
+            SetSuitsOn(!SuitsOn());
+            Configure();
+            menu.Note(SuitsOn() ? "Swimsuits are on." : "Swimsuits are off: every fighter in the game's own outfits.");
+            return;
+        }
+        if (chosen.kind == recomp::Menu::Chosen::Command && suits_command >= 0 &&
+            (chosen.id == suits_colours_command || chosen.id == suits_favourites_command)) {
+            const bool colours = chosen.id == suits_colours_command;
+            if (suits_sure != chosen.id) {
+                suits_sure = chosen.id;
+                menu.Note(colours ? "Choose it again to reset every custom color." : "Choose it again to clear every favorite.");
+                return;
+            }
+            suits_sure = -1;
+            const size_t many = colours ? ClearSuitColours() : ClearSuitFavourites();
+            menu.Note(many == 0u ? (colours ? "No suit had custom colors." : "There were no favorites.")
+                : colours ? std::to_string(many) + (many == 1u ? " suit is" : " suits are") + " in their own colors again."
+                          : std::to_string(many) + (many == 1u ? " favorite" : " favorites") + " cleared.");
+            return;
+        }
         if (chosen.kind == recomp::Menu::Chosen::Command && chosen.id == kJoinCode) {
             typing_code = true;
             typed_code.clear();
@@ -1061,7 +1482,7 @@ void Run(bool scripted)
             }
             SDL_free(windows);
         }
-        if (scripted && script >= shot.keys.size()) {
+        if (scripted && menu.IsOpen() && script >= shot.keys.size()) {
             SaveBmp(shot.path, picture, width, height);
             std::fprintf(stderr, "recomp sc2: menu picture %s\n", shot.path.c_str());
             menu.Close();
@@ -1258,7 +1679,8 @@ void OnPresent(uint32_t swap_counter)
     }
     /* (tests: SC2_TEST_KEYS=SWAP:WHAT,... does at those Swaps what a key or the menu would: save, load (slot 1),
        over (start over), record, replay, slow, fast (2x), turbo (8x), full (speed), pause, unlock, endless, skip: a press, hud: the HUD hidden or shown,
-       start: Start held on controller 1 for six reads, hd: HD textures on or off) */
+       start: Start held on controller 1 for six reads, hd: HD textures on or off, shot: a screenshot, suits: swimsuits on or off,
+       colours, favourites: every one cleared) */
     if (const char *keys = std::getenv("SC2_TEST_KEYS")) {
         for (const char *p = keys; *p;) {
             char *end;
@@ -1291,6 +1713,10 @@ void OnPresent(uint32_t swap_counter)
                     f3.key.scancode = SDL_SCANCODE_F3;
                     std::fprintf(stderr, "recomp sc2: hotkey F3: %s\n", HotkeyPressed(f3).c_str());
                 }
+                else if (action == "shot") recomp_screenshot_request();
+                else if (action == "suits") SetSuitsOn(!SuitsOn());
+                else if (action == "colours") std::fprintf(stderr, "recomp sc2: %zu colours cleared\n", ClearSuitColours());
+                else if (action == "favourites") std::fprintf(stderr, "recomp sc2: %zu favourites cleared\n", ClearSuitFavourites());
                 else if (action == "hd") ApplyTextures(settings_path, !TexturesHd(), TexturesDump());
             }
             p = next ? next + 1 : end + std::strlen(end);

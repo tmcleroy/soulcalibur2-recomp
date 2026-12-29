@@ -27,6 +27,13 @@ extern uint32_t sc2_fight_steps;
 extern int sc2_movie_skip;
 /* Fill the screen's height: the picture without the Xbox's bars (d3d8_adapter.c) */
 extern bool sc2_full_height;
+/* Chest movement: how far Taki's and Sophitia's chest joints swing, times the game's own (sc2_hooks.c) */
+extern float sc2_chest_motion;
+/* Chest size: how large they are, times their own (sc2_straps.c's sc2_chest_resize) */
+extern float sc2_chest_size;
+/* The skin shading's amounts, both 0 off (d3d_draw_shader.h) */
+extern float recomp_d3d_skin[2];
+extern float recomp_d3d_occlusion;   /* (the same file: contact shadows) */
 /* Weapon Master's chapters and stages all open, from its map's next opening (on the map, at once: sc2_wm_unlock.c) */
 void sc2_wm_unlock(void);
 

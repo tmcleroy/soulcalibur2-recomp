@@ -1,0 +1,614 @@
+1535	helena	1	Sirius	8.25	1.50
+1536	helena	2	Altair	8.25	1.50
+1537	helena	3	Capella	8.25	1.50
+1538	helena	4	Celaeno	8.25	1.50
+1539	helena	5	Sheratan	8.25	1.50
+1540	helena	6	Merope	8.25	1.50
+1541	helena	7	Asterope	8.25	1.50
+1542	helena	8	Maia	8.25	1.50
+1543	helena	9	Mizar	8.25	1.50
+1544	helena	11	Vega	8.25	1.50
+1545	helena	12	Presepe	8.25	1.50
+1546	helena	13	Procyon	8.25	1.50
+1547	helena	14	Castor	8.25	1.50
+1548	helena	15	Pollux	8.25	1.50
+1549	helena	16	Regulus	8.25	1.50
+1550	helena	18	Spica	8.25	1.50
+1551	helena	19	Dheneb	8.25	1.50
+1552	helena	20	Arcturus	8.25	1.50
+1553	helena	21	Aldebaran	8.25	1.50
+1554	helena	22	Pleiades	8.25	1.50
+1555	helena	23	Mira	8.25	1.50
+1556	helena	24	Albireo	8.25	1.50
+1557	helena	25	Thuban	8.25	1.50
+1558	helena	26	Chara	8.25	1.50
+1559	helena	27	Bellatrix	8.25	1.50
+1560	helena	28	Alcyone	8.25	1.50
+1561	helena	29	Fomalhaut	8.25	1.50
+1562	helena	30	Taygeta	8.25	1.50
+1563	helena	31	Betelgeuse	8.25	1.50
+1564	helena	32	Pleyone	8.25	1.50
+1565	helena	33	Arneb	8.25	1.50
+1566	helena	34	Antares	8.25	1.50
+1567	helena	35	Rigel	8.25	1.50
+1568	helena	36	Atlas	8.25	1.50
+1569	helena	37	Apollo	8.25	1.50
+1570	helena	38	Algol	8.25	1.50
+1571	helena	40	Tulip	8.25	1.50
+1572	helena	41	Lily	8.25	1.50
+1573	helena	42	Hyacinth	8.25	1.50
+1574	helena	43	Olive	8.25	1.50
+1575	helena	44	Cyclamen	8.25	1.50
+1576	helena	45	Daisy	8.25	1.50
+1577	helena	46	Amaryllis	8.25	1.50
+1578	helena	47	Camellia	8.25	1.50
+1579	helena	49	Dandelion	8.25	1.50
+1580	helena	50	Cherry Blossom	8.25	1.50
+1581	helena	51	Dahlia	8.25	1.50
+1582	helena	52	Freesia	8.25	1.50
+1583	helena	53	Hydrangea	8.25	1.50
+1584	helena	54	Marguerite	8.25	1.50
+1585	helena	55	Pansy	8.25	1.50
+1586	helena	56	Rose	8.25	1.50
+1587	helena	57	Peony	8.25	1.50
+1588	helena	59	Cosmos	8.25	1.50
+1589	helena	60	Iris	8.25	1.50
+1590	helena	61	Morning Glory	8.25	1.50
+1591	helena	62	Marigold	8.25	1.50
+1592	helena	63	Carnation (skirt)	8.25	1.50
+1593	helena	64	Carnation	8.25	1.50
+1594	helena	65	Indigo (skirt)	8.25	1.50
+1595	helena	66	Indigo	8.25	1.50
+1596	helena	67	Clover (skirt)	8.25	1.50
+1597	helena	68	Clover	8.25	1.50
+1598	helena	69	Cattleya	8.25	1.50
+1599	helena	70	Acacia	8.25	1.50
+1600	helena	71	Lilac	8.25	1.50
+1601	helena	72	Gerbera	8.25	1.50
+1602	helena	73	Pink	8.25	1.50
+1603	helena	74	Sasanqua	8.25	1.50
+1604	helena	75	Salvia	8.25	1.50
+1605	helena	76	Begonia	8.25	1.50
+1606	helena	77	Bougainvillea	8.25	1.50
+1607	helena	78	Chamomile	8.25	1.50
+1608	helena	79	Sweet Pea	8.25	1.50
+1609	helena	81	Panache	8.25	1.50
+1610	helena	82	Papagena	8.25	1.50
+1611	helena	83	Singapore Sling	8.25	1.50
+1612	helena	84	Mai-Tai	8.25	1.50
+1613	helena	85	Shandy	8.25	1.50
+1614	helena	86	Blue Lagoon	8.25	1.50
+1615	helena	87	Polonaise	8.25	1.50
+1616	helena	88	Champs-Elysées	8.25	1.50
+1617	helena	89	Daiquiri	8.25	1.50
+1618	helena	90	Bloody Mary	8.25	1.50
+1619	helena	91	Chi-Chi	8.25	1.50
+1620	helena	92	Kir Royal	8.25	1.50
+1621	helena	93	Moscow Mule	8.25	1.50
+1622	helena	94	Habana Beach	8.25	1.50
+1623	helena	95	Margarita	8.25	1.50
+1624	helena	96	Blue Moon	8.25	1.50
+1625	helena	97	Gin&Tonic	8.25	1.50
+1626	helena	98	Black Velvet	8.25	1.50
+1627	helena	99	Golden Girl	8.25	1.50
+1628	helena	100	Martini	8.25	1.50
+1629	helena	101	Café de Paris	8.25	1.50
+1630	helena	102	Angel's Wing	8.25	1.50
+1631	helena	103	Gimlet	8.25	1.50
+1632	helena	104	Czarine	8.25	1.50
+1633	helena	105	Acapulco	8.25	1.50
+1634	helena	106	Salty Dog	8.25	1.50
+1635	helena	107	Adonis	8.25	1.50
+1636	helena	108	Little Princess	8.25	1.50
+1637	helena	109	Spritzer	8.25	1.50
+1638	helena	110	Summer Time	8.25	1.50
+1639	helena	111	Sidecar	8.25	1.50
+1640	helena	112	Manhattan	8.25	1.50
+1641	helena	113	Tequila Sunrise	8.25	1.50
+1642	helena	114	Mint Frappe	8.25	1.50
+1643	helena	115	White Cat	8.25	1.50
+1644	helena	116	Robin	8.25	1.50
+1645	helena	117	Canary	8.25	1.50
+1646	helena	118	Goldcrest	8.25	1.50
+1647	helena	119	Sea Gull	8.25	1.50
+1648	helena	120	Skylark	8.25	1.50
+1649	helena	121	Bush Warbler	8.25	1.50
+1650	helena	122	Nene	8.25	1.50
+1651	helena	123	Cardinal	8.25	1.50
+1652	helena	125	Nightingale	8.25	1.50
+1653	helena	126	Parrot	8.25	1.50
+1654	helena	127	Swan	8.25	1.50
+1655	helena	128	Paradise	8.25	1.50
+1656	helena	129	Ibis	8.25	1.50
+1657	helena	130	Kiwi	8.25	1.50
+1658	helena	131	Bluebird	8.25	1.50
+1659	helena	132	Rosefinch	8.25	1.50
+1660	helena	134	Flamingo	8.25	1.50
+1661	helena	135	Heron	8.25	1.50
+1662	helena	136	Hummingbird	8.25	1.50
+1663	helena	137	Goose	8.25	1.50
+1664	helena	138	Emu	8.25	1.50
+1665	helena	139	Swallow	8.25	1.50
+1666	helena	140	Pigeon	8.25	1.50
+1667	helena	141	Cuckoo	8.25	1.50
+1668	helena	142	Swift	8.25	1.50
+1669	helena	143	Condor	8.25	1.50
+1670	helena	144	Condor (skirt)	8.25	1.50
+1671	helena	145	Pipit	8.25	1.50
+1672	helena	146	Pipit (skirt)	8.25	1.50
+1673	helena	147	Hawk	8.25	1.50
+1674	helena	148	Hawk (skirt)	8.25	1.50
+1675	helena	149	Sparrow	8.25	1.50
+1676	helena	150	Sparrow (skirt)	8.25	1.50
+1677	helena	151	Raven	8.25	1.50
+1678	helena	152	Woodpecker	8.25	1.50
+1679	helena	153	Albatross	8.25	1.50
+1680	helena	154	Falcon	8.25	1.50
+1681	helena	155	Penguin	8.25	1.50
+1682	helena	156	Oriole	8.25	1.50
+1683	helena	158	Nymph	8.25	1.50
+1684	helena	159	Kikimora	8.25	1.50
+1685	helena	160	Cait Sith	8.25	1.50
+1686	helena	161	Lamina	8.25	1.50
+1687	helena	162	Dryas	8.25	1.50
+1688	helena	163	Oreas	8.25	1.50
+1689	helena	164	Nereis	8.25	1.50
+1690	helena	165	Naias	8.25	1.50
+1691	helena	167	Banshee	8.25	1.50
+1692	helena	168	Rousalka	8.25	1.50
+1693	helena	169	Fay	8.25	1.50
+1694	helena	170	Salamander	8.25	1.50
+1695	helena	171	Undine	8.25	1.50
+1696	helena	172	Gnome	8.25	1.50
+1697	helena	174	Merrow	8.25	1.50
+1698	helena	175	Nixie	8.25	1.50
+1699	helena	176	Echo	8.25	1.50
+1700	helena	177	Roane	8.25	1.50
+1701	helena	178	Shylph	8.25	1.50
+1702	helena	179	Ariel	8.25	1.50
+1703	helena	180	Meliae	8.25	1.50
+1704	helena	181	Selky	8.25	1.50
+1705	helena	182	Drac	8.25	1.50
+1706	helena	183	Gruagach	8.25	1.50
+1707	helena	184	Morgan	8.25	1.50
+1708	helena	185	Elf	8.25	1.50
+1709	helena	186	Maridah	8.25	1.50
+1710	helena	187	Neck	8.25	1.50
+1711	helena	188	Apsaras	8.25	1.50
+1712	helena	189	Pixie	8.25	1.50
+1713	helena	190	Ainsel	8.25	1.50
+1714	helena	191	Spriggan	8.25	1.50
+1715	helena	192	Wilde Frau	8.25	1.50
+1716	helena	194	Aries	8.25	1.50
+1717	helena	195	Southern Cross	8.25	1.50
+1718	helena	196	Virgo	8.25	1.50
+1719	helena	197	Shooting Star	8.25	1.50
+1720	helena	198	Nova	8.25	1.50
+1721	helena	199	Flying Fish	8.25	1.50
+1722	helena	200	Andromeda	8.25	1.50
+1723	helena	201	Cygnus	8.25	1.50
+1724	helena	202	Corona	8.25	1.50
+1725	helena	203	Meteor	8.25	1.50
+1726	helena	205	Aquarius	8.25	1.50
+1727	helena	206	Unicorn	8.25	1.50
+1728	helena	207	Marlin	8.25	1.50
+1729	helena	208	Puppy	8.25	1.50
+1730	helena	209	Lyra	8.25	1.50
+1731	helena	210	Carina	8.25	1.50
+1732	helena	211	Pictor	8.25	1.50
+1733	helena	212	Leo	8.25	1.50
+1734	helena	213	Eagle	8.25	1.50
+1735	helena	214	Chameleon	8.25	1.50
+1736	helena	215	Centaurus	8.25	1.50
+1737	helena	216	Eridanus	8.25	1.50
+1738	helena	217	Hydra	8.25	1.50
+1739	helena	219	Whale	8.25	1.50
+1740	helena	220	Pegasus	8.25	1.50
+1741	helena	221	Cancer	8.25	1.50
+1742	helena	222	Milky Way	8.25	1.50
+1743	helena	223	Little Bear	8.25	1.50
+1744	helena	224	Comet	8.25	1.50
+1745	helena	225	Reticulum	8.25	1.50
+1746	helena	226	Cepheus	8.25	1.50
+1747	helena	227	Serpent	8.25	1.50
+1748	helena	228	Perseus	8.25	1.50
+1749	helena	229	Norma	8.25	1.50
+1750	helena	230	Libra	8.25	1.50
+1751	helena	231	Dolphin	8.25	1.50
+1752	helena	232	Lynx	8.25	1.50
+1753	helena	233	Sagittarius	8.25	1.50
+1754	helena	234	Capricorn	8.25	1.50
+1755	helena	235	Nebula	8.25	1.50
+1756	helena	236	Draco	8.25	1.50
+1757	helena	237	Gemini	8.25	1.50
+1758	helena	238	Scorpion	8.25	1.50
+1759	helena	239	Colt	8.25	1.50
+1760	helena	240	Fox	8.25	1.50
+1761	helena	241	Giraffe	8.25	1.50
+1762	helena	242	Zodiac	8.25	1.50
+1763	helena	243	Taurus	8.25	1.50
+1764	helena	244	Lepus	8.25	1.50
+1765	helena	246	Pyxis	8.25	1.50
+1766	helena	247	Galaxy	8.25	1.50
+1767	helena	248	Brigit	8.25	1.50
+1768	helena	249	Jono	8.25	1.50
+1769	helena	250	Ishtar	8.25	1.50
+1770	helena	251	Bellona	8.25	1.50
+1771	helena	252	Thaleia	8.25	1.50
+1772	helena	253	Epona	8.25	1.50
+1773	helena	254	Trivia	8.25	1.50
+1774	helena	255	Minerva	8.25	1.50
+1775	helena	256	Leto	8.25	1.50
+1776	helena	257	Eos	8.25	1.50
+1777	helena	258	Lilith	8.25	1.50
+1778	helena	260	Aphrodite	8.25	1.50
+1779	helena	261	Aurora	8.25	1.50
+1780	helena	262	Demeter	8.25	1.50
+1781	helena	263	Selene	8.25	1.50
+1782	helena	264	Luna	8.25	1.50
+1783	helena	265	Freya	8.25	1.50
+1784	helena	267	Sati	8.25	1.50
+1785	helena	268	Calliope	8.25	1.50
+1786	helena	269	Frigg	8.25	1.50
+1787	helena	270	Athene	8.25	1.50
+1788	helena	271	Hestia	8.25	1.50
+1789	helena	272	Cardea	8.25	1.50
+1790	helena	273	Ratri	8.25	1.50
+1791	helena	274	Gaia	8.25	1.50
+1792	helena	275	Usas	8.25	1.50
+1793	helena	276	Hela	8.25	1.50
+1794	helena	277	Mach	8.25	1.50
+1795	helena	278	Astarte	8.25	1.50
+1796	helena	279	Eirene	8.25	1.50
+1797	helena	280	Tiamat	8.25	1.50
+1798	helena	281	Kali	8.25	1.50
+1799	helena	282	Cybele	8.25	1.50
+1800	helena	283	Venus	8.25	1.50
+1801	helena	284	Diana	8.25	1.50
+1802	helena	285	Victoria	8.25	1.50
+1803	helena	286	Sophia	8.25	1.50
+1804	helena	287	Dike	8.25	1.50
+1805	helena	288	Flora	8.25	1.50
+1806	helena	289	Amaterasu	8.25	1.50
+1807	helena	290	Izanami	8.25	1.50
+1808	helena	292	Lapis lazuli	8.25	1.50
+1809	helena	293	Amethyst	8.25	1.50
+1810	helena	294	Opal	8.25	1.50
+1811	helena	295	Ruby	8.25	1.50
+1812	helena	296	Emerald	8.25	1.50
+1813	helena	297	Cat's eye	8.25	1.50
+1814	helena	298	Orthoclase	8.25	1.50
+1815	helena	300	Garnet	8.25	1.50
+1816	helena	301	Alexandrite	8.25	1.50
+1817	helena	302	Aquamarine	8.25	1.50
+1818	helena	303	Heliodor	8.25	1.50
+1819	helena	304	Incarose	8.25	1.50
+1820	helena	305	Black Pearl	8.25	1.50
+1821	helena	306	Jasper	8.25	1.50
+1822	helena	307	Azurite	8.25	1.50
+1823	helena	309	Pearl	8.25	1.50
+1824	helena	310	Citrine	8.25	1.50
+1825	helena	311	Onyx	8.25	1.50
+1826	helena	312	Agate	8.25	1.50
+1827	helena	313	Peridot	8.25	1.50
+1828	helena	314	Viridine	8.25	1.50
+1829	helena	315	Iolite	8.25	1.50
+1830	helena	316	Turquoise	8.25	1.50
+1831	helena	317	Jade	8.25	1.50
+1832	helena	318	Bloodstone	8.25	1.50
+1833	helena	319	Spinel	8.25	1.50
+1834	helena	320	Fluorite	8.25	1.50
+1835	helena	321	Moonstone	8.25	1.50
+1836	helena	322	Carnelian	8.25	1.50
+1837	helena	323	Jet	8.25	1.50
+1838	helena	324	Sapphire	8.25	1.50
+1839	helena	325	Amber	8.25	1.50
+1840	helena	326	Obsidian	8.25	1.50
+1841	helena	327	Topaz	8.25	1.50
+1842	leifang	1	Sirius	7.00	-0.50
+1843	leifang	2	Altair	7.00	-0.50
+1844	leifang	3	Capella	7.00	-0.50
+1845	leifang	4	Celaeno	7.00	-0.50
+1846	leifang	5	Sheratan	7.00	-0.50
+1847	leifang	6	Merope	7.00	-0.50
+1848	leifang	7	Asterope	7.00	-0.50
+1849	leifang	8	Maia	7.00	-0.50
+1850	leifang	9	Mizar	7.00	-0.50
+1851	leifang	11	Vega	7.00	-0.50
+1852	leifang	12	Presepe	7.00	-0.50
+1853	leifang	13	Procyon	7.00	-0.50
+1854	leifang	14	Castor	7.00	-0.50
+1855	leifang	15	Pollux	7.00	-0.50
+1856	leifang	16	Regulus	7.00	-0.50
+1857	leifang	18	Spica	7.00	-0.50
+1858	leifang	19	Dheneb	7.00	-0.50
+1859	leifang	20	Arcturus	7.00	-0.50
+1860	leifang	21	Aldebaran	7.00	-0.50
+1861	leifang	22	Pleiades	7.00	-0.50
+1862	leifang	23	Mira	7.00	-0.50
+1863	leifang	24	Albireo	7.00	-0.50
+1864	leifang	25	Thuban	7.00	-0.50
+1865	leifang	26	Chara	7.00	-0.50
+1866	leifang	27	Bellatrix	7.00	-0.50
+1867	leifang	28	Alcyone	7.00	-0.50
+1868	leifang	29	Fomalhaut	7.00	-0.50
+1869	leifang	30	Taygeta	7.00	-0.50
+1870	leifang	31	Betelgeuse	7.00	-0.50
+1871	leifang	32	Pleyone	7.00	-0.50
+1872	leifang	33	Arneb	7.00	-0.50
+1873	leifang	34	Antares	7.00	-0.50
+1874	leifang	35	Rigel	7.00	-0.50
+1875	leifang	36	Atlas	7.00	-0.50
+1876	leifang	37	Apollo	7.00	-0.50
+1877	leifang	38	Algol	7.00	-0.50
+1878	leifang	40	Tulip	7.00	-0.50
+1879	leifang	41	Lily	7.00	-0.50
+1880	leifang	42	Hyacinth	7.00	-0.50
+1881	leifang	43	Olive	7.00	-0.50
+1882	leifang	44	Cyclamen	7.00	-0.50
+1883	leifang	45	Daisy	7.00	-0.50
+1884	leifang	46	Amaryllis	7.00	-0.50
+1885	leifang	47	Camellia	7.00	-0.50
+1886	leifang	49	Dandelion	7.00	-0.50
+1887	leifang	50	Cherry Blossom	7.00	-0.50
+1888	leifang	51	Dahlia	7.00	-0.50
+1889	leifang	52	Freesia	7.00	-0.50
+1890	leifang	53	Hydrangea	7.00	-0.50
+1891	leifang	54	Marguerite	7.00	-0.50
+1892	leifang	55	Pansy	7.00	-0.50
+1893	leifang	56	Rose	7.00	-0.50
+1894	leifang	57	Peony	7.00	-0.50
+1895	leifang	59	Cosmos	7.00	-0.50
+1896	leifang	60	Iris	7.00	-0.50
+1897	leifang	61	Morning Glory	7.00	-0.50
+1898	leifang	62	Marigold	7.00	-0.50
+1899	leifang	63	Carnation (skirt)	7.00	-0.50
+1900	leifang	64	Carnation	7.00	-0.50
+1901	leifang	65	Indigo (skirt)	7.00	-0.50
+1902	leifang	66	Indigo	7.00	-0.50
+1903	leifang	67	Clover (skirt)	7.00	-0.50
+1904	leifang	68	Clover	7.00	-0.50
+1905	leifang	69	Cattleya	7.00	-0.50
+1906	leifang	70	Acacia	7.00	-0.50
+1907	leifang	71	Lilac	7.00	-0.50
+1908	leifang	72	Gerbera	7.00	-0.50
+1909	leifang	73	Pink	7.00	-0.50
+1910	leifang	74	Sasanqua	7.00	-0.50
+1911	leifang	75	Salvia	7.00	-0.50
+1912	leifang	76	Begonia	7.00	-0.50
+1913	leifang	77	Bougainvillea	7.00	-0.50
+1914	leifang	78	Chamomile	7.00	-0.50
+1915	leifang	79	Sweet Pea	7.00	-0.50
+1916	leifang	81	Panache	7.00	-0.50
+1917	leifang	82	Papagena	7.00	-0.50
+1918	leifang	83	Singapore Sling	7.00	-0.50
+1919	leifang	84	Mai-Tai	7.00	-0.50
+1920	leifang	85	Shandy	7.00	-0.50
+1921	leifang	86	Blue Lagoon	7.00	-0.50
+1922	leifang	87	Polonaise	7.00	-0.50
+1923	leifang	89	Daiquiri	7.00	-0.50
+1924	leifang	90	Bloody Mary	7.00	-0.50
+1925	leifang	91	Chi-Chi	7.00	-0.50
+1926	leifang	92	Kir Royal	7.00	-0.50
+1927	leifang	93	Moscow Mule	7.00	-0.50
+1928	leifang	94	Habana Beach	7.00	-0.50
+1929	leifang	96	Blue Moon	7.00	-0.50
+1930	leifang	97	Gin&Tonic	7.00	-0.50
+1931	leifang	98	Black Velvet	7.00	-0.50
+1932	leifang	99	Golden Girl	7.00	-0.50
+1933	leifang	100	Martini	7.00	-0.50
+1934	leifang	101	Café de Paris	7.00	-0.50
+1935	leifang	102	Angel's Wing	7.00	-0.50
+1936	leifang	103	Gimlet	7.00	-0.50
+1937	leifang	104	Czarine	7.00	-0.50
+1938	leifang	105	Acapulco	7.00	-0.50
+1939	leifang	106	Salty Dog	7.00	-0.50
+1940	leifang	107	Adonis	7.00	-0.50
+1941	leifang	108	Little Princess	7.00	-0.50
+1942	leifang	109	Spritzer	7.00	-0.50
+1943	leifang	110	Summer Time	7.00	-0.50
+1944	leifang	111	Sidecar	7.00	-0.50
+1945	leifang	112	Manhattan	7.00	-0.50
+1946	leifang	113	Tequila Sunrise	7.00	-0.50
+1947	leifang	114	Mint Frappe	7.00	-0.50
+1948	leifang	116	Robin	7.00	-0.50
+1949	leifang	117	Canary	7.00	-0.50
+1950	leifang	118	Goldcrest	7.00	-0.50
+1951	leifang	119	Sea Gull	7.00	-0.50
+1952	leifang	120	Skylark	7.00	-0.50
+1953	leifang	121	Bush Warbler	7.00	-0.50
+1954	leifang	122	Nene	7.00	-0.50
+1955	leifang	123	Cardinal	7.00	-0.50
+1956	leifang	124	Peacock	7.00	-0.50
+1957	leifang	125	Nightingale	7.00	-0.50
+1958	leifang	126	Parrot	7.00	-0.50
+1959	leifang	127	Swan	7.00	-0.50
+1960	leifang	128	Paradise	7.00	-0.50
+1961	leifang	129	Ibis	7.00	-0.50
+1962	leifang	130	Kiwi	7.00	-0.50
+1963	leifang	131	Bluebird	7.00	-0.50
+1964	leifang	132	Rosefinch	7.00	-0.50
+1965	leifang	133	Phoenix	7.00	-0.50
+1966	leifang	134	Flamingo	7.00	-0.50
+1967	leifang	135	Heron	7.00	-0.50
+1968	leifang	136	Hummingbird	7.00	-0.50
+1969	leifang	137	Goose	7.00	-0.50
+1970	leifang	138	Emu	7.00	-0.50
+1971	leifang	139	Swallow	7.00	-0.50
+1972	leifang	140	Pigeon	7.00	-0.50
+1973	leifang	141	Cuckoo	7.00	-0.50
+1974	leifang	142	Swift	7.00	-0.50
+1975	leifang	143	Condor	7.00	-0.50
+1976	leifang	144	Condor (skirt)	7.00	-0.50
+1977	leifang	145	Pipit	7.00	-0.50
+1978	leifang	146	Pipit (skirt)	7.00	-0.50
+1979	leifang	147	Hawk	7.00	-0.50
+1980	leifang	148	Hawk (skirt)	7.00	-0.50
+1981	leifang	149	Sparrow	7.00	-0.50
+1982	leifang	150	Sparrow (skirt)	7.00	-0.50
+1983	leifang	151	Raven	7.00	-0.50
+1984	leifang	152	Woodpecker	7.00	-0.50
+1985	leifang	153	Albatross	7.00	-0.50
+1986	leifang	154	Falcon	7.00	-0.50
+1987	leifang	155	Penguin	7.00	-0.50
+1988	leifang	156	Oriole	7.00	-0.50
+1989	leifang	157	Panda	7.00	-0.50
+1990	leifang	158	Nymph	7.00	-0.50
+1991	leifang	159	Kikimora	7.00	-0.50
+1992	leifang	160	Cait Sith	7.00	-0.50
+1993	leifang	161	Lamina	7.00	-0.50
+1994	leifang	162	Dryas	7.00	-0.50
+1995	leifang	163	Oreas	7.00	-0.50
+1996	leifang	164	Nereis	7.00	-0.50
+1997	leifang	165	Naias	7.00	-0.50
+1998	leifang	167	Banshee	7.00	-0.50
+1999	leifang	168	Rousalka	7.00	-0.50
+2000	leifang	169	Fay	7.00	-0.50
+2001	leifang	170	Salamander	7.00	-0.50
+2002	leifang	171	Undine	7.00	-0.50
+2003	leifang	172	Gnome	7.00	-0.50
+2004	leifang	174	Merrow	7.00	-0.50
+2005	leifang	175	Nixie	7.00	-0.50
+2006	leifang	176	Echo	7.00	-0.50
+2007	leifang	177	Roane	7.00	-0.50
+2008	leifang	178	Shylph	7.00	-0.50
+2009	leifang	179	Ariel	7.00	-0.50
+2010	leifang	180	Meliae	7.00	-0.50
+2011	leifang	181	Selky	7.00	-0.50
+2012	leifang	182	Drac	7.00	-0.50
+2013	leifang	183	Gruagach	7.00	-0.50
+2014	leifang	184	Morgan	7.00	-0.50
+2015	leifang	185	Elf	7.00	-0.50
+2016	leifang	186	Maridah	7.00	-0.50
+2017	leifang	187	Neck	7.00	-0.50
+2018	leifang	188	Apsaras	7.00	-0.50
+2019	leifang	189	Pixie	7.00	-0.50
+2020	leifang	190	Ainsel	7.00	-0.50
+2021	leifang	191	Spriggan	7.00	-0.50
+2022	leifang	192	Wilde Frau	7.00	-0.50
+2023	leifang	194	Aries	7.00	-0.50
+2024	leifang	195	Southern Cross	7.00	-0.50
+2025	leifang	196	Virgo	7.00	-0.50
+2026	leifang	197	Shooting Star	7.00	-0.50
+2027	leifang	198	Nova	7.00	-0.50
+2028	leifang	199	Flying Fish	7.00	-0.50
+2029	leifang	200	Andromeda	7.00	-0.50
+2030	leifang	201	Cygnus	7.00	-0.50
+2031	leifang	202	Corona	7.00	-0.50
+2032	leifang	203	Meteor	7.00	-0.50
+2033	leifang	205	Aquarius	7.00	-0.50
+2034	leifang	206	Unicorn	7.00	-0.50
+2035	leifang	207	Marlin	7.00	-0.50
+2036	leifang	208	Puppy	7.00	-0.50
+2037	leifang	209	Lyra	7.00	-0.50
+2038	leifang	210	Carina	7.00	-0.50
+2039	leifang	211	Pictor	7.00	-0.50
+2040	leifang	212	Leo	7.00	-0.50
+2041	leifang	213	Eagle	7.00	-0.50
+2042	leifang	214	Chameleon	7.00	-0.50
+2043	leifang	215	Centaurus	7.00	-0.50
+2044	leifang	216	Eridanus	7.00	-0.50
+2045	leifang	217	Hydra	7.00	-0.50
+2046	leifang	219	Whale	7.00	-0.50
+2047	leifang	220	Pegasus	7.00	-0.50
+2048	leifang	221	Cancer	7.00	-0.50
+2049	leifang	222	Milky Way	7.00	-0.50
+2050	leifang	223	Little Bear	7.00	-0.50
+2051	leifang	224	Comet	7.00	-0.50
+2052	leifang	225	Reticulum	7.00	-0.50
+2053	leifang	226	Cepheus	7.00	-0.50
+2054	leifang	227	Serpent	7.00	-0.50
+2055	leifang	228	Perseus	7.00	-0.50
+2056	leifang	229	Norma	7.00	-0.50
+2057	leifang	230	Libra	7.00	-0.50
+2058	leifang	231	Dolphin	7.00	-0.50
+2059	leifang	232	Lynx	7.00	-0.50
+2060	leifang	233	Sagittarius	7.00	-0.50
+2061	leifang	234	Capricorn	7.00	-0.50
+2062	leifang	235	Nebula	7.00	-0.50
+2063	leifang	236	Draco	7.00	-0.50
+2064	leifang	237	Gemini	7.00	-0.50
+2065	leifang	238	Scorpion	7.00	-0.50
+2066	leifang	239	Colt	7.00	-0.50
+2067	leifang	240	Fox	7.00	-0.50
+2068	leifang	241	Giraffe	7.00	-0.50
+2069	leifang	242	Zodiac	7.00	-0.50
+2070	leifang	243	Taurus	7.00	-0.50
+2071	leifang	244	Lepus	7.00	-0.50
+2072	leifang	246	Pyxis	7.00	-0.50
+2073	leifang	247	Galaxy	7.00	-0.50
+2074	leifang	248	Brigit	7.00	-0.50
+2075	leifang	249	Jono	7.00	-0.50
+2076	leifang	250	Ishtar	7.00	-0.50
+2077	leifang	251	Bellona	7.00	-0.50
+2078	leifang	252	Thaleia	7.00	-0.50
+2079	leifang	253	Epona	7.00	-0.50
+2080	leifang	254	Trivia	7.00	-0.50
+2081	leifang	255	Minerva	7.00	-0.50
+2082	leifang	256	Leto	7.00	-0.50
+2083	leifang	257	Eos	7.00	-0.50
+2084	leifang	258	Lilith	7.00	-0.50
+2085	leifang	260	Aphrodite	7.00	-0.50
+2086	leifang	261	Aurora	7.00	-0.50
+2087	leifang	262	Demeter	7.00	-0.50
+2088	leifang	263	Selene	7.00	-0.50
+2089	leifang	264	Luna	7.00	-0.50
+2090	leifang	265	Freya	7.00	-0.50
+2091	leifang	267	Sati	7.00	-0.50
+2092	leifang	268	Calliope	7.00	-0.50
+2093	leifang	269	Frigg	7.00	-0.50
+2094	leifang	270	Athene	7.00	-0.50
+2095	leifang	271	Hestia	7.00	-0.50
+2096	leifang	272	Cardea	7.00	-0.50
+2097	leifang	273	Ratri	7.00	-0.50
+2098	leifang	274	Gaia	7.00	-0.50
+2099	leifang	275	Usas	7.00	-0.50
+2100	leifang	276	Hela	7.00	-0.50
+2101	leifang	277	Mach	7.00	-0.50
+2102	leifang	278	Astarte	7.00	-0.50
+2103	leifang	279	Eirene	7.00	-0.50
+2104	leifang	280	Tiamat	7.00	-0.50
+2105	leifang	281	Kali	7.00	-0.50
+2106	leifang	282	Cybele	7.00	-0.50
+2107	leifang	283	Venus	7.00	-0.50
+2108	leifang	284	Diana	7.00	-0.50
+2109	leifang	285	Victoria	7.00	-0.50
+2110	leifang	286	Sophia	7.00	-0.50
+2111	leifang	287	Dike	7.00	-0.50
+2112	leifang	288	Flora	7.00	-0.50
+2113	leifang	289	Amaterasu	7.00	-0.50
+2114	leifang	290	Izanami	7.00	-0.50
+2115	leifang	292	Lapis lazuli	7.00	-0.50
+2116	leifang	293	Amethyst	7.00	-0.50
+2117	leifang	294	Opal	7.00	-0.50
+2118	leifang	295	Ruby	7.00	-0.50
+2119	leifang	296	Emerald	7.00	-0.50
+2120	leifang	297	Cat's eye	7.00	-0.50
+2121	leifang	298	Orthoclase	7.00	-0.50
+2122	leifang	300	Garnet	7.00	-0.50
+2123	leifang	301	Alexandrite	7.00	-0.50
+2124	leifang	302	Aquamarine	7.00	-0.50
+2125	leifang	303	Heliodor	7.00	-0.50
+2126	leifang	304	Incarose	7.00	-0.50
+2127	leifang	305	Black Pearl	7.00	-0.50
+2128	leifang	306	Jasper	7.00	-0.50
+2129	leifang	307	Azurite	7.00	-0.50
+2130	leifang	309	Pearl	7.00	-0.50
+2131	leifang	310	Citrine	7.00	-0.50
+2132	leifang	311	Onyx	7.00	-0.50
+2133	leifang	312	Agate	7.00	-0.50
+2134	leifang	313	Peridot	7.00	-0.50
+2135	leifang	314	Viridine	7.00	-0.50
+2136	leifang	315	Iolite	7.00	-0.50
+2137	leifang	316	Turquoise	7.00	-0.50
+2138	leifang	317	Jade	7.00	-0.50
+2139	leifang	318	Bloodstone	7.00	-0.50
+2140	leifang	319	Spinel	7.00	-0.50
+2141	leifang	320	Fluorite	7.00	-0.50
+2142	leifang	321	Moonstone	7.00	-0.50
+2143	leifang	322	Carnelian	7.00	-0.50
+2144	leifang	323	Jet	7.00	-0.50
+2145	leifang	324	Sapphire	7.00	-0.50
+2146	leifang	325	Amber	7.00	-0.50
+2147	leifang	326	Obsidian	7.00	-0.50
+2148	leifang	327	Topaz	7.00	-0.50

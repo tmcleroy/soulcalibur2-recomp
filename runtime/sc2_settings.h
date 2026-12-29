@@ -41,6 +41,11 @@ struct Settings {
     bool fps_counter = false;
     bool frame_time_graph = false;
     bool surround = false;   /* the dashboard's surround with Dolby Digital (5.1): RECOMP_AUDIO_SURROUND */
+    int chest_motion = 0;   /* (ChestMotion) */
+    int chest_size = 0;     /* (ChestSize) */
+    int skin_shading = 0;   /* (SkinShading) */
+    int contact_shadows = 0;   /* (ContactShadows) */
+    int smooth_fighters = 0;   /* (sc2_mesh.h) */
     bool mono_sound = false; /* both sides of what is heard made one (audio_output.h) */
     bool full_height = false;   /* (d3d8_adapter.c, sc2_full_height) */
     bool hd_textures = false, texture_dump = false;   /* textures/ and textures-dump/ beside settings.ini */
@@ -48,6 +53,22 @@ struct Settings {
 };
 
 Settings LoadSettings(const std::string &path);
+
+/* The Chest movement feature's choice as a multiple of the game's own swing (sc2_hooks.h, sc2_chest_motion). */
+float ChestMotion(int choice);
+
+/* The Skin shading feature's choice as the draw shader's two amounts (d3d_draw_shader.h, recomp_d3d_skin). */
+void SkinShading(int choice, float amounts[2]);
+
+/* The Contact shadows feature's choice as the presenter's strength (recomp_d3d_occlusion). */
+float ContactShadows(int choice);
+
+/* The Chest size feature's choice as a multiple of their own (sc2_chest_size): 0 is 1x, then 70% to 140% in steps of 5.
+   The menu shows them in order, as a slider: a place there to a choice, and back. */
+constexpr int kChestSizes = 15;
+float ChestSize(int choice);
+constexpr int ChestSizeAt(int place) { return place == 6 ? 0 : place < 6 ? place + 1 : place; }
+constexpr int ChestSizePlace(int choice) { return choice <= 0 || choice >= kChestSizes ? 6 : choice <= 6 ? choice - 1 : choice; }
 
 /* The Xbox's language code (XC_LANGUAGE) for the Language feature's choice: English 1, German 3, French 4,
    Spanish 5, Italian 6. */

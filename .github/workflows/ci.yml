@@ -34,7 +34,7 @@ jobs:
       - run: tools/audit.sh
       - run: tools/sync-common.sh --check
       - name: The Python tools compile
-        run: python3 -m compileall -q tools/guests tools/sc2 tools/build_game.py tools/xbe_port.py tools/xbe_offsets.py tools/xbe_deep.py tools/xdk_symbols.py tools/asm_pair.py
+        run: python3 -m compileall -q tools/guests tools/suits tools/sc2 tools/build_game.py tools/outfit_icons.py tools/xbe_port.py tools/xbe_offsets.py tools/xbe_deep.py tools/xdk_symbols.py tools/asm_pair.py
 
   linux:
     runs-on: ubuntu-24.04

@@ -7,10 +7,15 @@
 #include "kernel_abi.h"
 #include "program_manual.h"
 #include "sc2_guest.h"
+#include "sc2_suits.h"
+#include "sc2_straps.h"
+#include "sc2_fit.h"
+#include "sc2_mesh.h"
 #include "sc2_fighter.h"
 #include "sc2_version.h"
 #include "scene_freeze_adapter.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,6 +84,87 @@ static void memory_move(void)
     recomp_runtime.registers.eax = to;
     recomp_runtime.registers.esp += 4u;   /* the original's ret (cdecl: the caller pops the arguments) */
 }
+extern void sub_000843B0(void);
+/* Chest movement (Graphics): how far Taki's and Sophitia's chest joints swing, as a multiple of the game's own.
+   0x843B0 (thiscall, the matrices of the fighter's joints) moves one swinging joint (hair, cloth, chest) a frame: its
+   spring keeps its own state (+0x60 on), then the joint's matrix is made to point at it. The matrix alone is turned
+   further from (or nearer to) where the joint rests, so the spring runs as ever and 1 is the game's own to the bit.
+   The object doesn't name its joint, so theirs are known by where they sit (+0x10) and their length (+0x54). */
+float sc2_chest_motion = 1.0f;
+float sc2_chest_size = 1.0f;
+static bool chest_joint(const float *at, float length)
+{
+    static const float joints[][4] = {
+        {0.12506f, 0.04026f, -0.14878f, 0.27360f}, {0.10294f, 0.04629f, -0.13724f, 0.25619f},   /* Taki's costumes */
+        {0.12564f, 0.01833f, -0.11799f, 0.24458f}, {0.09985f, 0.04490f, -0.13312f, 0.24850f},   /* Sophitia's */
+    };
+    for (size_t i = 0; i < sizeof joints / sizeof *joints; ++i)
+        if (fabsf(at[0] - joints[i][0]) < 2e-4f && fabsf(fabsf(at[1]) - joints[i][1]) < 2e-4f &&
+            fabsf(at[2] - joints[i][2]) < 2e-4f && fabsf(length - joints[i][3]) < 2e-4f) return true;
+    return false;
+}
+/* The chest joints of the fighters being moved, by the matrices they are in: for the size (skin_pose). One not moved again
+   within a few frames of the others is forgotten (another fighter's matrices are there now); a pause moves none. */
+static struct { uint32_t matrices, moved; int joints[2]; } chests[4];
+static uint32_t swings;
+static void chest_note(uint32_t matrices, int joint, int side)
+{
+    int at = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (chests[i].matrices == matrices) { at = i; break; }
+        if (swings - chests[i].moved > swings - chests[at].moved) at = i;
+    }
+    if (chests[at].matrices != matrices) { chests[at].matrices = matrices; chests[at].joints[0] = chests[at].joints[1] = -1; }
+    chests[at].joints[side] = joint;
+    chests[at].moved = swings;
+}
+static void swing_update(void)
+{
+    const uint32_t object = recomp_runtime.registers.ecx;
+    const uint32_t matrices = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    const float strength = sc2_chest_motion;
+    sub_000843B0();
+    ++swings;
+    if ((strength == 1.0f && sc2_chest_size == 1.0f) || sc2_net_live) return;
+    const uint8_t *const o = recomp_memory_ram(object, 0x80u);
+    if (o == NULL) return;
+    float at[3], q[4], length;
+    memcpy(at, o + 0x10, sizeof at);
+    memcpy(&length, o + 0x54, sizeof length);
+    if (!chest_joint(at, length)) return;
+    int16_t joint, parent;
+    memcpy(&joint, o + 0x20, 2);
+    memcpy(&parent, o + 0x22, 2);
+    if (joint < 0 || parent < 0 || parent == 0xff) return;
+    chest_note(matrices, joint, at[1] < 0.0f);
+    if (strength == 1.0f) return;
+    float *const m = recomp_memory_ram(matrices + (uint32_t)joint * 64u, 64u);
+    const float *const p = recomp_memory_ram(matrices + (uint32_t)parent * 64u, 64u);
+    if (m == NULL || p == NULL) return;
+    /* Where the joint's own axis (its first row) points at rest: the rest turn (+0x30, x y z w), then the parent's */
+    memcpy(q, o + 0x30, sizeof q);
+    const float r[3] = {1.0f - 2.0f * (q[1] * q[1] + q[2] * q[2]), 2.0f * (q[0] * q[1] + q[2] * q[3]),
+                        2.0f * (q[0] * q[2] - q[1] * q[3])};
+    float rest[3];
+    for (int i = 0; i < 3; ++i) rest[i] = r[0] * p[i] + r[1] * p[4 + i] + r[2] * p[8 + i];
+    float axis[3] = {rest[1] * m[2] - rest[2] * m[1], rest[2] * m[0] - rest[0] * m[2], rest[0] * m[1] - rest[1] * m[0]};
+    const float sine = sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    const float angle = atan2f(sine, rest[0] * m[0] + rest[1] * m[1] + rest[2] * m[2]);
+    if (!(sine > 1e-5f) || !isfinite(angle)) return;
+    const float most = 0.7f;   /* (as far as it goes, unless the game's own swing is further) */
+    float wanted = angle * strength;
+    if (strength > 1.0f && wanted > most) wanted = angle > most ? angle : most;
+    const float turn = wanted - angle, c = cosf(turn), s = sinf(turn);
+    for (int i = 0; i < 3; ++i) axis[i] /= sine;
+    for (int row = 0; row < 3; ++row) {
+        float *const v = m + 4 * row;
+        const float along = (axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2]) * (1.0f - c);
+        const float turned[3] = {v[0] * c + (axis[1] * v[2] - axis[2] * v[1]) * s + axis[0] * along,
+                                 v[1] * c + (axis[2] * v[0] - axis[0] * v[2]) * s + axis[1] * along,
+                                 v[2] * c + (axis[0] * v[1] - axis[1] * v[0]) * s + axis[2] * along};
+        memcpy(v, turned, sizeof turned);
+    }
+}
 extern void sub_0004A090(void);
 /* rand (0x145A40). Online, the calls from 0x140730 and 0x141840 (sound and effects, run as often as the host's
    audio and timing have them, so not as often on both machines) draw from a state of their own, so that the
@@ -129,6 +215,7 @@ static void weapon_shape(void)
     const bool replay = *recomp_memory_u32(0x00398B28u) == 4u;
     sc2_guest_item_weapons(player, *recomp_memory_u32(player + SC2_FIGHTER_FIELD(replay ? 0x27D4u : 0x27D0u)));
     sub_0004B420();
+    if (!replay) sc2_suits_fight(player);   /* (the wardrobe: another suit in the fight) */
 }
 
 /* 0x36BA0(frame, player) and 0x36C50(frame, player): a player's state into a replay's frame, and back out of it. */
@@ -325,6 +412,7 @@ static void cursor_move(void)
     const uint32_t esp = recomp_runtime.registers.esp, cursor = recomp_runtime.registers.ecx;
     const uint32_t player = *recomp_memory_u32(esp + 4u), pressed = *recomp_memory_u32(esp + 8u);
     const int16_t *c = (const int16_t *)recomp_memory(cursor + 4u, 0x12u);   /* +4 first, +6 last, +8 cell, +0x14 live */
+    if (player < 2u) sc2_suits_cursor_pressed(player, pressed);
     if (!sc2_select_grid_balanced() || !c[8] || c[0] != 0 || c[1] < 29 || !(pressed & (PAD_UP | PAD_DOWN))) {
         sub_0006B000();
         return;
@@ -771,6 +859,21 @@ static void frame_begins(void)
     sub_00032630();
 }
 
+/* What data_region (below) makes longer for added outfits, and the heap's share of it. */
+enum { REGIONS_SIZE = 0x1E2B080u, MODEL_MORE = 0x100000u };
+static uint32_t region_place(uint32_t offset)   /* (the ends of the two fighters' models) */
+{
+    return offset + (offset >= 0x9D6880u ? (uint32_t)MODEL_MORE : 0u) + (offset >= 0xF6E880u ? (uint32_t)MODEL_MORE : 0u);
+}
+/* 0x20080(size): the game's heap. 0x34A50 takes the memory of all its regions from it at once. */
+extern void sub_00020080(void);
+static void heap_allocate(void)
+{
+    uint32_t *const size = recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    if (*size == REGIONS_SIZE && sc2_more_outfits()) *size += 2u * MODEL_MORE;   /* (data_region) */
+    sub_00020080();
+}
+
 /* 0x344D0(region, name, base, size): one of the regions the game splits its data memory into (0x34520 makes them,
    each a fixed size at a fixed place). The first, "SYSTEM_DATA", holds /2/5 alone (the select screens' small icons
    and, on the European disc, the weapons' effect icons after them); "COMMON MOTION" follows it. The US disc's /2/5
@@ -793,6 +896,15 @@ static void data_region(void)
         }
     }
 #endif
+    /* The fighters' models ("MODEL", 0x260000 bytes each, their motions right after): the disc's largest costume is
+       2.2 MB, but added outfits (sc2_guest.cpp) can be larger with what else goes in there, and wrote over the
+       motions. With any, both areas are longer and all that follows is that much later. */
+    if (sc2_more_outfits()) {
+        const uint32_t frame = recomp_runtime.registers.esp, data = *recomp_memory_u32(0x00398018u);
+        const uint32_t from = *recomp_memory_u32(frame + 0xCu) - data, to = from + *recomp_memory_u32(frame + 0x10u);
+        *recomp_memory_u32(frame + 0xCu) = data + region_place(from);
+        *recomp_memory_u32(frame + 0x10u) = region_place(to) - region_place(from);
+    }
     sub_000344D0();
 }
 
@@ -1071,9 +1183,174 @@ static void final_scene(void)
     if (track != NULL) *track = kept;
 }
 
+/* 0x47440(character, outfit): the outfit's row of /4 */
+extern void sub_00047440(void);
+static void outfit_row(void)
+{
+    const uint32_t esp = recomp_runtime.registers.esp, character = *recomp_memory_u32(esp + 4u);
+    uint32_t row = sc2_suits_row(character, recomp_memory_u32(esp + 8u));   /* (the wardrobe, sc2_suits.h) */
+    if (row == 0u && !sc2_suits_character(character)) row = sc2_more_outfits_row(character, *recomp_memory_u32(esp + 8u));
+    if (row == 0u) {
+        sub_00047440();
+        return;
+    }
+    recomp_runtime.registers.eax = row;
+    recomp_runtime.registers.esp += 4u;   /* the original's ret */
+}
+
+/* 0x43AB0(model, player, character, outfit): whether the costume that player has loaded is that one. The fighters'
+   loaders (0x4C8C0 on character select, each frame; 0x4D610) start again when it is not, giving up a load under way, so
+   a suit put on while the fighter is shown is worn a few frames later. */
+extern void sub_00043AB0(void);
+static void costume_is(void)
+{
+    const uint32_t esp = recomp_runtime.registers.esp, player = *recomp_memory_u32(esp + 8u);
+    const uint32_t before = *recomp_memory_u32(esp + 16u);
+    const int changed = sc2_suits_changed(player, *recomp_memory_u32(esp + 12u), recomp_memory_u32(esp + 16u));
+    if (player < 2u && *recomp_memory_u32(esp + 16u) != before)
+        *recomp_memory_u16(SC2_FIGHTER_RECORD + player * SC2_FIGHTER_STRIDE + 0x64u) = 0u;
+    if (!changed) {
+        sub_00043AB0();
+        return;
+    }
+    recomp_runtime.registers.eax = 0u;
+    recomp_runtime.registers.esp += 4u;   /* the original's ret */
+}
+
+/* 0x23C30(skinning header): poses a model's skinned points into one of its two buffers (+0x14, +0x18; 0x38C4B4 says
+   which), 32 bytes a point, from the joint matrices at *0x38C668. A suit's skin is evened out over the shoulders and
+   its straps pulled tight right after (sc2_straps.c). */
+extern void sub_00023C30(void);
+static uint32_t posed_with[12];   /* (the matrices of the models posed last) */
+/* (test pictures, free_camera_adapter.c) Where a joint of the fighter standing at `by` is, in the world, and which way the front
+   of the chest is turned (its own second axis). */
+int sc2_joint_at(const float *by, int joint, float *at, float *front)
+{
+    float best = 1.0f;
+    for (int i = 0; i < 12; ++i) {
+        const float *const m = posed_with[i] != 0u ? (const float *)(const void *)recomp_memory_ram(posed_with[i], 256u * 64u) : NULL;
+        if (m == NULL || joint < 0 || joint >= 256) continue;
+        const float d = fabsf(m[12] - by[0]) + fabsf(m[14] - by[2]);
+        if (!(d < best)) continue;
+        best = d;
+        memcpy(at, m + 16 * joint + 12, 12);
+        front[0] = m[16 + 4];
+        front[1] = m[16 + 6];
+    }
+    return best < 1.0f;
+}
+/* A model posed: told to sc2_mesh.c, with a number made of a few of its points' own records */
+static void posed_note(uint32_t model)
+{
+    const uint32_t per[4] = {*recomp_memory_u32(model), *recomp_memory_u32(model + 4u), *recomp_memory_u32(model + 8u),
+                             *recomp_memory_u32(model + 12u)};
+    const uint32_t count = per[0] + per[1] + per[2] + per[3];
+    if (count == 0u || count > 65535u) return;
+    const uint32_t buffers[2] = {*recomp_memory_u32(model + 0x14u), *recomp_memory_u32(model + 0x18u)};
+    const uint32_t records = per[0] + 2u * per[1] + 3u * per[2] + 8u * per[3];
+    const uint8_t *const table = recomp_memory_ram(*recomp_memory_u32(model + 0x10u), (size_t)records * 32u);
+    uint32_t signature = 0u;
+    for (uint32_t i = 0u; table != NULL && i < records; i += records / 64u + 1u) {
+        uint32_t words[3];
+        memcpy(words, table + (size_t)i * 32u, sizeof words);
+        for (int c = 0; c < 3; ++c) signature = (signature ^ words[c]) * 0x01000193u;
+    }
+    sc2_mesh_posed(model, count, buffers, signature);
+}
+static void skin_pose(void)
+{
+    enum { HEADER = 0x1c };
+    const uint32_t model = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    sub_00023C30();
+    posed_note(model);
+    const uint8_t *smooth = recomp_memory_ram(model + HEADER, SC2_STRAP_HEADER);
+    const size_t smooth_size = smooth != NULL ? sc2_smooth_size(smooth) : 0u;
+    if (smooth_size != 0u) smooth = recomp_memory_ram(model + HEADER, smooth_size);
+    const uint8_t *wrap = recomp_memory_ram(model + HEADER + (uint32_t)smooth_size, SC2_STRAP_HEADER);
+    const size_t wrap_size = wrap != NULL ? sc2_wrap_size(wrap) : 0u;
+    if (wrap_size != 0u) wrap = recomp_memory_ram(model + HEADER + (uint32_t)smooth_size, wrap_size);
+    uint32_t at = model + HEADER + (uint32_t)(smooth_size + wrap_size);
+    const uint8_t *block = recomp_memory_ram(at, SC2_STRAP_HEADER);
+    size_t size = block != NULL ? sc2_strap_size(block) : 0u;
+    if (size == 0u && block != NULL) size = sc2_tassel_size(block);   /* (a suit may have a fringe and no strap) */
+    const uint32_t bones = *recomp_memory_u32(0x0038c668u);
+    static unsigned poses;
+    for (int i = 0; i < 12; ++i) if (posed_with[i] == bones) posed_with[i] = 0u;
+    posed_with[poses++ % 12u] = bones;
+    const int *chest = NULL;
+    for (int i = 0; i < 4 && sc2_chest_size != 1.0f && !sc2_net_live; ++i)
+        if (chests[i].matrices == bones && bones != 0u && chests[i].joints[0] >= 0 && chests[i].joints[1] >= 0 &&
+            swings - chests[i].moved < 600u) chest = chests[i].joints;
+    if ((size + smooth_size + wrap_size == 0u || smooth == NULL) && chest == NULL) return;
+    uint32_t count = 0u;
+    for (uint32_t i = 0; i < 4u; ++i) count += *recomp_memory_u32(model + 4u * i);
+    const uint32_t which = *recomp_memory_u32(0x0038c4b4u);
+    if (which > 1u || count > 65535u) return;
+    uint8_t *const points = recomp_memory_ram(*recomp_memory_u32(model + 0x14u + 4u * which), (size_t)count * 32u);
+    if (points == NULL) return;
+    /* SC2_POSE_DUMP=<file> (the suit maker's tests): for every model posed that has a block, "POSE", the matrices' address,
+       points, 256 joint matrices; for the 24 after the first SC2_POSE_DUMP_POINTS its points too, as the bones alone put them
+       and in the end */
+    static FILE *dump;
+    static int asked, calls, from = -1;
+    if (!asked) {
+        const char *const name = getenv("SC2_POSE_DUMP");
+        asked = 1;
+        if (getenv("SC2_POSE_DUMP_POINTS") != NULL) from = atoi(getenv("SC2_POSE_DUMP_POINTS"));
+        if (name != NULL) dump = fopen(name, "wb");
+    }
+    const bool whole = dump != NULL && from >= 0 && ++calls > from && calls <= from + 24;
+    if (dump != NULL) {
+        const uint8_t *const joints = recomp_memory_ram(bones, 256u * 64u);
+        const uint32_t head[4] = {0x45534f50u, bones, count, (uint32_t)whole};
+        if (joints != NULL) {
+            fwrite(head, 4u, 4u, dump);
+            fwrite(joints, 64u, 256u, dump);
+            if (whole) fwrite(points, 32u, count, dump);
+        }
+    }
+    if (chest != NULL) {
+        const uint32_t per[4] = {*recomp_memory_u32(model), *recomp_memory_u32(model + 4u), *recomp_memory_u32(model + 8u),
+                                 *recomp_memory_u32(model + 12u)};
+        const uint32_t table = *recomp_memory_u32(model + 0x10u), points_at = *recomp_memory_u32(model + 0x14u);
+        size_t room = ((size_t)per[0] + 2u * (size_t)per[1] + 3u * (size_t)per[2] + 8u * (size_t)per[3]) * 32u;
+        const uint8_t *influences = recomp_memory_ram(table, room);
+        if (influences != NULL && points_at != 0u) sc2_chest_resize(influences, room, per, chest, sc2_chest_size, points);
+    }
+    if (size + smooth_size + wrap_size == 0u || smooth == NULL) return;
+    if (smooth_size != 0u) sc2_smooth_skin(smooth, points, count);
+    if (wrap_size != 0u && wrap != NULL) sc2_wrap_cloth(wrap, points, count);
+    for (int straps = 0; size != 0u && straps < 8; ++straps) {   /* one block after another, each filled up to 4 bytes */
+        block = recomp_memory_ram(at, size);
+        if (block == NULL) return;
+        if (sc2_strap_size(block) == 0u) break;
+        sc2_strap_pull(block, points, count);
+        at += (uint32_t)((size + 3u) & ~(size_t)3u);
+        block = recomp_memory_ram(at, SC2_STRAP_HEADER);
+        size = block != NULL ? sc2_strap_size(block) : 0u;
+    }
+    block = recomp_memory_ram(at, SC2_STRAP_HEADER);
+    size = block != NULL ? sc2_tassel_size(block) : 0u;
+    for (int parts = 0; size != 0u && parts < 2; ++parts) {   /* a fringe, a skirt */
+        if ((block = recomp_memory_ram(at, size)) == NULL) break;
+        sc2_tassel_swing(block, points, count, at, which);
+        at += (uint32_t)((size + 3u) & ~(size_t)3u);
+        block = recomp_memory_ram(at, SC2_STRAP_HEADER);
+        size = block != NULL ? sc2_tassel_size(block) : 0u;
+    }
+    if (dump != NULL) {
+        if (whole) fwrite(points, 32u, count, dump);
+        fflush(dump);
+    }
+    sc2_fit_colour(model, points, count);
+}
+
 RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
 {
     switch (address) {
+    case 0x00023c30u: return skin_pose;
+    case 0x00043ab0u: return costume_is;
+    case 0x00047440u: return outfit_row;
     case 0x00052b40u: return final_scene;
     case 0x00053b40u: return team_member_set;
     case 0x000f3f90u: return mission_fighter;
@@ -1081,6 +1358,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x00056250u: return next_opponent;
     case 0x000523a0u: return survival_draw_allowed;
     case 0x00090280u: return movie_scene_update;
+    case 0x000843b0u: return swing_update;
     case 0x00044360u: return weapon_bones_set;
     case 0x0004b420u: return weapon_shape;
     case 0x00036ba0u: return replay_record;
@@ -1120,6 +1398,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x00032630u: return frame_begins;
     case 0x00029e50u: return load_check;
     case 0x000344d0u: return data_region;
+    case 0x00020080u: return heap_allocate;
     case 0x0002a350u: return leave_for_dashboard;
     case 0x000de480u: return arcade_ending;
     case 0x0004a090u: return fight_step;

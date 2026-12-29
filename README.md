@@ -50,6 +50,13 @@ refill and infinite time; with **save states**, pause and frame advance, and slo
 | --- | --- |
 | ![Hit boxes: Talim's attack live, in red](docs/screenshots/hit-boxes.jpg) | ![Frame data and the frame meter](docs/screenshots/frame-data.jpg) |
 
+## Suits
+
+With your own *Dead or Alive Xtreme Beach Volleyball* disc (USA, Xbox), the launcher's **Suits** page makes 976 swimsuits on
+your machine for Taki, Sophitia, Cassandra, Mina, Xianghua and Ivy. Pick one on character select or change it in the middle
+of a fight, keep favorites, recolor them, or turn them all off. For the USA disc, on Windows, macOS and Linux; not in
+online matches. See [docs/suits.md](docs/suits.md).
+
 ## Online play
 
 Two players, each on their own machine. Host from the launcher or from the in-game menu while you play, and give

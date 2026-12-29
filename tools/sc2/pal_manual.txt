@@ -94,3 +94,9 @@
 # --- the movies' decoder (sc2_movie.c): shape-only matches, the same instructions throughout
 0x00134930 0x00139b20   # named where the USA program names it (0x12e6cc, PAL 0x1338ac)
 0x0013be20 0x00141010   # the same (0x12d802, 0x12e72e, 0x12e73f; PAL 0x1329e2, 0x13390e, 0x13391f)
+
+# --- the suits (sc2_suits.cpp, sc2_cloth.cpp, sc2_hooks.c): sizes and masks in the image's range
+0x00100000 keep   # MODEL_MORE, how much longer a fighter's model area is made
+0x001fffff keep   # 21 bits of a point's place
+0x00400000 keep   # the largest part a suits.pack may name
+0x00047440 0x00048280   # an outfit's row (sc2_hooks.c outfit_row): the same code; both its callers agree

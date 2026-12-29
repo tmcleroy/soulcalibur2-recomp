@@ -35,6 +35,7 @@ tools/release/release.sh 1.0.0     # any version
    - sets `VERSION` (online play tells the other side this, so both players need the same) and renames
      `## Unreleased` to `## <version>`, as a commit `Soulcalibur II Recomp <version>`, not pushed yet;
    - lifts the US and European executables again if the lifter or `runtime/` changed since the last lift;
+   - makes the program behind the launcher's Suits page for each system (`tools/suits/package.sh`);
    - builds the four downloads in `build/`: `Soulcalibur2Recomp-macOS.zip`, `-linux-x86_64.tar.gz` and
      `-windows-x64.zip` (both in Docker) and `-android.apk` (release-signed), the three `update-*.txt` the launcher
      updates itself from (Android has none: its launcher hands the installer the newest release's APK), and

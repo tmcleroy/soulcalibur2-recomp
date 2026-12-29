@@ -8,8 +8,10 @@
 
 #include "imgui.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace {
 
@@ -110,6 +112,99 @@ void Meter(const Sc2Panel &panel, float width, float height)
     }
 }
 
+/* A colour wheel: hues around, white in the middle, dimmed as the colour is; the spot chosen, and the colour beside it */
+static void Wheel(const Sc2Panel &panel, int player)
+{
+    constexpr int kSteps = 60;
+    const float radius = 62.0f * panel_scale, light = panel.wheel_light[player];
+    const ImVec2 at = ImGui::GetCursorScreenPos(), middle(at.x + radius + 2.0f, at.y + radius + 2.0f);
+    ImDrawList *const draw = ImGui::GetWindowDrawList();
+    const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
+    const auto rim = [&](int step) {
+        const float a = 6.2831853f * static_cast<float>(step) / kSteps;
+        return ImVec2(middle.x + radius * std::cos(a), middle.y - radius * std::sin(a));
+    };
+    const auto hue = [&](int step) {
+        float r, g, b;
+        ImGui::ColorConvertHSVtoRGB(static_cast<float>(step % kSteps) / kSteps, 1.0f, light, r, g, b);
+        return ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, 1.0f));
+    };
+    const ImU32 centre = ImGui::ColorConvertFloat4ToU32(ImVec4(light, light, light, 1.0f));
+    for (int i = 0; i < kSteps; ++i) {
+        draw->PrimReserve(3, 3);
+        draw->PrimVtx(middle, white, centre);
+        draw->PrimVtx(rim(i), white, hue(i));
+        draw->PrimVtx(rim(i + 1), white, hue(i + 1));
+    }
+    draw->AddCircle(middle, radius, IM_COL32(255, 255, 255, 90), kSteps, panel_scale);
+    const ImVec2 spot(middle.x + radius * panel.wheel_x[player], middle.y - radius * panel.wheel_y[player]);
+    draw->AddCircleFilled(spot, 6.0f * panel_scale, panel.wheel_color[player]);
+    draw->AddCircle(spot, 6.0f * panel_scale, IM_COL32(0, 0, 0, 255), 0, 3.0f * panel_scale);
+    draw->AddCircle(spot, 6.0f * panel_scale, IM_COL32(255, 255, 255, 255), 0, 1.5f * panel_scale);
+    const float left = middle.x + radius + 14.0f * panel_scale, side = 34.0f * panel_scale;
+    draw->AddRectFilled(ImVec2(left, middle.y - side / 2.0f), ImVec2(left + side, middle.y + side / 2.0f), panel.wheel_color[player], 4.0f * panel_scale);
+    ImGui::Dummy(ImVec2(2.0f * radius + 20.0f * panel_scale + side, 2.0f * radius + 6.0f));
+}
+
+/* A side's suits on character select, over the grid beside its fighter */
+void Suits(const Sc2Panel &panel, int player, float width, float height)
+{
+    if (panel.suit_rows[player] == 0u) return;
+    const ImVec4 gold(1.0f, 0.86f, 0.35f, 1.0f), dim(0.72f, 0.75f, 0.80f, 1.0f);
+    /* (from the grid's outer edge inwards, clear of the fighter; with both sides' open they meet in the middle) */
+    const bool both = panel.suit_rows[1 - player] != 0u;
+    const float edge = both ? 0.005f : -0.27f, x = width * 0.5f + (player == 0 ? edge : -edge) * height * (both ? -1.0f : 1.0f);
+    /* (in a fight: at the other side's edge, so the fighter whose suits these are stays in view, and mostly see-through) */
+    const bool fight = panel.suit_edge[player] != 0u;
+    if (fight)
+        ImGui::SetNextWindowPos(ImVec2(width * (player == 0 ? 0.985f : 0.015f), height * 0.55f), 0, ImVec2(player == 0 ? 1.0f : 0.0f, 0.5f));
+    else ImGui::SetNextWindowPos(ImVec2(x, height * 0.5f), 0, ImVec2((player == 0) == both ? 1.0f : 0.0f, 0.5f));
+    const float wide = ImGui::CalcTextSize(fight ? "  Carnation (skirt) " : "A keep  B put back  X favorite  Y colors").x + ImGui::GetStyle().WindowPadding.x * 2.0f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(wide, 0.0f), ImVec2(wide, height));
+    ImGui::SetNextWindowBgAlpha(fight ? 0.22f : 0.88f);
+    char name[32];
+    snprintf(name, sizeof name, "sc2-suits-%d", player);
+    ImGui::Begin(name, nullptr, kFlags);
+    /* (a dark edge round the letters where the game shows behind them) */
+    const auto text = [fight](const ImVec4 &colour, const char *before, const char *words) {
+        char line[160];
+        snprintf(line, sizeof line, "%s%s", before, words);
+        if (fight) {
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float d = ImGui::GetFontSize() / 14.0f;
+            const ImVec2 round[] = {ImVec2(-d, 0), ImVec2(d, 0), ImVec2(0, -d), ImVec2(0, d), ImVec2(d, d)};
+            for (const ImVec2 &by : round)
+                ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + by.x, at.y + by.y), IM_COL32(0, 0, 0, 190), line);
+        }
+        ImGui::TextColored(colour, "%s", line);
+    };
+    text(gold, "", panel.suit_title[player]);
+    ImGui::Separator();
+    for (unsigned i = 0u; i < panel.suit_rows[player]; ++i) {
+        const bool at = i == panel.suit_at[player], mark = (panel.suit_marks[player] >> i & 1u) != 0u;
+        if (at) {
+            const ImVec2 from = ImGui::GetCursorScreenPos();
+            const float left = ImGui::GetWindowPos().x, line = ImGui::GetTextLineHeightWithSpacing(), space = ImGui::GetStyle().ItemSpacing.y;
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(left, from.y - space * 0.5f),
+                ImVec2(left + ImGui::GetWindowWidth(), from.y + line - space * 0.5f), IM_COL32(200, 60, 40, fight ? 120 : 235));
+        }
+        text(at ? ImVec4(1, 1, 1, 1) : fight ? ImVec4(0.88f, 0.90f, 0.93f, 1) : dim, mark ? "* " : "  ", panel.suit[player][i]);
+    }
+    ImGui::Separator();
+    if (panel.wheel[player]) Wheel(panel, player);
+    if (!fight) text(dim, "", panel.suit_foot[player]);
+    /* (in a fight the panel is only as wide as a name: one hint a line) */
+    else for (const char *from = panel.suit_foot[player]; *from != 0;) {
+        const char *const gap = strstr(from, "  ");
+        char hint[SC2_PANEL_TEXT];
+        snprintf(hint, sizeof hint, "%.*s", static_cast<int>(gap != nullptr ? gap - from : strlen(from)), from);
+        text(ImVec4(0.88f, 0.90f, 0.93f, 1), "", hint);
+        if (gap == nullptr) break;
+        for (from = gap; *from == ' ';) ++from;
+    }
+    ImGui::End();
+}
+
 }  // namespace
 
 void recomp_overlay_imgui_style(float target_height)
@@ -139,6 +234,14 @@ void recomp_overlay_imgui_build(const RecompOverlayText &text, float width, floa
     Meter(panel, width, height);
     Side(panel, 0, width, height);
     Side(panel, 1, width, height);
+    Suits(panel, 0, width, height);
+    Suits(panel, 1, width, height);
+    if (panel.suit_hint[0] != '\0') {
+        ImGui::SetNextWindowPos(ImVec2(width * 0.5f, height * 0.985f), 0, ImVec2(0.5f, 1.0f));
+        ImGui::Begin("sc2-suits-hint", nullptr, kFlags);
+        ImGui::TextUnformatted(panel.suit_hint);
+        ImGui::End();
+    }
     if (panel.fps[0] != '\0') {
         ImGui::SetNextWindowPos(ImVec2(width * 0.98f, height * 0.02f), 0, ImVec2(1.0f, 0.0f));
         ImGui::Begin("sc2-fps", nullptr, kFlags);

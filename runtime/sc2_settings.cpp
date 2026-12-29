@@ -158,6 +158,23 @@ const std::vector<recomp::FeatureInfo> &Features()
         {"full_height", "Graphics", "Fill the screen's height",
             "The picture without the Xbox's black bars at its top and bottom, its 448 lines over the whole height as "
             "the GameCube and PS2 versions show them (a little taller). Off: as the Xbox shows it.", 0, {}},
+        {"chest_motion", "Graphics", "Chest movement",
+            "How far Taki's and Sophitia's chests move, in the costumes the game moves them in. Normal: as the game has "
+            "it. Online matches always use the game's own.", 0,
+            {"Normal (1x)", "1/4x", "1/2x", "2x", "3x", "4x"}},
+        {"chest_size", "Graphics", "Chest size",
+            "How large Taki's and Sophitia's chests are, in the costumes the game moves them in: seen at once, with what "
+            "they wear. 100%: as they are. Online matches always use the game's own.", 0,
+            {"100%", "70%", "75%", "80%", "85%", "90%", "95%", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%"}},
+        {"skin_shading", "Graphics", "Skin shading",
+            "The fighters' skin lit at every pixel instead of at the corners of their polygons, with a soft warm edge to "
+            "its shadows and a gentle sheen. Off: as the Xbox draws it.", 0, {"Off", "Soft", "Medium", "Strong"}},
+        {"contact_shadows", "Graphics", "Contact shadows",
+            "The picture darkens softly where things are close together: under a chin or a strap, between an arm and the "
+            "body, feet on the ground. Off: as the Xbox draws it.", 0, {"Off", "Soft", "Medium", "Strong"}},
+        {"smooth_fighters", "Graphics", "Polygon smoothing",
+            "The fighters' polygons divided and rounded as they are drawn, so limbs and outlines lose their corners. Medium: "
+            "each as four. High: as sixteen. Only the picture changes.", 0, {"Off", "Medium", "High"}},
         {"fps_counter", "Graphics", "FPS counter",
             "The frames shown each second, in the top right corner. The game runs at 60.", 0, {}},
         {"frame_time_graph", "Graphics", "Frame time graph",
@@ -259,6 +276,30 @@ std::string ShaderKey(int choice, const std::string &settings_path)
     return "own:" + file.filename().u8string();
 }
 
+float ChestMotion(int choice)
+{
+    static const float strengths[] = {1.0f, 0.25f, 0.5f, 2.0f, 3.0f, 4.0f};
+    return choice >= 0 && choice < 6 ? strengths[choice] : 1.0f;
+}
+
+void SkinShading(int choice, float amounts[2])
+{
+    static const float to[][2] = {{0.0f, 0.0f}, {0.5f, 0.25f}, {0.75f, 0.5f}, {1.0f, 1.0f}};
+    const int at = choice >= 0 && choice < 4 ? choice : 0;
+    amounts[0] = to[at][0];
+    amounts[1] = to[at][1];
+}
+
+float ContactShadows(int choice)
+{
+    return choice == 1 ? 0.4f : choice == 2 ? 0.65f : choice == 3 ? 0.9f : 0.0f;
+}
+
+float ChestSize(int choice)
+{
+    return choice >= 0 && choice < kChestSizes ? (70.0f + 5.0f * static_cast<float>(ChestSizePlace(choice))) / 100.0f : 1.0f;
+}
+
 Settings LoadSettings(const std::string &path)
 {
     recomp::Ini ini(path);
@@ -271,6 +312,11 @@ Settings LoadSettings(const std::string &path)
         else if (features[i].name == "surround") settings.surround = values[i] != 0;
         else if (features[i].name == "mono_sound") settings.mono_sound = values[i] != 0;
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
+        else if (features[i].name == "chest_motion") settings.chest_motion = values[i];
+        else if (features[i].name == "chest_size") settings.chest_size = values[i];
+        else if (features[i].name == "skin_shading") settings.skin_shading = values[i];
+        else if (features[i].name == "contact_shadows") settings.contact_shadows = values[i];
+        else if (features[i].name == "smooth_fighters") settings.smooth_fighters = values[i];
         else if (features[i].name == "frame_time_graph") settings.frame_time_graph = values[i] != 0;
         else if (features[i].name == "full_height") settings.full_height = values[i] != 0;
         else if (features[i].name == "hd_textures") settings.hd_textures = values[i] != 0;

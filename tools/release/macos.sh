@@ -10,6 +10,10 @@ set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
 name="Soulcalibur II Recomp"
 out="$root/build/release-macos"
+if [ ! -f "$root/private/suitmaker-macos/suitmaker/make_suits.py" ]; then
+    echo "private/suitmaker-macos is missing: tools/suits/package.sh private/suitmaker-macos macos" >&2
+    exit 1
+fi
 python3 "$root/tools/build_game.py" app
 rm -rf "$out" && mkdir -p "$out"
 app="$out/$name.app"

@@ -13,6 +13,7 @@ How the port works:
   the rules for changing it.
 - [guests.md](guests.md): the three discs' containers, how Link and Heihachi are converted from the GameCube and
   PlayStation 2 discs, and where the game takes them in (select, Arcade, endings, weapons, Weapon Master, the Museum).
+- [suits.md](suits.md): the suits and their off switch, and the choices for how the fighters are drawn.
 - [online.md](online.md): connecting, rollback and lockstep, the in-game Online page, coming back after a drop, and
   what had to be made deterministic for two machines to play alike.
 - [RELEASING.md](RELEASING.md): CI, and the one command that builds and publishes a release (`tools/release/release.sh`).

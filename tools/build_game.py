@@ -35,6 +35,8 @@ EXTRA_CMAKE = os.environ.get("SC2_CMAKE_ARGS", "").split()
 LIFTER = ROOT / "tools/xboxrecomp"
 SHARED = ROOT / "third_party/doa2u-re"
 PRIVATE = ROOT / "private"
+sys.path.insert(0, str(ROOT / "tools"))
+import outfit_icons
 # --pal: the PAL (Europe, Australia) disc's executable, private/disc-pal/Default.xbe, lifted into
 # private/program-pal and built with runtime/ rewritten to its addresses (tools/sc2/pal_port.py: every address
 # literal through tools/sc2/pal_addresses.txt) as build/runner-pal.
@@ -67,7 +69,7 @@ def build_dir(variable, name):
     return ROOT / (BUILD % name)
 PYTHON = PRIVATE / "venv/bin/python"
 # runtime/ files with no shared counterpart, built into the runner.
-GAME_SOURCES = ["sc2_hooks.c", "sc2_settings.cpp", "sc2_input.cpp", "sc2_menu.cpp", "sc2_training.cpp", "sc2_guest.cpp", "sc2_netplay.cpp", "sc2_state.cpp", "sc2_frame.cpp", "sc2_crossfade.c", "sc2_wm_select.c", "sc2_wm_unlock.c", "sc2_guest_items.c", "sc2_records.c", "sc2_rankings.c", "sc2_bonus_fighters.c", "sc2_guest_music.c", "sc2_guest_gallery.c", "sc2_movie.c", "sc2_android.cpp", "sc2_touch.cpp", "sc2_crt.cpp", "sc2_pictures.cpp", "sc2_jpeg.cpp", "x87_math/sin.c", "x87_math/cos.c", "x87_math/__sin.c", "x87_math/__cos.c", "x87_math/__rem_pio2.c", "x87_math/__rem_pio2_large.c", "x87_math/atan.c", "x87_math/atan2.c", "x87_math/log2.c", "x87_math/log2_data.c", "x87_math/expm1.c", "../recomp-common/launcher/src/online.cpp", "../recomp-common/launcher/src/run_program.cpp", "../recomp-common/menu.cpp", "../recomp-common/settings.cpp", "../recomp-common/arcade_screen.cpp"]
+GAME_SOURCES = ["sc2_hooks.c", "sc2_straps.c", "sc2_fit.c", "sc2_mesh.c", "sc2_settings.cpp", "sc2_input.cpp", "sc2_menu.cpp", "sc2_training.cpp", "sc2_guest.cpp", "sc2_suits.cpp", "sc2_cloth.cpp", "sc2_netplay.cpp", "sc2_state.cpp", "sc2_frame.cpp", "sc2_crossfade.c", "sc2_wm_select.c", "sc2_wm_unlock.c", "sc2_guest_items.c", "sc2_records.c", "sc2_rankings.c", "sc2_bonus_fighters.c", "sc2_guest_music.c", "sc2_guest_gallery.c", "sc2_movie.c", "sc2_android.cpp", "sc2_touch.cpp", "sc2_crt.cpp", "sc2_pictures.cpp", "sc2_jpeg.cpp", "x87_math/sin.c", "x87_math/cos.c", "x87_math/__sin.c", "x87_math/__cos.c", "x87_math/__rem_pio2.c", "x87_math/__rem_pio2_large.c", "x87_math/atan.c", "x87_math/atan2.c", "x87_math/log2.c", "x87_math/log2_data.c", "x87_math/expm1.c", "../recomp-common/launcher/src/online.cpp", "../recomp-common/launcher/src/run_program.cpp", "../recomp-common/menu.cpp", "../recomp-common/settings.cpp", "../recomp-common/arcade_screen.cpp"]
 
 
 def sha256(path):
@@ -128,6 +130,11 @@ def manual_list():
     return path, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def icons_sha256():
+    """tools/outfit_icons.py, whose work is in the USA lift (none in the PAL one)."""
+    return None if PAL else sha256(ROOT / "tools/outfit_icons.py")
+
+
 def lift():
     if sha256(XBE) != XBE_SHA256:
         sys.exit("%s is not the supported Soulcalibur II %s executable" % (XBE, "(Europe, Australia)" if PAL else "(USA)"))
@@ -155,11 +162,13 @@ def lift():
          "--functions", PROGRAM / "functions.json", "--func-id-dir", none, "--abi-dir", none,
          "--icall-sites", PROGRAM / "none.json", "--gen-dir", PROGRAM / "generated",
          "--output-dir", PROGRAM / "metadata"], logs / "lift.log", LIFTER)
+    if not PAL:  # (added outfits and the suits are the USA disc's alone)
+        outfit_icons.patch(PROGRAM / "generated")
     manifest, ebp = program_manifest(PROGRAM / "generated")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=LIFTER, text=True).strip()
     (PROGRAM / "receipt.json").write_text(json.dumps(dict(
         xbe_sha256=XBE_SHA256, lifter_commit=revision, manifest_sha256=manifest, ebp_count=ebp,
-        manual_sha256=manual_sha256), indent=2) + "\n")
+        manual_sha256=manual_sha256, icons_sha256=icons_sha256()), indent=2) + "\n")
     print("lifted: manifest %s, uninitialized EBP prologues %d" % (manifest[:12], ebp))
 
 
@@ -172,6 +181,7 @@ def lift_is_current():
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=LIFTER, text=True).strip()
     return (receipt.get("xbe_sha256") == XBE_SHA256 and receipt.get("lifter_commit") == revision
             and manual_list()[1] == receipt.get("manual_sha256")
+            and icons_sha256() == receipt.get("icons_sha256")
             and program_manifest(PROGRAM / "generated") == (receipt["manifest_sha256"], receipt["ebp_count"]))
 
 
@@ -207,6 +217,8 @@ def build():
         sys.exit("private/program/generated differs from its receipt; lift again")
     if manual_list()[1] != receipt.get("manual_sha256"):
         sys.exit("runtime/ binds a different set of functions than the last lift; lift again")
+    if icons_sha256() != receipt.get("icons_sha256"):
+        sys.exit("the last lift is without this tools/outfit_icons.py's work; lift again")
     runtime = merge()
     out = build_dir("SC2_RUNNER_DIR", "runner")
     logs = PRIVATE / ("logs-pal" if PAL else "logs")
@@ -259,6 +271,10 @@ def app():
     shaders = subprocess.check_output([str(ROOT / "tools/shaders.sh")], text=True).strip()
     shutil.copytree(shaders, bundle / "Contents/Resources/shaders")
     shutil.copy2(ROOT / "assets/icon/icon.icns", bundle / "Contents/Resources/icon.icns")  # (Info.plist's CFBundleIconFile)
+    # (the program that makes the suits, launcher/src/suits_page.cpp: without it the launcher has no Suits page)
+    maker = Path(os.environ.get("SC2_SUITMAKER", PRIVATE / "suitmaker-macos/suitmaker"))
+    if maker.is_dir():
+        shutil.copytree(maker, bundle / "Contents/Resources/suitmaker", symlinks=True)
     version = (ROOT / "VERSION").read_text().strip()
     plist = (ROOT / "tools/release/Info.plist").read_text()
     for key, value in (("@VERSION@", version), ("@NAME@", APP_NAME), ("@APP_ID@", APP_ID),

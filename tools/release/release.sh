@@ -134,6 +134,12 @@ if [ -z "$skip_build" ]; then
         target=$(cd "$link" 2>/dev/null && pwd -P) || continue
         case "$target" in "$root"/*) ;; *) mounts="$mounts -v $target:$target" ;; esac
     done
+    step "The suit maker (tools/suits), for each system"
+    python3 -m venv private/toolchains/suits
+    private/toolchains/suits/bin/python -m pip -q --disable-pip-version-check install ziglang==0.17.1
+    for system in macos linux windows; do
+        PYTHON="$root/private/toolchains/suits/bin/python" tools/suits/package.sh "private/suitmaker-$system" "$system"
+    done
     step "macOS"
     tools/release/macos.sh
     step "Linux (Docker, x86_64)"

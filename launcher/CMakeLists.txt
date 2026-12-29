@@ -21,6 +21,7 @@ set(LAUNCHER_DISCLAIMER "Not affiliated with Bandai Namco.")
 # (the Guest page builds Link's data from the player's GameCube disc: guest/, which brings the disc image reader)
 set(LAUNCHER_PORT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/description.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guest_page.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/suits_page.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/textures_page.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/sc2_settings.cpp)
 # (Windows: the icon in the .exe, assets/icon/icon.ico; the window's is set at run time from icon_png.h)

@@ -49,6 +49,17 @@ typedef struct Sc2Panel {
     unsigned shape_count;
     Sc2PanelShape shapes[SC2_PANEL_SHAPES];
     /* The frame meter: a row for each fighter, oldest cell first */
+    /* Character select's suits (sc2_suits.h), for each side: its rows, the one worn, those that are favourites; and the
+       line that says which button opens them */
+    unsigned suit_rows[2], suit_at[2], suit_marks[2];
+    char suit_title[2][SC2_PANEL_TEXT], suit[2][13][SC2_PANEL_TEXT], suit_foot[2][SC2_PANEL_TEXT];
+    unsigned suit_edge[2]; /* (nonzero: at the screen's side) */
+    char suit_hint[96];
+    /* The suit's colours (Y there) in place of the list: a colour wheel under the rows, the spot chosen on it (each -1 to
+       1, up), how light, and what it comes to (0xAABBGGRR) */
+    bool wheel[2];
+    float wheel_x[2], wheel_y[2], wheel_light[2];
+    unsigned wheel_color[2];
     unsigned meter_length;
     unsigned char meter[2][SC2_PANEL_METER];
 } Sc2Panel;

@@ -43,6 +43,7 @@
      between the attacker's being free again and the other's. */
 #include "../recomp-common/frame_time.h"
 #include "sc2_training.h"
+#include "sc2_suits.h"
 #include "sc2_guest.h"
 #include "sc2_fighter.h"
 #include "sc2_panel.h"
@@ -801,6 +802,30 @@ void ApplyTraining(uint32_t)
             }
         }
     }
+    /* (character select's suits, sc2_suits.h) */
+    std::string suits_hint;
+    for (int p = 0; p < 2; ++p) {
+        SuitsList list;
+        std::string hint;
+        if (!SuitsPanel(p, list, hint)) continue;
+        if (suits_hint.find(hint) == std::string::npos) suits_hint += (suits_hint.empty() ? "" : "   ") + hint;
+        panel.suit_rows[p] = static_cast<unsigned>(list.rows);
+        panel.suit_at[p] = static_cast<unsigned>(list.at);
+        std::snprintf(panel.suit_title[p], SC2_PANEL_TEXT, "%s", list.title.c_str());
+        std::snprintf(panel.suit_foot[p], SC2_PANEL_TEXT, "%s", list.foot.c_str());
+        panel.suit_edge[p] = list.edge ? 1u : 0u;
+        panel.wheel[p] = list.wheel;
+        panel.wheel_x[p] = list.x;
+        panel.wheel_y[p] = list.y;
+        panel.wheel_light[p] = list.light;
+        panel.wheel_color[p] = list.color;
+        for (int i = 0; i < list.rows; ++i) {
+            std::snprintf(panel.suit[p][i], SC2_PANEL_TEXT, "%s", list.row[i].c_str());
+            if (list.favourite[i]) panel.suit_marks[p] |= 1u << i;
+        }
+    }
+    if (!suits_hint.empty() && panel.suit_rows[0] == 0u && panel.suit_rows[1] == 0u)
+        std::snprintf(panel.suit_hint, sizeof panel.suit_hint, "%s   (RB or Q)", suits_hint.c_str());
     /* (the dummy, in any fight: Practice and VS Battle) */
     if (InFight() && training.dummy == Dummy::Record) {
         std::snprintf(panel.readout[1][panel.readout_rows[1]++], SC2_PANEL_TEXT, "RECORDING %.1f s", recording.size() / 60.0);

@@ -12,6 +12,7 @@
      --guest-link FILE Link in the guest's place: FILE is the root.olk built
                        from the player's discs (tools/guests/build_guest.py)
      --guest-heihachi FILE  Heihachi in the guest's place, the same way
+     --suits FILE      the suits' root.olk, with suits.pack beside it (docs/suits.md)
      --guests FILE     Link and Heihachi beside Spawn: FILE is the root.olk
                        built by tools/guests/roster.py
      --fullscreen  --widescreen (the game's own 16:9 mode)  --mute
@@ -40,7 +41,9 @@
 #include "sc2_menu.h"
 #include "sc2_training.h"
 #include "sc2_guest.h"
+#include "sc2_suits.h"
 #include "sc2_hooks.h"
+#include "sc2_mesh.h"
 #include "sc2_netplay.h"
 #include "sc2_version.h"
 #include "sc2_xbe.h"
@@ -122,7 +125,7 @@ struct ScenePress {
     std::uint32_t scene, occurrence;
     std::uint64_t poll;
     std::uint16_t buttons;
-    int analog;   // A, B, X or Y (RECOMP_INPUT_ANALOG_*), or -1
+    int analog;   // A, B, X or Y (RECOMP_INPUT_ANALOG_*), or -1; 20 to 23 the left stick
 };
 static std::vector<ScenePress> scenePresses;
 
@@ -138,7 +141,8 @@ static bool parseScenePress(const std::string &text, ScenePress &press)
     static const struct { const char *name; std::uint16_t buttons; int analog; } keys[] = {
         {"up", 0x1, -1}, {"down", 0x2, -1}, {"left", 0x4, -1}, {"right", 0x8, -1}, {"start", 0x10, -1},
         {"back", 0x20, -1}, {"A", 0, RECOMP_INPUT_ANALOG_A}, {"B", 0, RECOMP_INPUT_ANALOG_B},
-        {"X", 0, RECOMP_INPUT_ANALOG_X}, {"Y", 0, RECOMP_INPUT_ANALOG_Y}};
+        {"X", 0, RECOMP_INPUT_ANALOG_X}, {"Y", 0, RECOMP_INPUT_ANALOG_Y}, {"black", 0, 4}, {"white", 0, 5},
+        {"LT", 0, 6}, {"RT", 0, 7}, {"stick-right", 0, 20}, {"stick-left", 0, 21}, {"stick-up", 0, 22}, {"stick-down", 0, 23}};
     for (const auto &k : keys) {
         if (_stricmp(k.name, key) == 0) {
             press = {scene, occurrence, poll, k.buttons, k.analog};
@@ -171,7 +175,8 @@ static void applyScenePresses(RecompInputGamepad *gamepad)
             scenePoll >= press.poll + 6u)
             continue;
         gamepad->buttons |= press.buttons;
-        if (press.analog >= 0) gamepad->analog_buttons[press.analog] = 0xff;
+        if (press.analog >= 20) (press.analog < 22 ? gamepad->thumb_lx : gamepad->thumb_ly) = press.analog % 2 ? -32000 : 32000;
+        else if (press.analog >= 0) gamepad->analog_buttons[press.analog] = 0xff;
     }
     ++scenePoll;
 }
@@ -1085,6 +1090,13 @@ static bool sampleInput(std::uint32_t port, RecompInputGamepad *gamepad)
     return sc2::TrainingPad(0u, gamepad, sampled);
 }
 
+/* (character select's suits take the controls while open, sc2_suits.h) */
+static bool sampleWithSuits(std::uint32_t port, RecompInputGamepad *gamepad)
+{
+    const bool sampled = sampleInput(port, gamepad);
+    return sc2::SuitsPad(port, gamepad, sampled);
+}
+
 #if !defined(__ANDROID__)
 /* Same user folder the launcher uses (recomp-common/folders.h), so running the game directly shares saves and
    settings with the launcher without writing anything beside a disc image. */
@@ -1121,6 +1133,7 @@ static void printUsage(std::ostream &out, const char *argv0)
         << "  --mute                   start muted\n"
         << "  --free-camera            enable free camera (` or right-stick click)\n"
         << "  --guests <root.olk>      built Link and Heihachi file\n"
+        << "  --suits <root.olk>       the suits' file, suits.pack beside it (docs/suits.md)\n"
         << "  --disc-file <name>=<file>  override a disc file\n"
         << "  --host [port]            host an online match\n"
         << "  --join <code|addr[:port]>  join an online match\n"
@@ -1172,7 +1185,7 @@ int main(int argc, char **argv)
     recomp_d3d_frame_breakdown = recomp_kernel_thread_times;
     std::string xbePath, discRoot, expectStop, milestoneLog, settingsPath, storageRoot, discImage, menuShot, exportPictures;
     std::vector<std::string> discFiles;
-    std::string guestLink, guestHeihachi, guests;
+    std::string guestLink, guestHeihachi, guests, suits;
     sc2::Netplay::Settings netSettings;
     bool netWanted = false;
     recomp_input_pulse_source_init(&inputPulses, recomp_input_host_sample, 0u);
@@ -1336,7 +1349,7 @@ int main(int argc, char **argv)
         if ((argument != "--xbe" && argument != "--disc-root" && argument != "--settings" &&
              argument != "--disc" && argument != "--menu-shot" && argument != "--export-pictures" &&
              argument != "--storage" && argument != "--disc-file" && argument != "--guest-link" &&
-             argument != "--guest-heihachi" && argument != "--guests" &&
+             argument != "--guest-heihachi" && argument != "--guests" && argument != "--suits" &&
              argument != "--expect-stop" && argument != "--milestone-log") || i + 1 >= argc) {
             printUsage(std::cerr, argc > 0 ? argv[0] : nullptr);
             return 64;
@@ -1353,6 +1366,7 @@ int main(int argc, char **argv)
         else if (argument == "--guest-link") guestLink = value;
         else if (argument == "--guest-heihachi") guestHeihachi = value;
         else if (argument == "--guests") guests = value;
+        else if (argument == "--suits") suits = value;
         else if (argument == "--expect-stop") expectStop = value;
         else milestoneLog = value;
     }
@@ -1421,6 +1435,16 @@ int main(int argc, char **argv)
         sc2::TrainingState().fps_counter = settings.fps_counter;
         sc2::TrainingState().frame_time_graph = settings.frame_time_graph;
         sc2_full_height = settings.full_height;
+        sc2_chest_motion = sc2::ChestMotion(settings.chest_motion);
+        sc2_chest_size = sc2::ChestSize(settings.chest_size);
+        sc2::SkinShading(settings.skin_shading, recomp_d3d_skin);
+        recomp_d3d_occlusion = sc2::ContactShadows(settings.contact_shadows);
+        /* (SC2_CONTACT=0..1: for trying amounts) */
+        if (const char *contact = std::getenv("SC2_CONTACT")) recomp_d3d_occlusion = std::strtof(contact, nullptr);
+        sc2_mesh_smooth = settings.smooth_fighters;
+        if (const char *smooth = std::getenv("SC2_SMOOTH")) sc2_mesh_smooth = std::atoi(smooth);
+        /* (SC2_SKIN=soft,sheen: for trying amounts) */
+        if (const char *skin = std::getenv("SC2_SKIN")) std::sscanf(skin, "%f,%f", &recomp_d3d_skin[0], &recomp_d3d_skin[1]);
         recomp_audio_output_set_mono(settings.mono_sound);
         sc2::OnlineDisplay() = {settings.online_ping, settings.online_delay, settings.online_hide_names};
         /* (kernel_config.c: XC_LANGUAGE; the European program's alone, the US disc having English only) */
@@ -1535,7 +1559,12 @@ int main(int argc, char **argv)
     if (!storageRoot.empty()) recomp_storage_root_path = storageRoot.c_str();
     /* (a guests' file built from the other release's disc is left out: the game reads its menus by this disc's numbers) */
     if (!guests.empty() && !sc2::GuestFileMatches(guests.c_str())) guests.clear();
-    if (!guests.empty()) discFiles.push_back("root.olk=" + guests);
+    /* (the suits' file is the disc's or the guests' with room for suits: in its place, but never in a match online, whose
+       two sides need the same file) */
+    if (SC2_PAL || (netWanted && (!netSettings.hosting || netFresh)) ||
+        !std::filesystem::is_regular_file(std::filesystem::u8path(suits), filesystemError)) suits.clear();
+    if (!suits.empty()) discFiles.push_back("root.olk=" + suits);
+    else if (!guests.empty()) discFiles.push_back("root.olk=" + guests);
     else if (!guestLink.empty()) discFiles.push_back("root.olk=" + guestLink);
     else if (!guestHeihachi.empty()) discFiles.push_back("root.olk=" + guestHeihachi);
     for (const std::string &file : discFiles) {
@@ -1662,9 +1691,18 @@ int main(int argc, char **argv)
         if (!sc2::ApplyGuestRoster(guests.c_str())) std::cerr << "recomp runner: " << guests << " is not a guests' root.olk\n";
     } else if (!guestLink.empty()) sc2::ApplyGuestLink();
     else if (!guestHeihachi.empty()) sc2::ApplyGuestHeihachi();
+    /* (added outfits and the suits: not in a match online, which is played by a copy started for it (the one that joins, or
+       --net-fresh), as both sides' games must hold the same; nor with the European disc, whose rows were never tried) */
+    const bool forMatch = netWanted && (!netSettings.hosting || netFresh);
+    if (forMatch && !discFiles.empty()) std::fprintf(stderr, "online: added outfits are left out of the match\n");
+    for (const std::string &file : discFiles)
+        if (!SC2_PAL && !forMatch && file.rfind("root.olk=", 0) == 0) {
+            sc2::ApplyMoreOutfits(file.substr(9).c_str());
+            sc2::LoadSuits(std::filesystem::absolute(std::filesystem::u8path(file.substr(9))).u8string(), settingsPath);
+        }
     recomp_runtime_set_lookup(recomp_program_lookup);
     recomp_input_adapter_reset();
-    recomp_input_adapter_set_source(sampleInput);
+    recomp_input_adapter_set_source(sampleWithSuits);
     /* The free camera and the scene freeze run only with RECOMP_FREE_CAMERA=1;
        off, input samples and task switches go unhooked. */
     recomp_free_camera_install();
