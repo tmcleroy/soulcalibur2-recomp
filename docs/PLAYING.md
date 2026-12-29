@@ -158,7 +158,8 @@ launcher's Settings page, under **Arcade monitor**, as in CPS-2 Recomp; the in-g
     mode comes back. 640 columns, the Xbox's own, not a super resolution: a card makes 640 evenly, and the game keeps
     its 4:3 shape on it. 480 lines interlaced, not 240: the game draws 480 (its menus' letters, its fighters), and a
     240-line mode would lose half of them.
-  - Where Switchres can't (another system, or a driver that won't take new modes), a 640 x 480 mode the system lists
+    On Linux it does the same on an X11 desktop (Batocera, say), with XRandR.
+  - Where Switchres can't (macOS, a Wayland desktop, or a driver that won't take new modes), a 640 x 480 mode the system lists
     within 5 Hz of 59.94; else the CRT's desktop as it is, the picture scaled into it.
   - The picture is drawn at 640 x 480 whatever the Resolution (the CRT shows no more).
   - In such a mode the game is synced to the screen: one frame for each of its refreshes, so at the Xbox's own 59.94
@@ -168,7 +169,7 @@ launcher's Settings page, under **Arcade monitor**, as in CPS-2 Recomp; the in-g
     Online, always the game's own clock.
   - The in-game menu is drawn compact on it. Widescreen gives the Xbox's 16:9 picture letterboxed in the 4:3 one;
     leave it off on a 4:3 CRT.
-- **CRT picture** (in the in-game menu, Display > Arcade monitor; Windows, with the CRT output on): the picture's size
+- **CRT picture** (in the in-game menu, Display > Arcade monitor; Windows or Linux on X11, with the CRT output on): the picture's size
   and place on the CRT, set on the CRT itself. A test grid takes the game's place, its very edges marked: the d-pad
   (or the arrows) moves the picture, the shoulders (or Q and E) make it narrower or wider, X (or Delete) puts it back
   to 0, A (or Return) keeps it and B (or Esc) puts back what it was. It changes the mode's own timings, as

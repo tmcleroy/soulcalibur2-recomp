@@ -4,7 +4,7 @@
    following from them.
 
    The Xbox's picture: 640 x 480, interlaced, at 59.94 Hz (NTSC; the European disc runs here at 60 Hz too, as with the
-   Xbox's PAL60). On a CRT of 15 kHz that is 640 x 480i: Switchres (Windows) makes it at exactly 59.94 Hz within the
+   Xbox's PAL60). On a CRT of 15 kHz that is 640 x 480i: Switchres (Windows; Linux on X11) makes it at exactly 59.94 Hz within the
    ranges of a TV (generic_15) or an arcade monitor (arcade_15), else a 640 x 480 mode the system lists near that rate,
    else the CRT's desktop as it is. Its own 640 columns, not a super resolution: the Xbox's own pixels, which a card
    makes as they are (a super resolution is for a board's few columns, 384, that no card can make evenly), and the

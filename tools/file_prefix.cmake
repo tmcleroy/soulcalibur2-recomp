@@ -12,7 +12,7 @@ if(ANDROID)
     add_compile_options(-fno-semantic-interposition)
     add_link_options(-Wl,-Bsymbolic)
 endif()
-# Switchres (GPL-2.0-or-later; recomp-common's switchres.cmake, downloaded and linked in statically on Windows only): the
+# Switchres (GPL-2.0-or-later; recomp-common's switchres.cmake, downloaded and linked in statically on Windows and Linux): the
 # arcade monitor's modes made at the Xbox's exact rate (runtime/sc2_crt.cpp, recomp-common's arcade_screen.h). Linked
 # into the game's program once the runtime's CMakeLists has made it, at the end of its folder (the project at the top
 # only, not those it fetches)
