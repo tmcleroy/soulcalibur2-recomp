@@ -13,6 +13,8 @@
   switches in the Costume tab to go through the favorites alone or turn them all off. Not in online matches.
 - **Macs: the game no longer freezes on a frame, or on quitting**: the thread that keeps frames in step with the display
   could free a frame the game was still waiting for, and that wait never ended.
+- **Windows: Direct3D 11 is used by itself when Vulkan can't start**, as on a graphics driver without it, where the game
+  stopped with a message until Direct3D 11 was chosen on the Settings page.
 - **CRT DOS shaders** (Shader): three of Retro Crisis' presets, a sharp computer monitor made for a 4K screen: clean, dirty
   (softer, the colours bleeding) and with scanlines.
 - **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on

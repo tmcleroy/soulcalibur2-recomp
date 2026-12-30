@@ -90,7 +90,7 @@ const std::vector<recomp::FeatureInfo> &Features()
            choice to the runtime as RECOMP_D3D_RENDERER, d3d_presenter_dual.cpp) */
         {"renderer", "Graphics", "Renderer",
             "How the game is drawn. Vulkan: the usual one. Direct3D 11: for a graphics card or driver that has "
-            "trouble with Vulkan. If Direct3D 11 cannot start, the game is drawn with Vulkan. The Shader feature "
+            "trouble with Vulkan. If the one chosen cannot start, the other is used. The Shader feature "
             "draws with Vulkan only. Takes effect when the game starts.",
             recomp::kFeatureLauncher, {"Vulkan", "Direct3D 11"}},
 #endif
