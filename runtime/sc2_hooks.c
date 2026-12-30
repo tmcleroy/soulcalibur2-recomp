@@ -138,8 +138,8 @@ static void swing_update(void)
     if (joint < 0 || parent < 0 || parent == 0xff) return;
     chest_note(matrices, joint, at[1] < 0.0f);
     if (strength == 1.0f) return;
-    float *const m = recomp_memory_ram(matrices + (uint32_t)joint * 64u, 64u);
-    const float *const p = recomp_memory_ram(matrices + (uint32_t)parent * 64u, 64u);
+    float *const m = (float *)recomp_memory_ram(matrices + (uint32_t)joint * 64u, 64u);
+    const float *const p = (const float *)recomp_memory_ram(matrices + (uint32_t)parent * 64u, 64u);
     if (m == NULL || p == NULL) return;
     /* Where the joint's own axis (its first row) points at rest: the rest turn (+0x30, x y z w), then the parent's */
     memcpy(q, o + 0x30, sizeof q);
