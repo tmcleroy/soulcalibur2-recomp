@@ -656,9 +656,29 @@ void FightStick(uint32_t port, const RecompInputGamepad &pad)
     one.note.clear();
 }
 
+/* A suit changed on the versus screen, with the stage about to be set up, left the stage far too bright from then on: one
+   is put on only once the match is at its stage (the opening's step, 0x398942: 2 the versus screen, 1 the stage's
+   introduction and the fight) and both fighters have been there for kSetUpReads. The list can be used before. A fighter
+   the game loads itself is another match's; one loaded for a suit (`reloading`) is not. */
+constexpr unsigned kSetUpReads = 90u;
+bool FightSetUp()
+{
+    static unsigned reads;
+    bool all = true;
+    for (uint32_t side = 0u; side < 2u; ++side) {
+        if (Get<uint32_t>(SC2_FIGHTER_RECORD + side * SC2_FIGHTER_STRIDE + SC2_FIGHTER_FIELD(0x4cf0u)) == kLoaded) continue;
+        all = false;
+        if (!reloading[side]) reads = 0u;
+    }
+    if (Get<uint32_t>(kScene) != kFight || Get<uint16_t>(0x00398942u) != 1u) reads = 0u;
+    else if (all && reads < kSetUpReads && ++reads == kSetUpReads) std::fprintf(stderr, "recomp sc2: suits can change in this match\n");
+    return reads >= kSetUpReads;
+}
+
 /* Once a read: what the players stopped at is put on, and a list no longer used goes */
 void FightBrowse()
 {
+    const bool set_up = FightSetUp();
     for (int side = 0; side < 2; ++side) {
         Browser &one = browsers[side];
         const Fighter *fighter = FightFighter(side);
@@ -668,7 +688,7 @@ void FightBrowse()
         }
         if (one.stepped < kTipReads) ++one.stepped;
         if (one.rest != 0u) {
-            if (--one.rest == 0u && fighter->worn != one.at) {
+            if ((one.rest > 1u || set_up) && --one.rest == 0u && fighter->worn != one.at) {
                 outfit_first[side] = true;
                 WearSuit(static_cast<size_t>(fighter - fighters.data()), one.at);
             }

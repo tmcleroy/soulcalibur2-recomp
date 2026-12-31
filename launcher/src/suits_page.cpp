@@ -282,7 +282,7 @@ void SuitsPage(launcher::PageContext &page) {
             if (ui::button("Make a few##suits", Kind::Secondary, 130.0f, can && count < 976)) start(page, false);
         });
         layout::inset_separator(page.width);
-        row(page.width, "Every suit", "All 976. Can take an hour or two, and needs about 6 GB free while it works (3 GB after).", 130, 36, [&] {
+        row(page.width, "Every suit", "All 976. Can take several hours, and needs about 6 GB free while it works (3 GB after).", 130, 36, [&] {
             if (ui::button(count >= 976 ? "Make again##suits" : "Make all##suits", Kind::Primary, 130.0f, can)) start(page, true);
         });
     }
