@@ -9,8 +9,9 @@
   --who NAMES    only these fighters: taki,sophitia,cassandra,mina,xianghua,ivy
   --suits NUMS   only these suits: 25,90,160-165
   --jobs N       how many at a time (default: from this computer's cores and memory)
+  --again        make them all again, the finished ones too
 
-Stop it at any time: started again, it goes on where it was. The same discs always give the same files."""
+Stop it at any time: started again, it goes on where it was. A newer version of this keeps them too. The same discs always give the same files."""
 import sys;sys.dont_write_bytecode=True
 try:import numpy,PIL
 except ImportError:raise SystemExit('make_suits: first do:  python3 -m pip install numpy pillow')
@@ -48,6 +49,19 @@ def behind():
     k=ctypes.WinDLL('kernel32');k.GetCurrentProcess.restype=ctypes.c_void_p;k.SetPriorityClass.argtypes=[ctypes.c_void_p,ctypes.c_uint]
     k.SetPriorityClass(k.GetCurrentProcess(),0x4000)   # (below normal)
 def fail(t):sys.exit('make_suits: '+t)
+SET='1'   # raise it only when suits made before can't share a set with new ones: every player's then start over
+def keep_made(tree,now,again):
+    """With another version of the maker, all but the finished suits goes; those stay, unless SET was raised or AGAIN."""
+    made,mark=tree+'/made',tree+'/version';was=open(mark).read().split() if os.path.exists(mark) else []
+    old=was[1] if len(was)>1 else '1'   # (the first ones wrote no set)
+    if again or was and old!=SET:
+        shutil.rmtree(tree,ignore_errors=True);print('making every suit again')
+    elif was and was[0]!=now:
+        for f in set(os.listdir(tree))-{'made','version'}:   # (the version is written last: stopped here, this is done over)
+            f=os.path.join(tree,f)
+            shutil.rmtree(f) if os.path.isdir(f) and not os.path.islink(f) else os.remove(f)
+        print('a newer maker: %d finished suits kept'%sum(f.endswith('.vmx') for f in os.listdir(made)) if os.path.isdir(made) else 'a newer maker')
+    os.makedirs(made,exist_ok=True);open(mark,'w').write(now+' '+SET)
 def disc_files(iso):
     """name -> (place, size) for an Xbox disc image, one whole or only its game part"""
     with open(iso,'rb') as f:
@@ -149,14 +163,13 @@ def main():
     if sys.argv[1:2]==['root'] and len(sys.argv)==5:sys.exit(root(*sys.argv[2:]))
     a=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     for n in('--xbv','--sc2','--out'):a.add_argument(n,required=True)
-    a.add_argument('--who',default=','.join(WHO));a.add_argument('--suits');a.add_argument('--jobs',type=int);a.add_argument('--base',help='a root.olk to add the places to instead of the disc\'s (the one with Link and Heihachi)');a.add_argument('--tidy',action='store_true',help='delete the working files once everything is made');a=a.parse_args();t0=time.time()
+    a.add_argument('--who',default=','.join(WHO));a.add_argument('--suits');a.add_argument('--jobs',type=int);a.add_argument('--base',help='a root.olk to add the places to instead of the disc\'s (the one with Link and Heihachi)');a.add_argument('--again',action='store_true',help='make them all again, the finished ones too');a.add_argument('--tidy',action='store_true',help='delete the working files once everything is made');a=a.parse_args();t0=time.time()
     who=a.who.lower().split(',');bad=[w for w in who if w not in WHO]
     if bad:fail('unknown fighter: '+', '.join(bad))
     for p in(a.xbv,a.sc2):os.path.exists(p) or fail('not found: '+p)
     xbv,out=os.path.abspath(a.xbv),os.path.abspath(a.out);code=sorted(os.path.join(H,f) for f in os.listdir(H) if f.endswith(('.py','.c','.h','.tsv','.list','.gz')));code+=sorted(os.path.join(H,'g',f) for f in os.listdir(H+'/g') if f.endswith('.py'))+sorted(os.path.join(H,'c',f) for f in (os.listdir(H+'/c') if os.path.isdir(H+'/c') else ()))+[p for p in(STRAPS,) if os.path.exists(p)]
-    tree=os.path.join(out,'work');os.makedirs(os.path.join(tree,'made'),exist_ok=True);old=os.path.join(tree,'version');now=digest(code)
-    if os.path.exists(old) and open(old).read()!=now:print('the maker has changed: building everything again');shutil.rmtree(tree);os.makedirs(tree+'/made')
-    open(old,'w').write(now);shutil.rmtree(tree+'/memo',ignore_errors=True);[os.makedirs(tree+'/memo/'+w) for w in WHO]
+    tree=os.path.join(out,'work');keep_made(tree,digest(code),a.again)
+    shutil.rmtree(tree+'/memo',ignore_errors=True);[os.makedirs(tree+'/memo/'+w) for w in WHO]
     for f in os.listdir(H):
         if f.endswith(('.py','.tsv')):shutil.copy2(os.path.join(H,f),tree)
     helpers(tree);shutil.copytree(H+'/g',tree+'/g',dirs_exist_ok=True);pack=os.path.join(tree,'suits-v2.pack');z=os.path.join(H,'suits.pack.gz')
