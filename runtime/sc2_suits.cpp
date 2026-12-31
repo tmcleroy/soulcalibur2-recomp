@@ -507,6 +507,18 @@ size_t ClearSuitFavourites()
 namespace {
 
 enum : uint32_t { kScene = 0x00398700u, kCharacterSelect = 10u, kFight = 7u };
+/* The fight's step (sc2_bonus_fighters.c) */
+constexpr uint32_t kFightStep = 0x00398968u;
+enum : uint32_t { kRoundOver = 5u, kStageShown = 6u, kIntros = 7u, kInfernoAppears = 12u, kAfterInferno = 15u };
+
+/* Someone may be speaking. A costume loaded then takes the place in memory of the line shown under the picture, which
+   turned into stray letters: a suit chosen meanwhile is put on once the next round is called. */
+bool Speaking()
+{
+    const uint32_t step = Get<uint32_t>(kFightStep);
+    return step == kRoundOver || step == kStageShown || step == kIntros || step == kInfernoAppears || step == kAfterInferno;
+}
+
 enum : uint32_t { kLoadAgain = 1u, kLoaded = 5u }; /* (a fighter's +0x4cf0: where its loader, 0x4C8C0, is) */
 enum : uint16_t { kUp = 1u, kDown = 2u, kLeft = 4u, kRight = 8u };
 enum : unsigned { kAccept = 0x10u, kCancel = 0x20u, kMark = 0x40u, kOpen = 0x80u, kColours = 0x100u };
@@ -1018,6 +1030,7 @@ extern "C" void sc2_suits_fight(uint32_t record)
         reloading[player] = false;
         std::fprintf(stderr, "recomp sc2: player %u's suit is on\n", player + 1u);
     }
+    if (Speaking()) return;
     /* (tests: SC2_SUITS_EVERY=N, the next suit every N frames) */
     static const char *const every = std::getenv("SC2_SUITS_EVERY");
     static uint32_t frames;
