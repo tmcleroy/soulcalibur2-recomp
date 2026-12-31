@@ -86,38 +86,54 @@ static void memory_move(void)
     recomp_runtime.registers.esp += 4u;   /* the original's ret (cdecl: the caller pops the arguments) */
 }
 extern void sub_000843B0(void);
-/* Chest movement (Graphics): how far Taki's and Sophitia's chest joints swing, as a multiple of the game's own.
+/* Chest movement (Graphics): how far the fighters' chest joints swing, as a multiple of the game's own.
    0x843B0 (thiscall, the matrices of the fighter's joints) moves one swinging joint (hair, cloth, chest) a frame: its
    spring keeps its own state (+0x60 on), then the joint's matrix is made to point at it. The matrix alone is turned
    further from (or nearer to) where the joint rests, so the spring runs as ever and 1 is the game's own to the bit.
-   The object doesn't name its joint, so theirs are known by where they sit (+0x10) and their length (+0x54). */
+   The object doesn't name its joint, so theirs are known by where they sit (+0x10) and their length (+0x54): a pair
+   sits alike on the two sides, y (or z, hung from the lower trunk) turned about. */
 float sc2_chest_motion = 1.0f;
 float sc2_chest_size = 1.0f;
-static bool chest_joint(const float *at, float length)
+/* 0 or 1, the side of the chest, or -1: another joint */
+static int chest_joint(const float *at, float length)
 {
-    static const float joints[][4] = {
-        {0.12506f, 0.04026f, -0.14878f, 0.27360f}, {0.10294f, 0.04629f, -0.13724f, 0.25619f},   /* Taki's costumes */
-        {0.12564f, 0.01833f, -0.11799f, 0.24458f}, {0.09985f, 0.04490f, -0.13312f, 0.24850f},   /* Sophitia's */
+    static const struct { float at[3], length; int across; } joints[] = {
+        {{0.12506f, 0.04026f, -0.14878f}, 0.27360f, 1}, {{0.10294f, 0.04629f, -0.13724f}, 0.25619f, 1},   /* Taki */
+        {{0.12564f, 0.01833f, -0.11799f}, 0.24458f, 1}, {{0.09985f, 0.04490f, -0.13312f}, 0.24850f, 1},   /* Sophitia */
+        {{0.11433f, 0.01297f, -0.11608f}, 0.22358f, 1}, {{0.11531f, 0.03408f, -0.14413f}, 0.26265f, 1},   /* Cassandra */
+        {{0.08626f, -0.07996f, 0.07535f}, 0.23523f, 2}, {{0.10575f, 0.03523f, -0.12077f}, 0.23523f, 1},   /* Xianghua */
+        {{0.04850f, 0.01601f, -0.13483f}, 0.24250f, 1},                                                  /* Mina */
+        {{0.05150f, 0.01699f, -0.14317f}, 0.28840f, 1},                                                  /* Ivy */
+        {{0.26388f, 0.03853f, -0.21457f}, 0.43460f, 1}, {{0.17280f, -0.23745f, 0.14748f}, 0.46864f, 2},   /* Astaroth */
+        {{0.18894f, -0.23860f, 0.15332f}, 0.53266f, 2},                                                  /* Berserker */
     };
-    for (size_t i = 0; i < sizeof joints / sizeof *joints; ++i)
-        if (fabsf(at[0] - joints[i][0]) < 2e-4f && fabsf(fabsf(at[1]) - joints[i][1]) < 2e-4f &&
-            fabsf(at[2] - joints[i][2]) < 2e-4f && fabsf(length - joints[i][3]) < 2e-4f) return true;
-    return false;
+    for (size_t i = 0; i < sizeof joints / sizeof *joints; ++i) {
+        const int across = joints[i].across, other = 3 - across;
+        if (fabsf(at[0] - joints[i].at[0]) < 2e-4f && fabsf(at[other] - joints[i].at[other]) < 2e-4f &&
+            fabsf(fabsf(at[across]) - fabsf(joints[i].at[across])) < 2e-4f && fabsf(length - joints[i].length) < 2e-4f)
+            return at[across] < 0.0f;
+    }
+    return -1;
 }
 /* The chest joints of the fighters being moved, by the matrices they are in: for the size (skin_pose). One not moved again
    within a few frames of the others is forgotten (another fighter's matrices are there now); a pause moves none. */
-static struct { uint32_t matrices, moved; int joints[2]; } chests[4];
+enum { CHESTS = 8 };
+static struct { uint32_t matrices, moved; int joints[2]; uint8_t hangs[256]; } chests[CHESTS];   /* (hangs: a swinging joint's parent) */
 static uint32_t swings;
-static void chest_note(uint32_t matrices, int joint, int side)
+static int chest_of(uint32_t matrices)
 {
     int at = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < CHESTS; ++i) {
         if (chests[i].matrices == matrices) { at = i; break; }
         if (swings - chests[i].moved > swings - chests[at].moved) at = i;
     }
-    if (chests[at].matrices != matrices) { chests[at].matrices = matrices; chests[at].joints[0] = chests[at].joints[1] = -1; }
-    chests[at].joints[side] = joint;
+    if (chests[at].matrices != matrices) {
+        chests[at].matrices = matrices;
+        chests[at].joints[0] = chests[at].joints[1] = -1;
+        memset(chests[at].hangs, 0xff, sizeof chests[at].hangs);
+    }
     chests[at].moved = swings;
+    return at;
 }
 static void swing_update(void)
 {
@@ -132,12 +148,14 @@ static void swing_update(void)
     float at[3], q[4], length;
     memcpy(at, o + 0x10, sizeof at);
     memcpy(&length, o + 0x54, sizeof length);
-    if (!chest_joint(at, length)) return;
     int16_t joint, parent;
     memcpy(&joint, o + 0x20, 2);
     memcpy(&parent, o + 0x22, 2);
-    if (joint < 0 || parent < 0 || parent == 0xff) return;
-    chest_note(matrices, joint, at[1] < 0.0f);
+    if (joint < 0 || joint > 0xff || parent < 0 || parent >= 0xff) return;
+    const int whose = chest_of(matrices), side = chest_joint(at, length);
+    chests[whose].hangs[joint] = (uint8_t)parent;
+    if (side < 0) return;
+    chests[whose].joints[side] = joint;
     if (strength == 1.0f) return;
     float *const m = (float *)recomp_memory_ram(matrices + (uint32_t)joint * 64u, 64u);
     const float *const p = (const float *)recomp_memory_ram(matrices + (uint32_t)parent * 64u, 64u);
@@ -1290,9 +1308,10 @@ static void skin_pose(void)
     for (int i = 0; i < 12; ++i) if (posed_with[i] == bones) posed_with[i] = 0u;
     posed_with[poses++ % 12u] = bones;
     const int *chest = NULL;
-    for (int i = 0; i < 4 && sc2_chest_size != 1.0f && !sc2_net_live; ++i)
+    const uint8_t *hangs = NULL;
+    for (int i = 0; i < CHESTS && sc2_chest_size != 1.0f && !sc2_net_live; ++i)
         if (chests[i].matrices == bones && bones != 0u && chests[i].joints[0] >= 0 && chests[i].joints[1] >= 0 &&
-            swings - chests[i].moved < 600u) chest = chests[i].joints;
+            swings - chests[i].moved < 600u) { chest = chests[i].joints; hangs = chests[i].hangs; }
     if ((size + smooth_size + wrap_size == 0u || smooth == NULL) && chest == NULL) return;
     uint32_t count = 0u;
     for (uint32_t i = 0; i < 4u; ++i) count += *recomp_memory_u32(model + 4u * i);
@@ -1327,7 +1346,7 @@ static void skin_pose(void)
         const uint32_t table = *recomp_memory_u32(model + 0x10u), points_at = *recomp_memory_u32(model + 0x14u);
         size_t room = ((size_t)per[0] + 2u * (size_t)per[1] + 3u * (size_t)per[2] + 8u * (size_t)per[3]) * 32u;
         const uint8_t *influences = recomp_memory_ram(table, room);
-        if (influences != NULL && points_at != 0u) sc2_chest_resize(influences, room, per, chest, sc2_chest_size, points);
+        if (influences != NULL && points_at != 0u) sc2_chest_resize(influences, room, per, chest, hangs, sc2_chest_size, points);
     }
     if (size + smooth_size + wrap_size == 0u || smooth == NULL) return;
     if (smooth_size != 0u) sc2_smooth_skin(smooth, points, count);
