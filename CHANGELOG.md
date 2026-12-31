@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 Swimsuits from your own Dead or Alive Xtreme Beach Volleyball disc, smoother online play, new shaders and fighter
 graphics options, and fixes for freezes on Macs and for Windows PCs without Vulkan.
