@@ -40,7 +40,7 @@ static void get_tick_count(void)
        clock, sc2_hooks.c) */
     static uint32_t base, last, after; /* (after a match: going on from the match's) */
     const uint32_t host = (uint32_t)(recomp_xapi_performance_counter() / 1000000u);
-    if (sc2_net_live && !base) base = host;
+    if (sc2_net_live && !base) base = *recomp_memory_u32(XBOX_KERNEL_DATA_BASE + 0x40u) + 17u; /* (on from the last read) */
     if (!sc2_net_live && last) { after = last - host; last = 0u; }
     const uint32_t tick = sc2_net_live ? base + (uint32_t)(sc2_net_reads * 1000u / 60u) : host + after;
     if (sc2_net_live) last = tick;

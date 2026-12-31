@@ -100,3 +100,14 @@
 0x001fffff keep   # 21 bits of a point's place
 0x00400000 keep   # the largest part a suits.pack may name
 0x00047440 0x00048280   # an outfit's row (sc2_hooks.c outfit_row): the same code; both its callers agree
+
+# --- what a match online takes from the host (runner.cpp kMatchState): the same number of references in both programs, and
+# the neighbours on both sides as far apart
+0x0038e870 0x003a04b0
+0x0038f480 0x003a10c0
+0x0038f4a8 0x003a10e8
+0x0038f8e8 0x003a1528
+0x00398760 0x003aa3a0
+0x00398762 0x003aa3a2
+0x003e0508 0x003f21a8
+0x0004e150 0x0004f060   # title_pick: the one function that writes the pick (0x398762) in both

@@ -44,6 +44,7 @@ extern int sc2_net_seeded;
 /* Online, from the match's start: the reads of the controls so far, which the game's clock follows */
 extern int sc2_net_live;
 extern uint64_t sc2_net_reads;
+extern uint64_t sc2_net_clock;
 
 /* The free camera's freeze this frame (scene_freeze_adapter.c): none, the frame held, or one frame let through */
 enum { SC2_FREEZE_NONE, SC2_FREEZE_HOLD, SC2_FREEZE_STEP };

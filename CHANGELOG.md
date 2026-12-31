@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Online: smoother with a high ping.** The input delay fits the connection by itself, so the menus no longer slow down
+  (a 200 ms ping ran them at a third of their speed), and the two games are kept level, so one player no longer gets all
+  the rollbacks. Both players need this version to play each other online.
+- **Online: fewer desyncs at the character select**: the two games could load different things as the title screen came up,
+  and the match then stopped as the character select began.
+- **Online: Netcode** (the launcher's Online page, for the matches you host): **Rollback**, as before, or **Delay-based**,
+  which never corrects a move but waits when the connection does; for a steady, low ping or a slow device. **Input delay**
+  is Automatic unless you choose a number.
 - **CRT output on Linux** (X11: a CRT on Batocera, say): the game makes its own mode at the Xbox's exact rate as it starts, as on
   Windows, and puts the desktop back at the end. CRT picture works there too. Before, it only took a mode the system listed.
 - **Launcher: IP addresses are hidden** on the Online page until you turn on **Show IP addresses**.

@@ -21,7 +21,7 @@
                        (ids as in the select grid: Link 27, Heihachi 28)
      --input-scene SCENE[#N]:POLL:KEY  presses KEY POLL polls into scene SCENE
      --host [PORT]  --join CODE|ADDRESS[:PORT]  online play (sc2_netplay.h), with
-                       --net-name NAME --net-delay FRAMES --net-list --net-service URL|off
+                       --net-name NAME --net-delay FRAMES --net-delay-based --net-list --net-service URL|off
                      --net-invite TO:FROM --net-invite-name NAME (a player in the launcher's waiting room invited)
      --list-features   prints the features for the launcher and ends
      --menu-shot PRESENT:KEYS:FILE.bmp  tests the in-game menu (sc2_menu.h)
@@ -219,10 +219,14 @@ static bool netConnected; // the two games have met (the host waits in the backg
    taken by the other side as the match begins (Netplay::SyncState). rand's state; the Mersenne Twister's index;
    its state and the block after it (0x3737DC-0x373F74: the next seed, an order of three); the attract demo's
    counters; the scene's; the frame routine's frame counts (0x38FAC4-0x38FAEF, 0x38FB40-0x38FB57, 0x3CB418: the
-   menus' timing follows them). With them the count of frames shown (the D3D adapter's, which the game copies). */
+   menus' timing follows them); the title's picks (0x398760, 0x398762: title_pick in sc2_hooks.c); the step of the
+   last update (0x3E0508); the frame routine's clock, its last readings (0x38F4A8) and the time played (0x38F480),
+   which the match's own clock goes on from by one frame, so that the first step is alike too. With them the count of
+   frames shown (the D3D adapter's, which the game copies). */
 static const struct { std::uint32_t address, size; } kMatchState[] = {
     {0x3706F0u, 4u}, {0x193C60u, 4u}, {0x372DF8u, 0x373F80u - 0x372DF8u}, {0x398BF0u, 0x20u}, {0x398700u, 0x20u},
-    {0x38FAC4u, 0x2Cu}, {0x38FB40u, 0x18u}, {0x3CB418u, 4u},
+    {0x38FAC4u, 0x2Cu}, {0x38FB40u, 0x18u}, {0x3CB418u, 4u}, {0x398760u, 4u}, {0x3E0508u, 4u},
+    {0x38E870u, 0x10u}, {0x38F480u, 0x38u}, {0x38F8E8u, 0x14u},
 };
 
 /* Online play from the in-game menu (sc2_online.h): the settings every match starts from (the player's storage, the
@@ -433,6 +437,8 @@ static bool beginMatch()
         std::memcpy(&shown, blob.data() + at, 4u);
         sc2_d3d8_set_swap_counter(shown);
     }
+    std::memcpy(&sc2_net_clock, recomp_memory(0x38F4A8u, 8u), 8u);
+    sc2_net_clock += 733333333ull / 60u;
     netRoute = netplay->Local() == 0 && scenePresses.empty(); // (tests script their own way)
     std::fprintf(stderr, "online: the match begins at the title screen%s\n", netRoute ? "; on to VS Battle's character select" : "");
     return true;
@@ -738,8 +744,12 @@ static void netFrame()
     const bool fight = *recomp_memory_u32(0x398700u) == kFightScene && !switching;
     if (!fight) netFightSince = UINT64_MAX;
     else if (netFightSince == UINT64_MAX) netFightSince = frame;
-    const std::uint64_t ahead = fight && frame >= netFightSince + kFightSettled ? kRollbackFrames : 0u;
+    const bool settled = fight && frame >= netFightSince + kFightSettled;
+    const std::uint64_t ahead = settled && !netplay->DelayBased() ? kRollbackFrames : 0u;
     if (live) {
+        netplay->FitDelay(frame, settled);
+        // (the game that is ahead: its next refresh a little later, until the other is beside it)
+        if (const double longer = netplay->Lead(frame)) recomp_d3d_vblank_nudge(std::llround(longer * 1e9 / 60.0));
         if (netplay->RemoteUpTo() + ahead <= frame && !netplay->WaitFor(frame + 1u - ahead)) {
             endMatch();
             return;
@@ -757,7 +767,12 @@ static void netFrame()
         : netplay->RemoteUpTo() ? netplay->RemoteAt(netplay->RemoteUpTo() - 1u) : RecompInputGamepad{};
     /* (the other threads run until each waits, once the frame's controls are in: after any wait for them, so the
        kernel's fallback for a thread spinning on the others, by the host's time, never mistakes that wait) */
-    recomp_kernel_drain_others();
+    const unsigned turns = recomp_kernel_drain_others();
+    // (tests: SC2_NET_TRACE=1 says each frame what the two sides' logs can be compared by)
+    static const bool trace = std::getenv("SC2_NET_TRACE") != nullptr;
+    if (trace)
+        std::fprintf(stderr, "online trace %llu turns %u mt %u rand %08x step %08x picks %08x\n", (unsigned long long)frame, turns,
+            *recomp_memory_u32(0x193C60u), *recomp_memory_u32(0x3706F0u), *recomp_memory_u32(0x3E0508u), *recomp_memory_u32(0x398760u));
     netPlayers[netplay->Local()] = netplay->LocalAt(frame);
     netPlayers[1 - netplay->Local()] = netGuessed[slot];
     sc2_net_reads = frame;
@@ -1259,8 +1274,11 @@ int main(int argc, char **argv)
         }
         if (argument == "--net-invite-name" && i + 1 < argc) { netSettings.inviteName = argv[++i]; continue; }
         if (argument == "--net-delay" && i + 1 < argc) { netSettings.delay = std::atoi(argv[++i]); continue; }
+        if (argument == "--net-delay-based") { netSettings.delayBased = true; continue; }
         if (argument == "--net-service" && i + 1 < argc) { netSettings.service = argv[++i]; continue; }
         if (argument == "--net-list") { netSettings.listed = true; continue; }
+        if (argument == "--net-jitter" && i + 1 < argc) { netSettings.fakeJitter = std::atoi(argv[++i]); continue; }
+        if (argument == "--net-loss" && i + 1 < argc) { netSettings.fakeLoss = std::atoi(argv[++i]); continue; }
         if (argument == "--net-lag" && i + 1 < argc) { netSettings.fakeLag = std::atoi(argv[++i]); continue; }
         if (argument == "--input-scene" && i + 1 < argc) {
             ScenePress press;
@@ -1603,10 +1621,16 @@ int main(int argc, char **argv)
             (guests.empty() ? std::string("-")
                             : std::to_string(std::filesystem::file_size(std::filesystem::u8path(guests), sizeError)) +
                                   "v" + guestsStamp);
+        recomp::Ini launcher((std::filesystem::u8path(settingsPath).parent_path() / "launcher.ini").u8string());
+        if (!settingsPath.empty()) {
+            // (the launcher's Input delay and Netcode, for hosting from the menu too, whose new copy reads them here)
+            launcher.load();
+            const std::string delay = launcher.get("online", "delay");
+            if (netSettings.delay < 0 && delay.size() == 1 && delay[0] >= '0' && delay[0] <= '8') netSettings.delay = delay[0] - '0';
+            if (launcher.get("online", "netcode") == "delay") netSettings.delayBased = true;
+        }
         netBase = netSettings;
         if (netBase.name.empty() && !settingsPath.empty()) {
-            recomp::Ini launcher((std::filesystem::u8path(settingsPath).parent_path() / "launcher.ini").u8string());
-            launcher.load();
             netBase.name = launcher.get("online", "name").substr(0, sc2::Netplay::kNameMost);
         }
         std::atexit([] {
