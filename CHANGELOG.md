@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Swimsuits from your own Dead or Alive Xtreme Beach Volleyball disc, smoother online play, new shaders and fighter
+graphics options, and fixes for freezes on Macs and for Windows PCs without Vulkan.
+
 - **Cathode shader** (Shader): Jeffrey Wilbur's slot-mask TV from [nativeshvc](https://github.com/jeff-strutb/nativeshvc). Scanlines
   widen as they brighten, colors keep their brightness, and dithered shadows turn see-through.
 - **Online: smoother with a high ping.** The input delay fits the connection by itself, so the menus no longer slow down
@@ -26,9 +29,9 @@
 - **Windows: Direct3D 11 is used by itself when Vulkan can't start**, as on a graphics driver without it, where the game
   stopped with a message until Direct3D 11 was chosen on the Settings page.
 - **CRT DOS shaders** (Shader): three of Retro Crisis' presets, a sharp computer monitor made for a 4K screen: clean, dirty
-  (softer, the colours bleeding) and with scanlines.
-- **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on
-  a colour wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
+  (softer, the colors bleeding) and with scanlines.
+- **The in-game menu in your own colors**: a cog beside Resume opens eight themes and every color of the menu, each set on
+  a color wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
   these ports; to import one, put it in the `menu_themes` folder or drop it on the open menu.
 - **LB and RB change the in-game menu's tab**, and Q and E on a keyboard: neither did anything in this game's menu.
 - **Mono sound** (Sound): left and right played together, the same in both ears, so that with one earbud in nothing is
