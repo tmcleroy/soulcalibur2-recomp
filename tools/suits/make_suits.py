@@ -32,6 +32,21 @@ LIFE,_held=os.pipe()
 WHO={'taki':(2,'leifang'),'sophitia':(5,'helena'),'cassandra':(15,'leifang'),'mina':(1,'leifang'),'xianghua':(8,'leifang'),'ivy':(6,'helena')}
 LETTER=dict(taki='t',sophitia='so',cassandra='c',mina='m',xianghua='x',ivy='i')
 SHAPE='1.22:1,1.30:.95,1.33:.93,1.36:%s,1.39:%s,1.42:.85,1.45:.84,1.48:.90,1.52:1'
+def memory():
+    """This computer's memory, in GB."""
+    try:
+        if os.name!='nt':return os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')/2**30
+        import ctypes
+        kb=ctypes.c_ulonglong()
+        if ctypes.WinDLL('kernel32').GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)):return kb.value/2**20
+    except (ValueError,OSError,AttributeError):pass
+    return 8
+def behind():
+    """Behind whatever else the computer does, and so are the programs this one starts."""
+    if os.name!='nt':os.nice(10);return
+    import ctypes
+    k=ctypes.WinDLL('kernel32');k.GetCurrentProcess.restype=ctypes.c_void_p;k.SetPriorityClass.argtypes=[ctypes.c_void_p,ctypes.c_uint]
+    k.SetPriorityClass(k.GetCurrentProcess(),0x4000)   # (below normal)
 def fail(t):sys.exit('make_suits: '+t)
 def disc_files(iso):
     """name -> (place, size) for an Xbox disc image, one whole or only its game part"""
@@ -168,10 +183,9 @@ def main():
             total+=1
             if not os.path.exists('%s/made/%s_%d.vmx'%(tree,w,n)):group.setdefault((w,shape),[]).append(n)
     todo=sum(map(len,group.values()));cores=os.cpu_count() or 2
-    try:mem=os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')/2**30
-    except (ValueError,OSError,AttributeError):mem=8
+    mem=memory()
     jobs=a.jobs or max(1,min(cores//2,int(mem*.4)))   # (half the computer, and behind whatever else it does)
-    if hasattr(os,'nice'):os.nice(10)
+    behind()
     if not total:fail('no such suit for these fighters')
     room=shutil.disk_usage(out).free/1e9;need=1+total*.0045+todo*.0022+jobs*.15
     if room<need:fail('%s needs %.0f GB free, there are %.1f'%(out,need+.5,room))
