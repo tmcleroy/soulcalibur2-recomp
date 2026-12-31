@@ -58,7 +58,7 @@ constexpr int kControlCount = static_cast<int>(sizeof kControls / sizeof kContro
 const char *const kShaderPresets[] = {
     "crt/crt-geom-mini.slangp", "crt/crt-lottes.slangp", "crt/crt-royale.slangp", "crt/crt-guest-advanced-fast.slangp",
     "crt/zfast-crt.slangp",
-    "retro-crisis/crt-dos-clean.slangp", "retro-crisis/crt-dos-dirty.slangp",
+    "cathode/cathode.slangp", "retro-crisis/crt-dos-clean.slangp", "retro-crisis/crt-dos-dirty.slangp",
     "retro-crisis/crt-dos-scanlines.slangp",
     "scanlines/scanline-fract.slangp", "pixel-art-scaling/sharp-bilinear-scanlines.slangp",
     "scanlines/ossc.slangp", "edge-smoothing/xbrz/xbrz-freescale-multipass.slangp",
@@ -98,17 +98,18 @@ const std::vector<recomp::FeatureInfo> &Features()
             "The picture drawn through one of RetroArch's shaders, at the Xbox's 480 lines whatever the resolution. "
             "CRT Geom: a curved monitor. CRT Lottes and CRT Guest: flat monitors, sharp and bright. CRT Royale: the closest "
             "to a real monitor's glass and the slowest. CRT Light: lines and a faint mask, for a slow computer. "
+            "Cathode (by Jeffrey Wilbur): a good slot-mask TV, which blends dithered shadows as one did. "
             "CRT DOS (by Retro Crisis, for a 4K screen): a sharp computer monitor, "
             "clean, dirty (softer, the colours bleeding) or with scanlines. "
             "Scanlines: the lines alone, light, strong or as an OSSC draws them. xBRZ and ScaleFX: edges made smooth "
             "lines and curves. Your own: the first .slangp preset in the shaders folder beside the game's settings. "
             "The in-game menu is drawn over it without the shader.",
             0, {"Off", "CRT Geom", "CRT Lottes", "CRT Royale", "CRT Guest", "CRT Light",
-                "CRT DOS: clean", "CRT DOS: dirty", "CRT DOS: scanlines", "Scanlines: light",
+                "Cathode", "CRT DOS: clean", "CRT DOS: dirty", "CRT DOS: scanlines", "Scanlines: light",
                 "Scanlines: strong", "Scanlines: OSSC", "xBRZ", "ScaleFX", "Your own"},
             /* (kept by name since the CRT DOS presets came in among them: a saved number means what it did) */
             {"off", "crt", "crt-lottes", "crt-royale", "crt-guest", "crt-light",
-             "crt-dos-clean", "crt-dos-dirty", "crt-dos-scanlines",
+             "cathode", "crt-dos-clean", "crt-dos-dirty", "crt-dos-scanlines",
              "scanlines-light", "scanlines-strong", "scanlines-ossc", "xbrz", "scalefx", "your-own"},
             {"off", "crt", "crt-lottes", "crt-royale", "crt-guest", "crt-light",
              "scanlines-light", "scanlines-strong", "scanlines-ossc", "xbrz", "scalefx", "your-own"}},

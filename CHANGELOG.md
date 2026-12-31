@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Cathode shader** (Shader): Jeffrey Wilbur's slot-mask TV from [nativeshvc](https://github.com/jeff-strutb/nativeshvc). Scanlines
+  widen as they brighten, colors keep their brightness, and dithered shadows turn see-through.
 - **Online: smoother with a high ping.** The input delay fits the connection by itself, so the menus no longer slow down
   (a 200 ms ping ran them at a third of their speed), and the two games are kept level, so one player no longer gets all
   the rollbacks. Both players need this version to play each other online.
