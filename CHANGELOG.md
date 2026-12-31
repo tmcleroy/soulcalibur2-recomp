@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Chest movement and Chest size** (Graphics) work for more fighters: Cassandra, Xianghua, Mina, Ivy, Astaroth and
+  Berserker, beside Taki and Sophitia, in the costumes the game moves their chests in.
+
 ## 1.5.0
 
 Swimsuits from your own Dead or Alive Xtreme Beach Volleyball disc, smoother online play, new shaders and fighter

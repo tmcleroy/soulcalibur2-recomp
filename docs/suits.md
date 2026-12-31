@@ -52,5 +52,6 @@ In Graphics, all off by default. Off is the Xbox's picture. Only what is drawn c
 - **Skin shading**: skin lit per pixel, with a soft shadow edge and a sheen (`recomp_d3d_skin`, shared runtime).
 - **Contact shadows**: darker where things are close together (`recomp_d3d_occlusion`, shared runtime).
 - **Polygon smoothing**: each polygon drawn as 4 or 16 and rounded (`sc2_mesh.c`).
-- **Chest movement** and **Chest size**: Taki's and Sophitia's, in the costumes the game moves them in. A match
+- **Chest movement** and **Chest size**: Taki, Sophitia, Cassandra, Xianghua, Mina, Ivy, Astaroth and Berserker,
+  in the costumes the game moves them in (`chest_joint` in `sc2_hooks.c` lists their joints). A match
   online always uses the game's own.

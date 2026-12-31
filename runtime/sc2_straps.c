@@ -497,11 +497,12 @@ void sc2_wrap_cloth(const uint8_t *block, uint8_t *vertices, uint32_t count)
 /* Chest size. The two swinging joints say where the chest is (each carries the points round its middle a little) and which
    joints are the trunk's there. How far a point moves then hangs on where it is alone, never on its own weights: skin and
    cloth in one place move alike, so what lay over the skin still does, at any size. Arms and hands that pass there, on
-   other joints, stay. Sideways takes less of it than out and up. The straps are pulled tight after. */
+   other joints, stay; what hangs from the trunk on swinging joints of its own (a tie, hair) goes along.
+   Sideways takes less of it than out and up. The straps are pulled tight after. */
 static float ease(float x) { x = fminf(fmaxf(x, 0.0f), 1.0f); return x * x * (3.0f - 2.0f * x); }
 
-void sc2_chest_resize(const uint8_t *influences, size_t influences_size, const uint32_t per[4], const int joints[2], float size,
-                      uint8_t *vertices)
+void sc2_chest_resize(const uint8_t *influences, size_t influences_size, const uint32_t per[4], const int joints[2],
+                      const uint8_t hangs[256], float size, uint8_t *vertices)
 {
     enum { MOST = 65536 };
     static float share[MOST][2], trunk[MOST];
@@ -548,13 +549,18 @@ void sc2_chest_resize(const uint8_t *influences, size_t influences_size, const u
     if (!(sum[0] > 10.0f && sum[1] > 10.0f)) return;
     float all = 0.0f;
     for (int j = 0; j < 256; ++j) all += carries[j];
+    bool trunks[256];
+    for (int j = 0; j < 256; ++j) {
+        int root = j;
+        for (int step = 0; step < 16 && hangs[root] != 0xffu; ++step) root = hangs[root];
+        trunks[j] = carries[j] > 0.02f * all || j == joints[0] || j == joints[1] || (root != j && carries[root] > 0.02f * all);
+    }
     for (v = 0u; v < count; ++v) {
         float part = 0.0f;
         for (uint32_t k = first[v]; k < first[v + 1u]; ++k) {
             float weight;
             memcpy(&weight, influences + 32u * (size_t)k + 12u, 4u);
-            const int j = influences[32u * (size_t)k + 28u];
-            if (carries[j] > 0.02f * all || j == joints[0] || j == joints[1]) part += weight;
+            if (trunks[influences[32u * (size_t)k + 28u]]) part += weight;
         }
         trunk[v] = ease((part - 0.25f) / 0.5f);
     }

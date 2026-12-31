@@ -160,12 +160,12 @@ const std::vector<recomp::FeatureInfo> &Features()
             "The picture without the Xbox's black bars at its top and bottom, its 448 lines over the whole height as "
             "the GameCube and PS2 versions show them (a little taller). Off: as the Xbox shows it.", 0, {}},
         {"chest_motion", "Graphics", "Chest movement",
-            "How far Taki's and Sophitia's chests move, in the costumes the game moves them in. Normal: as the game has "
-            "it. Online matches always use the game's own.", 0,
+            "How far the fighters' chests move, in the costumes with chest physics (all but Talim's). Normal: as the game "
+            "has it. Online matches always use the game's own.", 0,
             {"Normal (1x)", "1/4x", "1/2x", "2x", "3x", "4x"}},
         {"chest_size", "Graphics", "Chest size",
-            "How large Taki's and Sophitia's chests are, in the costumes the game moves them in: seen at once, with what "
-            "they wear. 100%: as they are. Online matches always use the game's own.", 0,
+            "How large the fighters' chests are, in the costumes with chest physics (all but Talim's): seen at once, with "
+            "what they wear. 100%: as they are. Online matches always use the game's own.", 0,
             {"100%", "70%", "75%", "80%", "85%", "90%", "95%", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%"}},
         {"skin_shading", "Graphics", "Skin shading",
             "The fighters' skin lit at every pixel instead of at the corners of their polygons, with a soft warm edge to "

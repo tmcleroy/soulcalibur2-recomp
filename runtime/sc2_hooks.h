@@ -27,7 +27,7 @@ extern uint32_t sc2_fight_steps;
 extern int sc2_movie_skip;
 /* Fill the screen's height: the picture without the Xbox's bars (d3d8_adapter.c) */
 extern bool sc2_full_height;
-/* Chest movement: how far Taki's and Sophitia's chest joints swing, times the game's own (sc2_hooks.c) */
+/* Chest movement: how far the fighters' chest joints swing, times the game's own (sc2_hooks.c) */
 extern float sc2_chest_motion;
 /* Chest size: how large they are, times their own (sc2_straps.c's sc2_chest_resize) */
 extern float sc2_chest_size;
