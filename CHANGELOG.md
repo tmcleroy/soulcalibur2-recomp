@@ -24,6 +24,8 @@ graphics options, and fixes for freezes on Macs and for Windows PCs without Vulk
 - **Suits** (USA disc; Windows, macOS and Linux): the launcher's new Suits page makes them for six of the fighters from your own
   *Dead or Alive Xtreme Beach Volleyball* disc. Chosen on character select or in a fight, with favorites and colors, and
   switches in the Costume tab to go through the favorites alone or turn them all off. Not in online matches.
+- **A damaged save journal can no longer change your save**: one that names a file wrongly is refused before anything is
+  restored. Thanks to GUMMIBRI.
 - **Macs: the game no longer freezes on a frame, or on quitting**: the thread that keeps frames in step with the display
   could free a frame the game was still waiting for, and that wait never ended.
 - **Windows: Direct3D 11 is used by itself when Vulkan can't start**, as on a graphics driver without it, where the game
