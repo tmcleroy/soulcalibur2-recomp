@@ -333,7 +333,8 @@ void Netplay::SendTo(const NetAddress &to, const std::vector<uint8_t> &packet) {
 void Netplay::Welcome() {
     Writer welcome(kWelcome);
     welcome.U16(kProtocol);
-    welcome.U8(static_cast<uint8_t>(delay));
+    welcome.U8(chosenDelay < 0 ? 0xff : static_cast<uint8_t>(chosenDelay));
+    welcome.U8(delayBased);
     welcome.U32(seed);
     welcome.Text(settings.name);
     welcome.U32(static_cast<uint32_t>(save.size()));
@@ -412,7 +413,8 @@ bool Netplay::Begin(std::string &error) {
     remote = 1 - local;
     began = NowMs();
     if (settings.hosting) {
-        delay = std::clamp(settings.delay, 0, kMostDelay);
+        chosenDelay = settings.delay < 0 ? kAutoDelay : std::min(settings.delay, kMostDelay);
+        delayBased = settings.delayBased;
         seed = static_cast<uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count() * 2654435761ull);
         if (!PackSave(error)) return false;
         waiting = "Waiting for the other player (UDP port " + std::to_string(settings.port) + ")";
@@ -743,8 +745,10 @@ int Netplay::Waiting(std::string &error) {
         }
         if (got >= 0) {
             lastHeard = now;
-            localUpTo = remoteUpTo = std::max<uint64_t>(remoteUpTo, static_cast<uint64_t>(delay));
-            fprintf(stderr, "online: the match is on: you are player 1 (%d frame%s of delay)\n", delay, delay == 1 ? "" : "s");
+            localUpTo = kStartDelay;
+            remoteUpTo = std::max<uint64_t>(remoteUpTo, kStartDelay);
+            fprintf(stderr, "online: the match is on: you are player 1 (%s, delay %s)\n", delayBased ? "delay-based" : "rollback",
+                    chosenDelay < 0 ? "automatic" : std::to_string(chosenDelay).c_str());
             return 1;
         }
         if (found && now - lastHeard > 5000) {
@@ -819,10 +823,11 @@ int Netplay::Waiting(std::string &error) {
             }
             if (chunksHad == chunks) {
                 if (!UnpackSave(error)) return -1;
-                localUpTo = remoteUpTo = static_cast<uint64_t>(delay);
+                localUpTo = remoteUpTo = kStartDelay;
                 lastHeard = now;
                 SendInputs(); // (tells the host the match is on)
-                fprintf(stderr, "online: the match is on: you are player 2 (%d frame%s of delay)\n", delay, delay == 1 ? "" : "s");
+                fprintf(stderr, "online: the match is on: you are player 2 (%s, delay %s)\n", delayBased ? "delay-based" : "rollback",
+                        chosenDelay < 0 ? "automatic" : std::to_string(chosenDelay).c_str());
                 return 1;
             }
             continue;
@@ -833,7 +838,9 @@ int Netplay::Waiting(std::string &error) {
             error = "The two copies of the game are different versions: update both.";
             return -1;
         }
-        delay = std::min<int>(in.U8(), kMostDelay);
+        const uint8_t said = in.U8();
+        chosenDelay = said == 0xff ? kAutoDelay : std::min<int>(said, kMostDelay);
+        delayBased = in.U8() != 0;
         seed = in.U32();
         theirName = in.Text();
         const uint32_t saveSize = in.U32();
@@ -888,13 +895,14 @@ void Netplay::SendChat(uint64_t now) {
 }
 
 int Netplay::Ping() const {
-    return std::max(0, static_cast<int>(std::lround(ping)));
+    return std::max(0, static_cast<int>(std::lround(meter.Ping())));
 }
 
 // This side's controls the other side hasn't said it has (up to 48), the hash last made, and the times for the ping
 void Netplay::SendInputs() {
     Writer out(kControls);
     out.U32(static_cast<uint32_t>(current));
+    out.U16(static_cast<uint16_t>(static_cast<int16_t>(std::clamp(lead, -1000, 1000))));
     out.U32(static_cast<uint32_t>(remoteUpTo));
     const uint64_t first = std::max<uint64_t>(remoteAck, localUpTo > 48 ? localUpTo - 48 : 0);
     out.U32(static_cast<uint32_t>(first));
@@ -937,7 +945,8 @@ void Netplay::Take(const uint8_t *data, size_t size) {
         return;
     }
     if (data[4] != kControls) return;
-    in.U32(); // (the read the other side was on)
+    const uint64_t frame = in.U32(); // (the frame the other side is at, and its lead there)
+    const int theirLead = static_cast<int16_t>(in.U16());
     const uint64_t ack = in.U32(), first = in.U32();
     const unsigned count = in.U8();
     RecompInputGamepad inputs[256];
@@ -948,6 +957,10 @@ void Netplay::Take(const uint8_t *data, size_t size) {
     if (!in.ok) return;
     lastHeard = NowMs();
     remoteAck = std::max(remoteAck, ack);
+    if (frame > theirFrame) {
+        theirFrame = frame;
+        sync.Heard(theirLead);
+    }
     for (uint64_t at = remoteUpTo; at < first + count; at++) {
         if (at >= first && at < current + kInputs) {
             remoteInput[at % kInputs] = inputs[at - first];
@@ -959,7 +972,7 @@ void Netplay::Take(const uint8_t *data, size_t size) {
     echoAt = NowMs();
     if (echoed) {
         const double rtt = static_cast<double>(static_cast<uint32_t>(static_cast<uint32_t>(NowMs()) - echoed - held));
-        if (rtt < 10000) ping = ping ? ping * 0.9 + rtt * 0.1 : rtt;
+        if (rtt < 10000) measured = rtt;
     }
 }
 
@@ -986,14 +999,56 @@ void Netplay::Receive() {
             Take(packet, static_cast<size_t>(got));
         }
     }
+    if (measured >= 0) meter.Add(measured);
+    measured = -1;
 }
 
 void Netplay::Post(uint64_t frame, const RecompInputGamepad &mine) {
     current = frame;
-    localInput[(frame + delay) % kInputs] = mine;
-    localUpTo = std::max(localUpTo, frame + delay + 1);
+    const uint64_t at = frame + delay;
+    RecompInputGamepad pad = mine;
+    if (hasSkipped) {
+        pad.buttons |= skipped.buttons;
+        for (size_t n = 0; n < std::size(pad.analog_buttons); n++)
+            pad.analog_buttons[n] = std::max(pad.analog_buttons[n], skipped.analog_buttons[n]);
+    }
+    if (at < localUpTo) {
+        // (the delay went down: what was sent for that frame stays, and a quick press goes into the next one free)
+        skipped = pad;
+        hasSkipped = true;
+    } else {
+        // (the delay went up: the frames it opens go on as the last was, so nothing held is let go)
+        for (; localUpTo < at; localUpTo++)
+            localInput[localUpTo % kInputs] = localUpTo ? localInput[(localUpTo - 1) % kInputs] : RecompInputGamepad{};
+        localInput[at % kInputs] = pad;
+        localUpTo = at + 1;
+        hasSkipped = false;
+    }
     SendInputs();
     resentAt = NowMs();
+}
+
+void Netplay::FitDelay(uint64_t frame, bool fight) {
+    const bool changed = fight != wasFight;
+    wasFight = fight;
+    if (meter.Count() < 8 || (!changed && frame - fittedAt < 60)) return;
+    fittedAt = frame;
+    const double ping = meter.Ping(), jitter = meter.Jitter();
+    int fit = fight && !delayBased ? RollbackDelay(ping, jitter) : WaitingDelay(ping, jitter);
+    // (the host's number: a fight's; elsewhere at least that, and what keeps the game from waiting)
+    if (chosenDelay >= 0) fit = fight ? chosenDelay : std::max(fit, chosenDelay);
+    // (one frame less only once the ping is clear of the step, so that the delay doesn't go up and down)
+    if (!changed && fit < delay && (fight || WaitingDelay(ping + 10, jitter) >= delay)) return;
+    if (fit == delay) return;
+    fprintf(stderr, "online: frame %llu, delay %d to %d (%s, ping %.0f ms, jitter %.0f)\n", static_cast<unsigned long long>(frame),
+            delay, fit, fight ? "fight" : "menus", ping, jitter);
+    delay = fit;
+}
+
+double Netplay::Lead(uint64_t frame) {
+    if (!theirFrame) return 0.0;
+    lead = static_cast<int>(static_cast<int64_t>(frame) - static_cast<int64_t>(theirFrame));
+    return sync.Step(lead);
 }
 
 bool Netplay::Poll() {
@@ -1166,7 +1221,7 @@ void Netplay::Report(bool last) {
         return;
     }
     lastReport = now;
-    fprintf(stderr, "online: frame %llu, ping %.0f ms, %llu waits (%llu ms in all)\n", static_cast<unsigned long long>(current), ping,
+    fprintf(stderr, "online: frame %llu, ping %.0f ms, %llu waits (%llu ms in all)\n", static_cast<unsigned long long>(current), meter.Ping(),
             static_cast<unsigned long long>(waits), static_cast<unsigned long long>(waitedMs));
 }
 

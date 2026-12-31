@@ -281,7 +281,9 @@ host's save (its options and unlocks).
   their launcher until they **Accept** (which joins your match), **Decline** or **Block**. Your game says whether
   they've been asked or said no. *Let others invite me* turns it off.
 - **In a match**: fights use rollback (the game guesses the other player's controls and puts things right when they
-  come), the menus wait for both. At the bottom of the picture: the players' names, and the ping and input delay as
+  come), the menus wait for both. With **Netcode: Delay-based** (the host's launcher, Online page) fights wait too:
+  no corrections, but any late packet holds the game. **Input delay** fits the connection unless the host chooses a
+  number. At the bottom of the picture: the players' names, and the ping and input delay as
   the Online features have them. **T** opens the chat (Return sends, Esc cancels). **Esc** asks whether to leave.
 - When the other player leaves or is lost, the game goes back to the title screen and plays on alone. The host's game
   waits for them to come back with the same code (it starts over for the match when they do); a joining player

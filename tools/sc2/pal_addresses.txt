@@ -76,6 +76,7 @@
 0x00047a0e 0x0004884e manual           # sc2_hooks.c:204
 0x0004a090 0x0004af30 manual           # sc2_hooks.c:168
 0x0004b420 0x0004c300 manual           # sc2_hooks.c:28
+0x0004e150 0x0004f060 manual           # sc2_hooks.c:28
 0x0004e8e4 0x0004f7f4 exact+inside     # sc2_hooks.c:285
 0x0004fef0 0x00050f10 manual           # sc2_menu.cpp:1622
 0x00050000 keep constant         # d3d8_draw_adapter.c:302
@@ -430,6 +431,10 @@
 0x0038c4b4 0x0039e104 data             # sc2_hooks.c:1287
 0x0038c668 0x0039e2b8 data             # sc2_hooks.c:1276
 0x0038e570 0x003a01b0 data             # d3d8_adapter.c:754
+0x0038e870 0x003a04b0 manual           # runner.cpp:224
+0x0038f480 0x003a10c0 manual           # runner.cpp:224
+0x0038f4a8 0x003a10e8 manual           # runner.cpp:224
+0x0038f8e8 0x003a1528 manual           # runner.cpp:224
 0x0038f908 0x003a1548 data             # d3d8_adapter.c:755
 0x0038f9bc 0x003a15fc data             # sc2_hooks.c:844
 0x0038f9c0 0x003a1600 data             # sc2_hooks.c:845
@@ -441,6 +446,8 @@
 0x00398700 0x003aa340 data             # d3d8_adapter.c:732
 0x00398704 0x003aa344 data             # sc2_wm_unlock.c:37
 0x0039871c 0x003aa35c data             # sc2_wm_unlock.c:37
+0x00398760 0x003aa3a0 manual           # runner.cpp:224
+0x00398762 0x003aa3a2 manual           # runner.cpp:224
 0x00398940 0x003aa580 data             # sc2_guest_music.c:29
 0x00398942 0x003aa582 data             # d3d8_adapter.c:721
 0x0039895e 0x003aa59e data             # sc2_bonus_fighters.c:38
@@ -477,6 +484,7 @@
 0x003bf0f8 0x003d10f8 manual           # sc2_wm_select.c:72
 0x003ca00c 0x003dbc8c data             # sc2_hooks.c:389
 0x003cb418 0x003dd0a8 manual           # runner.cpp:224
+0x003e0508 0x003f21a8 manual           # runner.cpp:224
 0x00400000 keep keep             # sc2_suits.cpp:225
 0x0055c1dc 0x0056dfcc data             # sc2_guest_music.c:91
 0x00604630 0x00616420 data             # sc2_guest_music.c:30

@@ -284,15 +284,17 @@ const launcher::Description &launcher::describe() {
                     "their game shows; the other joins with it. Both games go straight to VS Battle's character "
                     "select, with the host's save (options and unlocks). Guest characters must be built alike on both, "
                     "or on neither."};
-        d.online.lobby = "https://soulcalibur2-online.tmcleroy.workers.dev/v1/lobby/soulcalibur2?protocol=1001";
+        d.online.lobby = "https://soulcalibur2-online.tmcleroy.workers.dev/v1/lobby/soulcalibur2?protocol=1002";
         d.online.list_argument = "--net-list";
         d.online.name_argument = "--net-name";
         d.online.invite_argument = "--net-invite";
         d.online.invite_name_argument = "--net-invite-name";
         d.online.room = "https://soulcalibur2-online.tmcleroy.workers.dev/v1/room";
-        d.online.room_protocol = 1001;
+        d.online.room_protocol = 1002;
         d.online.game = "soulcalibur2";
         d.online.delay_argument = "--net-delay"; // (the host's, sent to the one who joins: runtime/sc2_netplay.cpp)
+        d.online.delay_auto = true;
+        d.online.delay_based_argument = "--net-delay-based";
         d.online_page = true;            // (online play on its own page, after Game)
         d.own_pages_after_game = true;   // (Game, Online, then Guest and Textures)
         d.community_url = "https://discord.gg/cyVJBEgvbE"; // (at the top of the Online page)

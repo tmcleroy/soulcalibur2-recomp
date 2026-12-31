@@ -190,6 +190,7 @@ private:
         std::string series;              // a collection's game's series (launcher::CollectionGame::series), or ""
         std::string released, added, hardware;  // (launcher::CollectionGame's: for sorting and the hardware choice)
         std::string orientation;         // (launcher::CollectionGame's: "Tate", "Yoko" or "", for the screen choice)
+        bool homebrew = false;           // (launcher::CollectionGame's; a mod's or a version's: its game's)
         std::string developer;           // who made it, "||" between several (launcher::CollectionGame::developer), or ""
         std::string mod_of;              // the id of the game it is a mod or a version of (launcher::CollectionGame::mod_of,
                                          // version_of), or ""
@@ -309,14 +310,19 @@ private:
     // ... and the same for how the games' monitors stood ("Tate", "Yoko"; launcher.ini [games] orientation)
     std::vector<std::string> orientations() const;
     std::string orientation_chosen() const;
+    // ... and for the official releases and the homebrew (launcher.ini [games] category: "official", "homebrew"): true
+    // where the collection has both, and the one chosen
+    bool categories() const;
+    std::string category_chosen() const;
+    void choose_category(const std::string& category);
     // hardware_chosen() and installed_only(), worked out once a frame (frame() and a change of either forgets
     // them): every game's row on the pages asks for them, and each answer reads launcher.ini and every game
     void forget_filters() { filters_known_ = false; }
     mutable bool filters_known_ = false;
     mutable bool installed_only_ = false;
-    mutable std::string hardware_chosen_, orientation_chosen_;
+    mutable std::string hardware_chosen_, orientation_chosen_, category_chosen_;
     void know_filters() const;
-    // Whether the game is on the list as the hardware and the orientation chosen have it
+    // Whether the game is on the list as the hardware, the orientation and the category chosen have it
     bool on_hardware(size_t which) const;
     // order_ with each series' games together, where its first game with a page is (else its first game)
     void group_order();
@@ -504,7 +510,8 @@ private:
     bool arcade_on(const launcher::Online& online) const; // (Arcade while waiting: Online::arcade_default until switched)
     bool addresses_shown() const;  // (IP addresses: off until the player asks, Online::address_feature)
     void addresses_row(float width, bool first = false);  // (their switch, in a port whose games have none)
-    int delay_chosen(const launcher::Online& online) const;
+    int delay_chosen(const launcher::Online& online) const; // (-1: Automatic)
+    bool delay_based(const launcher::Online& online) const;
     void lobby_card(size_t which, float width, bool ready);
     // The matches on this network (launcher::LanListener, no online service: cps2recomp #751), of every game, or of
     // `only`'s; drawn when there are some, or when the online service can't be reached
@@ -748,8 +755,8 @@ private:
     std::string pictures_choice() const;  // ([games] pictures, else the collection's default_pictures)
     bool title_pictures() const;
     bool cover_pictures() const;  // (Filter & Sort > Pictures > Cover: tall tiles, covers.h)
-    int cover_choice(const std::string& id) const;  // (the game's cover chosen in its pane, from 0)
-    int covers_to_choose(const Slot& game) const;   // (how many it has to choose from: 0 or 1, no choice)
+    std::vector<std::filesystem::path> covers_of(const Slot& game) const;  // (a game's covers there are to choose from)
+    std::filesystem::path shown_cover(const Slot& game) const;             // (the one its tile shows)
     // Covers (covers.h): the Tools tab's card, and the download of the others (Collection::covers_url) on a thread of its own, a game at a time
     void covers_card(float width);
     void start_covers(bool again);

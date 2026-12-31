@@ -265,7 +265,7 @@ const launcher::Description& the_description() {
 struct Target {
     const launcher::Description* about = nullptr;
     std::string id, name, folder_name, exe, genre, series, released, added, hardware, orientation, developer, mod_of, file_section = "game", video_section = "video"; // (folder_name: its folder's, a collection's game's)
-    bool version = false;
+    bool version = false, homebrew = false;
     std::string mod_author, mod_url;
     std::string cover_name;  // (CollectionGame::cover_name, or "")
     std::filesystem::path folder;
@@ -310,6 +310,7 @@ std::vector<Target> targets() {
             target.hardware = game.hardware ? game.hardware : "";
             target.orientation = game.orientation ? game.orientation : "";
             target.developer = game.developer ? game.developer : catalog_developer(target.id);
+            target.homebrew = game.homebrew;
             target.mod_of = game.mod_of ? game.mod_of : "";
             if (target.mod_of.empty() && game.version_of && *game.version_of) {
                 target.mod_of = game.version_of;  // (a version is kept with its game as a mod is)
@@ -402,7 +403,7 @@ std::vector<std::string> arguments_for(const recomp::Ini& prefs, const Target& t
     if (the_collection()) {
         const auto covers_of = [&prefs](const Target& one) {
             return launcher::game_covers(launcher::covers_folder(prefs.path().parent_path()), one.id,
-                                         std::atoi(prefs.get("covers", one.id).c_str()) - 1,
+                                         prefs.get("covers", one.id),
                                          static_cast<int>(launcher::cover_names(one.cover_name).size()));
         };
         covers = covers_of(target);
@@ -969,6 +970,7 @@ App::App(SDL_Window* window, const std::function<void()>& waiting)
         slot->hardware = target.hardware;
         slot->orientation = target.orientation;
         slot->developer = target.developer;
+        slot->homebrew = target.homebrew;
         slot->mod_of = target.mod_of;
         slot->version = target.version;
         slot->mod_author = target.mod_author;
@@ -988,6 +990,7 @@ App::App(SDL_Window* window, const std::function<void()>& waiting)
             if (game->id == slot->mod_of) {
                 slot->series = game->series;
                 slot->genre = game->genre;
+                slot->homebrew = game->homebrew;
                 if (slot->developer.empty()) {
                     slot->developer = game->developer;  // (one with no catalog entry of its own)
                 }
@@ -1354,6 +1357,16 @@ std::vector<std::string> App::orientations() const {
     return list.size() > 1 ? list : std::vector<std::string>();
 }
 
+bool App::categories() const {
+    bool official = false, homebrew = false;
+    for (const auto& one : slots_) {
+        if (one->has_program()) {
+            (one->homebrew ? homebrew : official) = true;
+        }
+    }
+    return official && homebrew;
+}
+
 void App::know_filters() const {
     const std::string chosen = prefs_.get("games", "hardware");
     const std::vector<std::string> list = hardwares();
@@ -1361,6 +1374,8 @@ void App::know_filters() const {
     const std::string stood = prefs_.get("games", "orientation");
     const std::vector<std::string> ways = orientations();
     orientation_chosen_ = std::find(ways.begin(), ways.end(), stood) != ways.end() ? stood : std::string();
+    const std::string category = prefs_.get("games", "category");
+    category_chosen_ = (category == "official" || category == "homebrew") && categories() ? category : std::string();
     filters_known_ = true;  // (the hardware first: titled() below asks on_hardware())
     const bool any_checking = std::any_of(slots_.begin(), slots_.end(), [](const auto& one) { return one->checking.load(); });
     installed_only_ = collection_ && prefs_.get("games", "installed_only") == "1" && (any_checking || !titled().empty());
@@ -1380,12 +1395,27 @@ std::string App::orientation_chosen() const {
     return orientation_chosen_;
 }
 
+std::string App::category_chosen() const {
+    if (!filters_known_) {
+        know_filters();
+    }
+    return category_chosen_;
+}
+
+void App::choose_category(const std::string& category) {
+    prefs_.set("games", "category", category);
+    forget_filters();
+    prefs_.save();
+    group_order();
+}
+
 bool App::on_hardware(size_t which) const {
     if (!filters_known_) {
         know_filters();
     }
     return (hardware_chosen_.empty() || slots_[which]->hardware == hardware_chosen_) &&
-           (orientation_chosen_.empty() || slots_[which]->orientation == orientation_chosen_);
+           (orientation_chosen_.empty() || slots_[which]->orientation == orientation_chosen_) &&
+           (category_chosen_.empty() || slots_[which]->homebrew == (category_chosen_ == "homebrew"));
 }
 
 bool App::installed_only() const {
@@ -4505,6 +4535,9 @@ std::vector<std::string> App::host_arguments(const launcher::Online& online) con
         args.push_back(online.arcade_argument);
     }
     delay_arguments(args, online);
+    if (delay_based(online)) {
+        args.push_back(online.delay_based_argument);
+    }
     return args;
 }
 
@@ -4521,7 +4554,7 @@ std::vector<std::string> App::join_arguments(const launcher::Online& online, con
 }
 
 void App::delay_arguments(std::vector<std::string>& args, const launcher::Online& online) const {
-    if (online.delay_argument) {
+    if (online.delay_argument && delay_chosen(online) >= 0) {
         args.push_back(online.delay_argument);
         args.push_back(std::to_string(delay_chosen(online)));
     }
@@ -4570,7 +4603,14 @@ void App::addresses_row(float width, bool first) {
 
 int App::delay_chosen(const launcher::Online& online) const {
     const std::string delay = prefs_.get("online", "delay");
-    return delay.size() == 1 && delay[0] >= '0' && delay[0] <= '8' ? delay[0] - '0' : std::clamp(online.delay_default, 0, 8);
+    if (delay.size() == 1 && delay[0] >= '0' && delay[0] <= '8') {
+        return delay[0] - '0';
+    }
+    return online.delay_auto ? -1 : std::clamp(online.delay_default, 0, 8);
+}
+
+bool App::delay_based(const launcher::Online& online) const {
+    return online.delay_based_argument && prefs_.get("online", "netcode") == "delay";
 }
 
 void App::arcade_row(float width, const launcher::Online& online, bool first) {
@@ -4592,16 +4632,36 @@ void App::arcade_row(float width, const launcher::Online& online, bool first) {
                 }
             });
     }
+    if (online.delay_based_argument) {
+        line();
+        int chosen = delay_based(online) ? 1 : 0;
+        const std::vector<std::string> kinds = {Tr("Rollback"), Tr("Delay-based")};
+        row(width, "Netcode",
+            "For the matches you host. Rollback feels quicker. Delay-based never corrects a move, but waits when the connection "
+            "does: for a steady, low ping or a slow device.",
+            190.0f, 36.0f, [&] {
+                if (ui::dropdown("##online_netcode", kinds, chosen, 190.0f)) {
+                    prefs_.set("online", "netcode", chosen ? "delay" : "rollback");
+                    prefs_.save();
+                }
+            });
+    }
     if (online.delay_argument) {
         line();
         int chosen = delay_chosen(online);
         const std::string usual = std::to_string(std::clamp(online.delay_default, 0, 8));
         std::vector<std::string> frames;
+        if (online.delay_auto) {
+            frames.push_back(Tr("Automatic"));
+            chosen++;
+        }
         for (int n = 0; n <= 8; n++) {
             frames.push_back(n == 1 ? Tr("1 frame") : TrFormat("{} frames", {std::to_string(n)}));
         }
         const std::string said =
-            online.delay_own
+            online.delay_auto
+                ? std::string(Tr("Frames each player's controls wait in the matches you host. Automatic fits the connection."))
+            : online.delay_own
                 ? TrFormat("Frames your own controls wait in every match you host or join; the other player chooses theirs. Fewer "
                            "feel quicker, but the other player sees more of your moves corrected on a slow connection. {} unless "
                            "you choose.",
@@ -4612,7 +4672,7 @@ void App::arcade_row(float width, const launcher::Online& online, bool first) {
         row(width, "Input delay", said.c_str(),
             190.0f, 36.0f, [&] {
                 if (ui::dropdown("##online_delay", frames, chosen, 190.0f)) {
-                    prefs_.set("online", "delay", std::to_string(chosen));
+                    prefs_.set("online", "delay", online.delay_auto ? (chosen ? std::to_string(chosen - 1) : "auto") : std::to_string(chosen));
                     prefs_.save();
                 }
             });
@@ -5561,6 +5621,9 @@ std::vector<std::string> App::invite_arguments(const launcher::Online& online, c
         args.push_back(online.arcade_argument);
     }
     delay_arguments(args, online);
+    if (delay_based(online)) {
+        args.push_back(online.delay_based_argument);
+    }
     return args;
 }
 
@@ -6445,6 +6508,18 @@ void App::library_page(float width) {
             }
         });
     }
+    // The official releases or the homebrew only, where the collection has both
+    if (categories()) {
+        const std::vector<std::string> names = {Tr("All"), Tr("Official releases"), Tr("Homebrew")};
+        const std::string now = category_chosen();
+        int chosen = now == "official" ? 1 : now == "homebrew" ? 2 : 0;
+        inset_separator(width);
+        row(width, "Category", "List every game, or only the official releases or the homebrew (here and in the sidebar).", 190.0f, 36.0f, [&] {
+            if (ui::dropdown("##category", names, chosen, 190.0f)) {
+                keep_page([&] { choose_category(chosen == 1 ? "official" : chosen == 2 ? "homebrew" : ""); });
+            }
+        });
+    }
     // Only the games the player has, for one who plays one or two of them (once one is set up)
     if (!titled().empty()) {
         if (!first) {
@@ -6831,8 +6906,8 @@ void App::start_covers(bool again) {
     const std::filesystem::path covers = launcher::covers_folder(folder_);
     std::vector<std::pair<std::filesystem::path, std::string>> games;  // (where it goes, its cover's address)
     for (const auto& one : slots_) {
-        if (one->id.empty() || !one->mod_of.empty() || one->cover_name.empty() || launcher::own_cover(covers, one->id)) {
-            continue;  // (a mod or a version shows its game's; the player's own is the one shown)
+        if (one->id.empty() || !one->mod_of.empty() || one->cover_name.empty()) {
+            continue;  // (a mod or a version shows its game's)
         }
         // (each of its covers to choose from, those not downloaded yet)
         const std::vector<std::string> names = launcher::cover_names(one->cover_name);
@@ -6916,14 +6991,16 @@ void App::covers_card(float width) {
     Card card(width);
 #ifndef __ANDROID__
     row(width, "Your own covers",
-        "A PNG named after a game (the folder's games.txt lists each one's name, as sf2.png) is its cover, in place of any other. "
+        "A PNG named after a game (the folder's games.txt lists each one's name, as sf2.png) is its cover. "
+        "Add more as sf2-2.png to sf2-9.png and choose one in the game's pane. "
         "Tall ones look best, 2:3, as 600 x 900. Shown with Filter & Sort > Pictures > Cover.",
         110.0f, 36.0f, [&] {
             if (ui::button("Show", Kind::Secondary, 110.0f) && interactive_) {
                 std::error_code error;
                 std::filesystem::create_directories(covers, error);
                 std::ofstream list(covers / "games.txt");
-                list << "Each game's cover file. Shown with Filter & Sort > Pictures > Cover.\n\n";
+                list << "Each game's cover file. More for a game: add -2 to -9 to its name (sf2-2.png).\n"
+                        "Shown with Filter & Sort > Pictures > Cover.\n\n";
                 for (size_t which : order_) {
                     const Slot& one = *slots_[which];
                     if (!one.id.empty() && one.mod_of.empty()) {
@@ -9968,30 +10045,16 @@ bool App::cover_pictures() const {
     return collection_ && pictures_choice() == "cover";
 }
 
-// Which of a game's downloaded covers the player chose (launcher.ini's [covers] <id>, from 1; 0 here: the first)
-int App::cover_choice(const std::string& id) const {
-    return std::max(0, std::atoi(prefs_.get("covers", id).c_str()) - 1);
+// A game's covers that are there, the player's own and then the downloaded ones: what its pane goes through
+std::vector<std::filesystem::path> App::covers_of(const Slot& game) const {
+    return launcher::covers_there(launcher::covers_folder(folder_), game.id, static_cast<int>(launcher::cover_names(game.cover_name).size()));
 }
 
-// A game's covers to choose from in its pane: those of its downloaded covers that are there (none while the player has
-// their own, or while the Library shows other pictures)
-int App::covers_to_choose(const Slot& game) const {
-    if (!cover_pictures() || game.cover_name.empty()) {
-        return 0;
-    }
-    const std::filesystem::path covers = launcher::covers_folder(folder_);
-    if (launcher::own_cover(covers, game.id)) {
-        return 0;
-    }
-    int count = 0;
-    std::error_code error;
-    const int names = static_cast<int>(launcher::cover_names(game.cover_name).size());
-    for (int n = 0; n < names; n++) {
-        if (std::filesystem::is_regular_file(launcher::downloaded_cover(covers, game.id, n), error)) {
-            count = n + 1;
-        }
-    }
-    return count;
+// The one of them its tile shows (launcher.ini's [covers] <id>: launcher::chosen_cover); empty: it has none
+std::filesystem::path App::shown_cover(const Slot& game) const {
+    const std::vector<std::filesystem::path> covers = covers_of(game);
+    return covers.empty() ? std::filesystem::path()
+                          : covers[launcher::chosen_cover(covers, launcher::covers_folder(folder_), game.id, prefs_.get("covers", game.id))];
 }
 
 // A title picture's pixel's width over its height: the folder's side-art.txt, a line for each picture ("title.png 0.7778")
@@ -10035,11 +10098,10 @@ SDL_Texture* App::tile_picture(size_t which, int& w, int& h) {
         bool title = false, cover = false;
         // (Pictures: Cover: the game's, else its game's (a mod's or a version's); else the others, whole)
         if (cover_pictures()) {
-            const std::filesystem::path covers = launcher::covers_folder(folder_);
-            consider(launcher::find_cover(covers, one.id, cover_choice(one.id)));
+            consider(shown_cover(one));
             const size_t base = mod_base(which);
             if (best.empty() && base != std::string::npos) {
-                consider(launcher::find_cover(covers, slots_[base]->id, cover_choice(slots_[base]->id)));
+                consider(shown_cover(*slots_[base]));
             }
             cover = !best.empty();
         }
@@ -10470,11 +10532,17 @@ void App::library_pane(size_t which, float width, float height) {
     }
     // (Cover: which of its game's covers its tile shows, where there are several to choose from: Pictures > Cover)
     {
-        const size_t base = mod_base(which) != std::string::npos ? mod_base(which) : which;
-        const Slot& game = *slots_[base];
-        const int count = covers_to_choose(game);
+        const std::filesystem::path folder = launcher::covers_folder(folder_);
+        std::vector<std::filesystem::path> covers = cover_pictures() ? covers_of(one) : std::vector<std::filesystem::path>();
+        const size_t base = mod_base(which);
+        const bool of_base = covers.empty() && base != std::string::npos;  // (a mod with covers of its own: those)
+        const Slot& game = of_base ? *slots_[base] : one;
+        if (of_base && cover_pictures()) {
+            covers = covers_of(game);
+        }
+        const int count = static_cast<int>(covers.size());
         if (count > 1) {
-            const int chosen = std::min(cover_choice(game.id), count - 1);
+            const int chosen = static_cast<int>(launcher::chosen_cover(covers, folder, game.id, prefs_.get("covers", game.id)));
             const ImVec2 row_at = ImGui::GetCursorScreenPos();
             ImGui::SetCursorScreenPos(row_at + ImVec2(0, px(8)));
             ui::text("Cover", Font::Regular, ui::size::kBody, p.text);
@@ -10492,7 +10560,7 @@ void App::library_pane(size_t which, float width, float height) {
                 to = (chosen + 1) % count;
             }
             if (to >= 0) {
-                prefs_.set("covers", game.id, std::to_string(to + 1));
+                prefs_.set("covers", game.id, launcher::cover_choice(covers, folder, game.id, static_cast<size_t>(to)));
                 prefs_.save();
                 for (auto& picture : pictures_) {
                     picture.second.looked = 0;  // (its tile, and its mods' and versions', shown again now)

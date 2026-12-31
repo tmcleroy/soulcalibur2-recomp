@@ -5,7 +5,7 @@ machine runs the whole game with both players' controls (`runtime/sc2_netplay.{h
 `sampleNetplay`).
 
 ```sh
-soulcalibur2 ... --host [PORT] [--net-name NAME] [--net-list] [--net-delay READS]   # shows a code, waits
+soulcalibur2 ... --host [PORT] [--net-name NAME] [--net-list] [--net-delay FRAMES] [--net-delay-based]   # shows a code, waits
 soulcalibur2 ... --join CODE|ADDRESS[:PORT] [--net-name NAME]
 ```
 
@@ -65,7 +65,7 @@ from the introduction service (`online/`, cps2recomp's worker deployed on its ow
 ## Rollback in fights, lockstep elsewhere
 
 The two sides swap their players' controls frame by frame (the frame begins at 0x32630, the frame routine's first
-call; `runner.cpp`, `netFrame`), each side's own held back 2 frames (`--net-delay`); every read of the controls in
+call; `runner.cpp`, `netFrame`), each side's own held back a few frames (below); every read of the controls in
 a frame gets that frame's. At the start of each frame run on a guess of the other player's controls a save state is taken
 (`sc2_state.cpp`: guest RAM, the main thread's registers, the host's records the guest refers to): only those frames
 are ever gone back to. Guest RAM is 64 MB, ~5 ms to copy on a Steam Deck; taken every fight frame, as it first was,
@@ -80,6 +80,35 @@ home network, a fight takes almost none.
 - Elsewhere (menus, the character select, loading, where the other threads are at work) each frame waits for the
   other player's controls, as lockstep.
 
+## Input delay, and delay-based matches
+
+Each side holds back its own controls by a delay of its own (`Netplay::FitDelay`, the numbers in
+`runtime/sc2_pace.h`). As every frame's controls are sent with its number, the two need not be the same. Until eight
+pings are in it is 2 frames.
+
+- **Where frames wait** (menus, loading, a fight's first 5 seconds): half the round trip and its jitter, in frames, and
+  one more, 12 at most. With a fixed 2, as it was, a 100 ms ping ran the menus at 40 frames a second and a 200 ms one at
+  20 (issue #63).
+- **In a fight with rollback**: two frames fewer, left to guessing; from 2 to 8.
+- The host's number (`--net-delay`, the launcher's **Input delay**) is used as it is in fights; elsewhere the delay is
+  that or what the ping needs, whichever is more.
+
+It is looked at once a second. In a fight it only goes up. When it goes up, the frames it opens repeat the last controls;
+when it goes down, a press in a skipped frame goes into the next one sent.
+
+`--net-delay-based` (the launcher's **Netcode**, the host's choice for both sides) turns rollback off: fights wait for the
+other side's controls too, with the delay the menus have. Nothing is saved or run again, so it is lighter on a slow
+device, but every packet later than the delay holds the game.
+
+## Keeping the two games beside each other
+
+Each packet has the sender's frame and its lead (its frame less the newest it has heard of the other's). Both leads have
+the same trip in them, so half the difference of their averages over 16 frames is how far one game is really ahead
+(`FrameSync`). From a quarter of a frame, the one ahead has its next refreshes put off by a 16th of a frame each
+(`recomp_d3d_vblank_nudge`) until they are level. Without it the game that began first stayed ahead for the whole
+match, and did all the guessing and rolling back. `tools/test_pace.cpp` tests both. The approach is Shizzo2U's
+(NoRain211), described in its `docs/rollback-netcode.md`.
+
 ## Making the two games alike
 
 Each game boots on its own (boot takes as long as loading does there), and the match begins at the first read with
@@ -89,6 +118,12 @@ the title screen up on both. What had to be made deterministic, each found by co
   (0x3706F0), the Mersenne Twister and the block after it (0x193C60, 0x372DF8-0x373F80: the random pick routine
   0x1C100 keeps its next seed and an order of three there), the attract demo's counters (0x398BF0) and the scene's
   (0x398700). The D3D library's state (0x15E190-0x1606D0) differs too and is left alone.
+- **What the title loads.** As the title loads, 0x4E150 can draw a pick at random (0x398762) and load a file by it, before
+  the match shares its random numbers. A side whose pick differed had other things loaded, and the two came apart as the
+  character select began (frames 309 to 420; 1 match in 8 on one Mac). Online the pick is always 0 (`title_pick`).
+- **The clock's first step.** The match's clock used to begin at each machine's own time, so the first step after the last
+  one before the match differed. The host's readings are taken with the rest, and the clock goes on from the last by one
+  frame.
 - **The clock.** The game times its updates by `QueryPerformanceCounter` (0x103A75; each object's step, in frames)
   and keeps its readings. From the match's start it moves on a 60th of a second for each read (`sc2_hooks.c`), and
   `KeTickCount` likewise (`program_manual.c`).
@@ -116,9 +151,29 @@ the title screen up on both. What had to be made deterministic, each found by co
 
 The desync check hashes the fighters' places only in a fight: elsewhere they are what the last fight left (a host
 waiting in the attract mode has the demo's). Every 60 frames each side sends the other a hash of the scene, both fighters' places and both random number states;
-if they differ the match stops (a desync). `SC2_NET_HASHLOG=1` prints the hash's parts.
+if they differ the match stops (a desync). `SC2_NET_HASHLOG=1` prints the hash's parts. `SC2_NET_TRACE=1` prints a line
+each frame (how many random numbers are drawn, among others) to compare two logs by, and `--net-lag`, `--net-jitter` (ms) and
+`--net-loss` (percent) spoil the connection.
 
 ## Tested
+
+Automatic delay, time sync and the title's pick: two copies on one Mac (M4), a scripted VS match, both logs compared frame
+by frame (`SC2_NET_TRACE`), alike in every run: ten runs at a 100 ms ping (about 1,440 frames, into the fight), and
+2,100 to 2,300 frames, 15 s of them a fight, for each of these:
+
+| Ping | Netcode | Menus, fps | Fight, fps | Rollbacks a second (host, joiner) |
+| --- | --- | --- | --- | --- |
+| 0 ms | rollback | 59 | 60 | 0, 0 |
+| 100 ms | rollback | 59 | 58-60 | 0.8, 3.4 |
+| 100 ms, 15 ms jitter, 2% loss | rollback | 59-61 | 59 | 2.4, 3.2 |
+| 100 ms | delay-based | 59 | 60 | none |
+| 100 ms, 15 ms jitter, 2% loss | delay-based | 59-60 | 59 | none |
+| 200 ms | rollback | 59 | 59 | 3.2, 4.5 |
+| 300 ms | rollback | 57-59 | 59 | 5.6, 6.7 |
+
+Version 1.4.1 the same way: 39 fps in the menus at 100 ms, about 13 at 300 ms, and at 100 ms 5.8 rollbacks a second on
+one side and 0.5 on the other. The European program: two copies alike for 3,390 frames from the title into the save
+prompt; no fight tried. Not yet tried: this version over the internet, or on a Steam Deck or Windows.
 
 Suits (docs/suits.md): one side with them installed and Polygon smoothing, Skin shading and Contact shadows on, the other with
 neither, two copies on one Mac: Cassandra (who has suits) in her own costume on both, alike for 6,240 frames through

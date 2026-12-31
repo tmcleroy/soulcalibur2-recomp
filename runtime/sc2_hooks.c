@@ -25,6 +25,7 @@ uint64_t xbox_ReadTimeStampCounter(void);
 
 extern void sub_00090280(void);
 extern void sub_00044360(void);
+extern void sub_0004E150(void);
 extern void sub_0004B420(void);
 extern void sub_00036BA0(void);
 extern void sub_00036C50(void);
@@ -192,6 +193,16 @@ void sc2_host_state_set(const Sc2HostState *state)
 {
     sc2_net_reads = state->net_reads;
     own_rand_state = state->own_rand;
+}
+
+/* 0x4E150(pick), as the title screen loads: with -1 it draws at random what the title and the character select load
+   beside the rest ([0x398762], 0 for nothing). The draw is at boot, before a match online shares its random numbers, so
+   the two games could load different things and came apart as the character select began: online it is always 0. */
+static void title_pick(void)
+{
+    uint32_t *const pick = recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    if (sc2_net_seeded && *pick == 0xffffffffu) *pick = 0u;
+    sub_0004E150();
 }
 
 /* 0x44360(player), called by the fighter setup at 0x47A09 just after its
@@ -439,6 +450,7 @@ uint32_t sc2_net_seed;
 int sc2_net_seeded;
 int sc2_net_live;
 uint64_t sc2_net_reads;
+uint64_t sc2_net_clock; /* (what the clock says at the match's first frame) */
 
 /* QueryPerformanceCounter (0x103A75, stdcall, the timestamp counter at 733 MHz). Online, from the match's start
    (sc2_net_live), the game's clock moves on a 60th of a second for each read of the controls, alike on both
@@ -450,7 +462,7 @@ static void query_performance_counter(void)
     const uint32_t out = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
     uint64_t now;
     if (sc2_net_live) {
-        if (!base) base = xbox_ReadTimeStampCounter();
+        if (!base) base = sc2_net_clock ? sc2_net_clock : xbox_ReadTimeStampCounter();
         now = base + sc2_net_reads * (733333333ull / 60u);
         last = now;
     } else {
@@ -1360,6 +1372,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x00090280u: return movie_scene_update;
     case 0x000843b0u: return swing_update;
     case 0x00044360u: return weapon_bones_set;
+    case 0x0004E150u: return title_pick;
     case 0x0004b420u: return weapon_shape;
     case 0x00036ba0u: return replay_record;
     case 0x00036c50u: return replay_play;

@@ -13,6 +13,7 @@
 #pragma once
 
 #include "input_model.h"
+#include "sc2_pace.h"
 
 #include <array>
 #include <cstdint>
@@ -56,11 +57,12 @@ class Netplay {
 public:
     static constexpr int kDefaultPort = 7845;
     // The packets' layout; two copies must have the same to play, and the lobby shows only matches of this one
-    static constexpr int kProtocol = 1001;
+    static constexpr int kProtocol = 1002;
     static constexpr int kInputs = 256;    // controls kept, each side's
     static constexpr int kHashEvery = 60;  // frames between the hashes compared
-    static constexpr int kDefaultDelay = 2; // frames a player's own controls are held back
-    static constexpr int kMostDelay = 12;
+    static constexpr int kAutoDelay = -1;  // (frames a player's own controls are held back: fitted to the connection)
+    static constexpr int kStartDelay = 2;  // ... until the ping is known
+    static constexpr int kMostDelay = kMostNetDelay;
     // The introduction service (online/, cps2recomp's deployed for this game): a host gets a code from it, and a player
     // joining by the code is told where the host is, and the host where they are
     static constexpr const char *kService = "https://soulcalibur2-online.tmcleroy.workers.dev";
@@ -69,7 +71,8 @@ public:
         bool hosting = false;
         std::string address; // (joining: the host's, or a code)
         int port = kDefaultPort;
-        int delay = kDefaultDelay;
+        int delay = kAutoDelay;  // (--net-delay FRAMES)
+        bool delayBased = false; // (--net-delay-based) no rollback: fights too wait for the other side's controls
         std::string service = kService; // (--net-service URL; "off": none, the host's address only)
         bool listed = false;  // (--net-list) the match in the lobby
         bool restartOnHello = false; // hosting from the in-game menu: Waiting gives 2 when someone comes, unwelcomed
@@ -96,7 +99,14 @@ public:
     std::string code;    // (hosting) the match's code, once the service has given one ("K7Q-M2X")
     bool Hosting() const { return settings.hosting; }
     int Local() const { return local; } // this side's player (0: player 1)
+    // This side's delay now, and whether the match is without rollback (the host's choice, both sides'). FitDelay, at
+    // each new frame: the delay for the connection as it is, or the host's number in a fight; `fight`: the fight goes
+    // on (with rollback, unless delayBased), where the delay only goes up, not to change under a player's hands
     int Delay() const { return delay; }
+    bool DelayBased() const { return delayBased; }
+    void FitDelay(uint64_t frame, bool fight);
+    // At each new frame: how much longer it is to be (in frames), for the other game to catch up
+    double Lead(uint64_t frame);
     uint32_t Seed() const { return seed; }
     int Ping() const;
     // The controls, by frame. Post: this side's player's controls as they are at `frame`, for frame + delay, sent.
@@ -189,7 +199,16 @@ private:
     std::string Addresses() const;
     NetAddress peer;
     int local = 0, remote = 1;
-    int delay = kDefaultDelay;
+    int delay = kStartDelay, chosenDelay = kAutoDelay; // (now; the host's number, or fitted)
+    bool delayBased = false, wasFight = false;
+    uint64_t fittedAt = 0;
+    PingMeter meter;           // (one measure for each time packets are looked for)
+    double measured = -1;
+    RecompInputGamepad skipped{}; // (pressed in frames a shorter delay leaves no room for)
+    bool hasSkipped = false;
+    uint64_t theirFrame = 0;   // (the newest the other side has said it is at)
+    int lead = 0;              // (this side's frame less that, as its newest frame began)
+    FrameSync sync;
     std::array<RecompInputGamepad, kInputs> localInput{}, remoteInput{};
     uint64_t localUpTo = 0;  // this side's controls are known for the reads before this
     uint64_t remoteUpTo = 0; // ... and the other side's
@@ -200,7 +219,6 @@ private:
     uint32_t lastHash = 0;
     uint32_t echo = 0;
     uint64_t echoAt = 0;
-    double ping = 0;
     uint64_t lastHeard = 0;
     uint64_t waits = 0, waitedMs = 0, lastReport = 0;
     struct Late { uint64_t due; NetAddress to; std::vector<uint8_t> data; };
