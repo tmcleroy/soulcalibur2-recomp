@@ -683,8 +683,15 @@ profile 46 and demonstration 47 and no outfit.
   by 0xC5220 and read by 0xC4770 through the table: after them two bytes, 0xA5 and the four bits, are written and
   read, signed with the rest. A save made before has zeros there: none had. 0x565F0 (a new save) clears them.
   After them come the guests' usage entries (a mark 0x5C and 56 bytes) and ranking rows (0x5D and 812 bytes).
-- **The shop**: after the row of Spawn's demonstration (47), at its price, in the order the GameCube has them; Spawn's
-  demonstration stands in for them in the shop's step and help line (0xF7B81), as the guest slot's weapons do.
+- **The shop**: the demonstrations after the row of Spawn's (47), at its price, in the shop that has it on the
+  GameCube too (rows at 0x8028CDC8). The outfits are the last two rows of Castor's (0x8028D2CC: {48, 21000},
+  {49, 21000}), the second listed only once the first is had (0x80109888), and are named "New Costume1" and "New
+  Costume2" (`%s%s (%s)`, 0x80109C00 and 0x80102AE8). Castor's is known by Spawn's weapon 235, which no other shop
+  sells. Spawn's demonstration stands in for all of them in the shop's step and help line (0xF7B81), as the guest
+  slot's weapons do. (Until 2027-01-01 the outfits were after the demonstrations, at 5000.)
+- **Prices** go by the character's share of all plays (0xF1340 takes it from the usage page, 0xF1390 gives it): over
+  91 % 1.6 times the table's, over 61 % 1.5, over 31 % 1.3, over 6 % 1.2. So an outfit is 21000 to 33600. The guests'
+  go by their own plays (`sc2_records_share`).
 - **The Collection History** (0x580F0): 0x574F0(item, step) steps to the next had item round the list, 0x56630
   counts the had ones, and the counter (0x28900 from 0x58353; the European program passes its format's text first)
   printed item + 1, less 2 past 49, out of 86. The list is now the game's 0-87 (48 and 49 only with the guests'
