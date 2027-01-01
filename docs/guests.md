@@ -400,6 +400,9 @@ Still to do:
   start (0x8007E660, the Xbox's 0xF0360) plays track 66 in Link's fights by mode (runtime/sc2_guest_music.c has the
   table); the guests' file carries the track (guest/build.h, LINK_THEME_TRACK) and the hook plays it from guest
   memory with ADXT_StartMem2 (0x10C930) in place of ADXT_StartAfs.
+  Track 65 is the item jingle, played for the winner's music (track 6, 0x359E0 here) when Link wins: the GameCube's
+  three copies of that choice (0x8008C4CC, 0x8008C5A4, 0x8008C770) test the winner for 27, then let Weapon Master's
+  result choose over it. The guests' file carries it after the theme (LINK_WIN_TRACK, GUESTS_VERSION 11).
 - Team Battle (mode 4 of 0x56250, 0x56150) takes the computer's team from 8-byte rows of three characters and a
   used flag: 16 at 0x1A1CC0 (Extra's 13 at 0x1A1D48) for fights 1 to 4, 4 at 0x1A1DB8 (0x1A1DE0) for the last, the
   row kept by fight at 0x3BAFD8. Rows 15 and 16, Extra's 12 and the last fight's 4th have Spawn where the GameCube's
