@@ -13,7 +13,7 @@
      fighter that changes its voice has that forgotten.
    - 0xEC8B0, 0xEC8E0, 0xEC950 and 0xEECD0: which line is which, and how long.
    - 0xDACA0, a script's question (one is which language the voices are in): sc2_bonus_fighters.c wraps it and 0xEFF70.
-   - 0x80FA0, the profile viewer: the lists of lines and the actors' names.
+   - 0x80FA0, the profile viewer: the lists of lines and the actors' names. sc2_guest_profiles.c wraps it.
    - 0xF05E0, a bank by character: the title screen's.
    - 0x529A0, the scene before Arcade's destined battle: one pack for its two fighters, a pair (/4 7 + the pair,
      English 16 after), with the bank of each (parts 7 and 8, the lower character first). The pack is the player's
@@ -30,7 +30,6 @@
 #include <stdio.h>
 
 extern void sub_000529A0(void);
-extern void sub_00080FA0(void);
 extern void sub_000EC8B0(void);
 extern void sub_000EC8E0(void);
 extern void sub_000EC950(void);
@@ -147,14 +146,6 @@ static void line_number(void)
     sc2_voices_end(before);
 }
 
-/* 0x80FA0(): the profile viewer, a frame of it */
-static void profile_viewer(void)
-{
-    const uint32_t before = sc2_voices_begin(*recomp_memory_u32(PLAYER));
-    sub_00080FA0();
-    sc2_voices_end(before);
-}
-
 /* 0xF05E0(which, place, character): loads one of the banks that are no fighter's; the character matters to 4, 5 and 6 */
 static void bank_load(void)
 {
@@ -201,7 +192,6 @@ RecompFunction sc2_voices_lookup(uint32_t address)
 {
     switch (address) {
     case 0x000529A0u: return scene_load;
-    case 0x00080FA0u: return profile_viewer;
     case 0x000EC8B0u: return speaks_english;
     case 0x000EC8E0u: return line_number;
     case 0x000EC950u: return line_shown;

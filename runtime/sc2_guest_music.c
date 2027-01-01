@@ -4,12 +4,16 @@
    battle's (its track by the final boss's form for the pair, 0x528E0: 0x37-0x39, or 0x1E), 0x8026 and others their
    own. It plays the track it picks from bgm.afs with ADXT_StartAfs (0x10C860, on the handle at 0x604630).
    The GameCube's (0x8007E660) is the same, then, before it plays, puts its track 66 (the theme) in the track's place
-   when Link fights, by the mode ([0x398940 + 0x1E], or 3 when [+0x12] is set; the players at [+0xC4] and [+0xC8],
-   the second the opponent in the one-player modes, their characters at +0x62):
-     Arcade (1): the opponent is Link in a destined battle (0x52E70 here, 0x800B5CC8 there);
-     modes 2 (Time Attack), 6 (Survival), 7 and 14: the opponent is Link and the request's low byte is 1;
+   when Link fights, by the mode ([0x398940 + 0x1E], or 3 when [+0x12] is set; the fighters at [+0xC4] and [+0xC8],
+   the second the player's own in the one-player modes, their characters at +0x62):
+     Arcade (1): the player is Link in a destined battle (0x52E70 here, 0x800B5CC8 there);
+     modes 2 (Time Attack), 6 (Survival), 7 and 14: the player is Link and the request's low byte is 1;
      modes 3, 8, 10 and 12: either player is Link and the request's low byte is 1;
-     the Exhibition Theater (9) and Character Profiles (15): either fighter is Link, whatever the request.
+     the Exhibition Theater (9) and Character Profiles (15): either fighter is Link, whatever the request. These two look
+       at the fighters' records themselves (0x8034D4C0, 0x210A0 each; 0x399220 and 0x10E60 here) and at whether each is
+       in use (+0x74): the one not shown keeps the last fight's character.
+   Two requests are played before that choice: 0x8026, as Inferno appears, is always its own track (0x26), and 4 is the
+   destined battle's.
    The Xbox's bgm.afs has no such track (its tracks from 65 on are the GameCube's from 67), and its destined battle
    for Link's form (9) takes the default, 0x1E. The guests' file has the GameCube's track (guest/build.h,
    LINK_THEME_TRACK); here the same choice plays it from guest memory (ADXT_StartMem2, 0x10C930) where the
@@ -21,6 +25,7 @@
    place when the winner is Link, before Weapon Master's choice. */
 #include "sc2_hooks.h"
 #include "sc2_guest.h"
+#include "sc2_fighter.h"
 #include "kernel_abi.h"
 
 #include <stdbool.h>
@@ -34,6 +39,7 @@ extern uint32_t recomp_kernel_allocate_pool(uint32_t size);
 enum {
     STATE = 0x00398940u,     /* the mode at +0x1E, the players at +0xC4 and +0xC8 */
     ADXT_HANDLE = 0x00604630u,
+    INFERNO_APPEARS = 0x8026u,
     LINK = 27u,
 };
 
@@ -58,18 +64,29 @@ static bool is_link(uint32_t player_slot)
     return player != 0u && *(const int16_t *)(const void *)recomp_memory(player + 0x62u, 2u) == (int16_t)LINK;
 }
 
+/* Whether a fighter now shown is Link */
+static bool link_shown(void)
+{
+    for (uint32_t i = 0; i < 2u; ++i) {
+        const uint32_t fighter = SC2_FIGHTER_RECORD + i * SC2_FIGHTER_STRIDE;
+        if (*recomp_memory_u32(fighter + 0x74u) != 0u
+            && *(const int16_t *)(const void *)recomp_memory(fighter + 0x62u, 2u) == (int16_t)LINK) return true;
+    }
+    return false;
+}
+
 static bool theme_wanted(uint32_t request)
 {
-    if (!sc2_guest_loaded(LINK)) return false;
+    if (!sc2_guest_loaded(LINK) || request == INFERNO_APPEARS) return false;
     uint32_t mode = (uint32_t)(int32_t) * (const int16_t *)(const void *)recomp_memory(STATE + 0x1Eu, 2u);
     if (*recomp_memory(STATE + 0x12u, 1u) != 0u) mode = 3u;
     const bool first = (request & 0xFFu) == 1u;
-    const bool opponent = is_link(0xC8u), either = opponent || is_link(0xC4u);
+    const bool player = is_link(0xC8u), either = player || is_link(0xC4u);
     switch (mode) {
-    case 1: return opponent && call_guest(0x52E70u, NULL, 0u) != 0u;
-    case 2: case 6: case 7: case 14: return opponent && first;
+    case 1: return player && call_guest(0x52E70u, NULL, 0u) != 0u;
+    case 2: case 6: case 7: case 14: return player && first;
     case 3: case 8: case 10: case 12: return either && first;
-    case 9: case 15: return either;
+    case 9: case 15: return link_shown();
     default: return false;
     }
 }

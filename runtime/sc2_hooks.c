@@ -973,6 +973,8 @@ RecompFunction sc2_bonus_fighters_lookup(uint32_t address);
 RecompFunction sc2_guest_music_lookup(uint32_t address);
 /* ... and their rows in the Museum's weapon gallery (sc2_guest_gallery.c) */
 RecompFunction sc2_guest_gallery_lookup(uint32_t address);
+/* ... and Raphael's lines against them in his profile (sc2_guest_profiles.c) */
+RecompFunction sc2_guest_profiles_lookup(uint32_t address);
 
 /* Each fighter's voice (sc2_voices.c) */
 RecompFunction sc2_voices_lookup(uint32_t address);
@@ -1463,6 +1465,8 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     if (music) return music;
     const RecompFunction gallery = sc2_guest_gallery_lookup(address);
     if (gallery) return gallery;
+    const RecompFunction profiles = sc2_guest_profiles_lookup(address);
+    if (profiles) return profiles;
     const RecompFunction unlock = sc2_wm_unlock_lookup(address);
     return unlock ? unlock : sc2_wm_select_lookup(address);
 }
