@@ -29,11 +29,19 @@
      zeroes its 16 KB before writing its fields (0x8C630) and signs all of it, so two bytes after the last field
      (0x346F08, 0x2A4 bytes, written by 0xC5220 and read by 0xC4770) are saved and checked with the rest; a save
      made before has zeros there. 0x565F0 (a new save) clears them with the game's.
-   - in a shop, each after the row of Spawn's demonstration (47), at its price; Spawn's stands in for them in the
-     shop's step as the guest slot's weapons do for the guests'.
+   - in the shops as the GameCube has them (its rows at 0x8028CDC8 and 0x8028D2CC, its list 0x80109730): the
+     demonstrations after the row of Spawn's (47), at its price; the outfits last in Castor's (the one shop with the
+     weapons 95, 105, ...), 21000 each, the second only once the first is had. Spawn's demonstration stands in for
+     them in the shop's step as the guest slot's weapons do for the guests'.
+   - the outfits' names are numbered where the shop shows them, "New Costume1 (Link)" and "New Costume2 (Link)": the
+     GameCube's "%s%s (%s)" (0x80109C00 the list, 0x80102AE8 the question). Both places here ask for the item's
+     record (0x56BE0), then for the text 0x8000061 (0xDC820), which nothing else uses.
    - in the Collection History (0x580F0: items 0-87 had, 0x574F0 stepping to the next, 0x56630 counting them, the
      counter item + 1 out of 86): after each guest's profile item (48, 49), its own in the order its disc has them;
-     their pictures are the guests' file's /2 entries after the title pictures (guest/build.cpp, EXTRA_PICTURES). */
+     their pictures are the guests' file's /2 entries after the title pictures (guest/build.cpp, EXTRA_PICTURES).
+
+   A price goes by how much its character is played (0xF5760 by 0xF1390, the share of all plays): up to 1.6 times the
+   table's. The guests' go by their own plays (sc2_records.c), as the GameCube's do for Link. */
 #include "sc2_hooks.h"
 #include "sc2_guest.h"
 #include "kernel_abi.h"
@@ -53,9 +61,16 @@ enum {
     SHOP_ROOM = 40,
     EXTRA_FIRST = 420, EXTRAS = 4, /* Link's demonstration, Heihachi's, Link's two outfits */
     SLOT_DEMO = 47,                /* Spawn's demonstration */
+    OUTFIT_1 = EXTRA_FIRST + 2, OUTFIT_2 = EXTRA_FIRST + 3,
+    OUTFIT_PRICE = 21000,
+    CASTOR_ITEM = 235,             /* Spawn's weapon that only Castor's shop sells */
+    COSTUME_TEXT = 0x8000061,      /* "New Costume" */
+    NAME_ROOM = 64,
     SAVE_MARK = 0xA5,              /* the first of the two bytes after the save's fields, once they are written */
 };
 
+static uint32_t name_at;           /* an outfit's numbered "New Costume" (guest memory) */
+static int32_t recorded;           /* the item 0x56BE0 was last asked for, when it is an outfit, or 0 */
 static uint32_t extra_at;          /* the byte of the four (guest memory: kept in save states, sent online) */
 
 extern void sub_00056690(void);
@@ -66,6 +81,7 @@ extern void sub_000F5760(void);
 extern void sub_000F5D20(void);
 extern void sub_000F3940(void);
 extern void sub_000580A0(void);
+extern void sub_000DC820(void);
 
 static bool is_weapon_item(int32_t item) { return item >= FIRST && item < FIRST + 2 * EACH; }
 static bool is_extra_item(int32_t item) { return item >= EXTRA_FIRST && item < EXTRA_FIRST + EXTRAS && extra_at != 0u; }
@@ -192,6 +208,7 @@ static void item_record(void)
     if (hinted && is_extra_item(hinted) && *recomp_memory_u32(recomp_runtime.registers.esp) == 0x000F7B81u &&
         item == SLOT_DEMO)
         item = hinted;
+    recorded = is_extra_item(item) && item >= OUTFIT_1 ? item : 0;
     if (!is_guest_item(item)) {
         sub_00056BE0();
         return;
@@ -215,8 +232,47 @@ static void item_record(void)
     recomp_runtime.registers.esp += 4u;
 }
 
+/* 0xDC820(text, language): a text. An outfit's "New Costume" has its number after it. */
+static void text_of(void)
+{
+    const uint32_t text = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    sub_000DC820();
+    if (text != COSTUME_TEXT || !recorded || name_at == 0u || recomp_runtime.registers.eax == 0u) return;
+    const char *from = (const char *)recomp_memory(recomp_runtime.registers.eax, 1u);
+    char *to = (char *)recomp_memory(name_at, NAME_ROOM);
+    size_t n = 0;
+    while (n < NAME_ROOM - 2u && from[n] != '\0') {
+        to[n] = from[n];
+        ++n;
+    }
+    to[n] = recorded == OUTFIT_1 ? '1' : '2';
+    to[n + 1u] = '\0';
+    recomp_runtime.registers.eax = name_at;
+}
+
+/* A table's price for a guest: by its share of all plays, rounded up to a hundred (as 0xF5760 does the game's) */
+static int32_t guest_price(int32_t price, uint32_t guest)
+{
+    const float share = sc2_records_share(guest);
+    const float times = share > 0.91f ? 1.6f : share > 0.61f ? 1.5f : share > 0.31f ? 1.3f : share > 0.06f ? 1.2f : 1.0f;
+    return ((int32_t)((float)price * times) + 99) / 100 * 100;
+}
+
+/* A guest's row put in a shop's list at a place, if there is room */
+static void list_insert(uint8_t *list, unsigned *count, unsigned at, int32_t item, int32_t price)
+{
+    if (*count >= SHOP_ROOM - 1u) return;
+    /* (the third field: -1, as in the rows of everything not a bonus fighter's) */
+    const struct { int16_t item, zero; int32_t price; int16_t of, zero2; } row = {(int16_t)item, 0, price, -1, 0};
+    _Static_assert(sizeof row == 12u, "a shop's row");
+    memmove(list + 12u * (at + 1u), list + 12u * at, 12u * (*count - at));
+    memcpy(list + 12u * at, &row, sizeof row);
+    ++*count;
+}
+
 /* 0xF5760(shop in ecx, which): the shop's list. Each guest's weapon goes in after the guest slot's, or, where that
-   is not on sale (Spawn not yet had), at the end, at the table's price as the list rounds one (up to a hundred). */
+   is not on sale (Spawn not yet had), at the end; its demonstration after Spawn's likewise; Link's outfits at the end
+   of Castor's. */
 static void shop_list(void)
 {
     const uint32_t shop = recomp_runtime.registers.ecx;
@@ -226,46 +282,28 @@ static void shop_list(void)
     const uint32_t table = *recomp_memory_u32(shop + 4u) + 12u * *recomp_memory_u32(shop + 0x1F0u + 4u * which);
     uint8_t *list = recomp_memory(shop + 8u, 12u * SHOP_ROOM);
     unsigned count = 0;
+    bool castor = false;
     while (count < SHOP_ROOM - 1u && *(int16_t *)(void *)(list + 12u * count) != -1) ++count;
     for (uint32_t row = table;; row += 12u) {
         const int32_t item = *(int16_t *)(void *)recomp_memory(row, 2u);
         if (item == -1) break;
-        if (item == SLOT_DEMO && extra_at != 0u) {
-            unsigned at = count;
-            for (unsigned k = 0; k < count; ++k)
-                if (*(int16_t *)(void *)(list + 12u * k) == item) at = k + 1u;
-            static const int16_t order[EXTRAS] = {EXTRA_FIRST, EXTRA_FIRST + 2, EXTRA_FIRST + 3, EXTRA_FIRST + 1};
-            for (unsigned k = 0; k < EXTRAS; ++k) {
-                if (!sc2_guest_loaded(extra_character(order[k])) || count >= SHOP_ROOM - 1u) continue;
-                uint8_t entry[12];
-                memcpy(entry, recomp_memory(row, 12u), 12u);
-                memcpy(entry, &order[k], 2);
-                memmove(list + 12u * (at + 1u), list + 12u * at, 12u * (count - at));
-                memcpy(list + 12u * at, entry, 12u);
-                ++at;
-                ++count;
-            }
-            continue;
-        }
-        if (item < SLOT_FIRST || item >= SLOT_FIRST + EACH) continue;
+        if (item == CASTOR_ITEM) castor = true;
+        const bool demo = item == SLOT_DEMO && extra_at != 0u;
+        if (!demo && (item < SLOT_FIRST || item >= SLOT_FIRST + EACH)) continue;
+        const int32_t price = (int32_t)*recomp_memory_u32(row + 4u);
         unsigned at = count;
         for (unsigned k = 0; k < count; ++k)
             if (*(int16_t *)(void *)(list + 12u * k) == item) at = k + 1u;
         for (uint32_t guest = 27u; guest <= 28u; ++guest) {
-            if (!sc2_guest_loaded(guest) || count >= SHOP_ROOM - 1u) continue;
-            uint8_t entry[12];
-            memcpy(entry, recomp_memory(row, 12u), 12u);
-            const int16_t own = (int16_t)(FIRST + (int)(guest - 27u) * EACH + (item - SLOT_FIRST));
-            int32_t price;
-            memcpy(&price, entry + 4, 4);
-            price = (price + 99) / 100 * 100;
-            memcpy(entry, &own, 2);
-            memcpy(entry + 4, &price, 4);
-            memmove(list + 12u * (at + 1u), list + 12u * at, 12u * (count - at));
-            memcpy(list + 12u * at, entry, 12u);
-            ++at;
-            ++count;
+            if (!sc2_guest_loaded(guest)) continue;
+            const int32_t own = demo ? EXTRA_FIRST + (int32_t)(guest - 27u)
+                                     : FIRST + (int32_t)(guest - 27u) * EACH + (item - SLOT_FIRST);
+            list_insert(list, &count, at++, own, guest_price(price, guest));
         }
+    }
+    if (castor && extra_at != 0u && sc2_guest_loaded(27u)) {
+        list_insert(list, &count, count, OUTFIT_1, guest_price(OUTFIT_PRICE, 27u));
+        if (had(OUTFIT_1)) list_insert(list, &count, count, OUTFIT_2, guest_price(OUTFIT_PRICE, 27u));
     }
     const int16_t end = -1;
     memcpy(list + 12u * count, &end, 2);
@@ -333,6 +371,7 @@ void sc2_guest_items_setup(void)
 {
     if (extra_at == 0u) extra_at = recomp_kernel_allocate_pool(4u);
     if (extra_at != 0u) memset(recomp_memory(extra_at, 4u), 0, 4u);
+    if (name_at == 0u) name_at = recomp_kernel_allocate_pool(NAME_ROOM);
 }
 
 /* 0x56960 (character in eax): the character's weapon demonstration, from the table at 0x1A22B8 */
@@ -494,6 +533,7 @@ RecompFunction sc2_guest_items_lookup(uint32_t address)
     case 0x000f5db0u: return shop_hint;
     case 0x000f3940u: return shop_question;
     case 0x000580a0u: return shop_announce;
+    case 0x000dc820u: return text_of;
     case 0x00056960u: return demo_item;
     case 0x00056860u: return costume_item;
     case 0x00056630u: return collection_count;

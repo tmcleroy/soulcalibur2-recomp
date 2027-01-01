@@ -58,6 +58,18 @@ static uint32_t *entry(uint32_t place)
     return NULL;
 }
 
+/* A guest's share of all plays, 0 to 1 (as 0xF1340 takes the regular cast's from the usage page for the shops) */
+float sc2_records_share(uint32_t character)
+{
+    const uint32_t *own = character == 27u || character == 28u ? entry(PLACES + (character - 27u)) : NULL;
+    double total = 0.0;
+    for (uint32_t place = 0; place < ALL; ++place) {
+        const uint32_t *e = entry(place);
+        if (e != NULL) total += e[0];
+    }
+    return own != NULL && total > 0.0 ? (float)(own[0] / total) : 0.0f;
+}
+
 static void count_up(uint32_t *count)
 {
     if (*count < MOST) ++*count;
