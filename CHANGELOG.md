@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Windows: a log saved from the launcher is shown in its folder.** Explorer opened Documents instead, and the file, in Downloads, looked lost.
 - **Chest movement and Chest size** (Graphics) work for more fighters: Cassandra, Xianghua, Mina, Ivy, Astaroth and
   Berserker, beside Taki and Sophitia, in the costumes the game moves their chests in.
 - **Link's two outfits are in Castor's shop** (Weapon Master), as on the GameCube: New Costume1 and New Costume2, the
