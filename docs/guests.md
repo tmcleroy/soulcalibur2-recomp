@@ -455,7 +455,7 @@ longer than the disc's root.olk read short and the game hung.
 ## The final boss's form for each guest (2026-11-18, issue #90)
 
 Inferno takes a fighting style from the character it fights: 0x528E0 gives a form by that character (a table of IDs
-1-29) and the game loads /4 entry 7 + the form for the first fight, 23 + it for the second. Each version's program
+1-29) and the game loads /4 entry 7 + the form with the Japanese voices, 23 + it with the English (0x52A05). Each version's program
 has a form for its own guest and 0 for the other two, and each disc the entries to match:
 
 | | Spawn | Link | Heihachi |

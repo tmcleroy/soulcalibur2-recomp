@@ -44,6 +44,7 @@
 #include "sc2_suits.h"
 #include "sc2_hooks.h"
 #include "sc2_mesh.h"
+#include "sc2_voices.h"
 #include "sc2_netplay.h"
 #include "sc2_version.h"
 #include "sc2_xbe.h"
@@ -1453,6 +1454,7 @@ int main(int argc, char **argv)
         sc2::TrainingState().fps_counter = settings.fps_counter;
         sc2::TrainingState().frame_time_graph = settings.frame_time_graph;
         sc2_full_height = settings.full_height;
+        for (int character = 0; character < SC2_VOICE_CHARACTERS; ++character) sc2_voice_choice[character] = settings.voices[character];
         sc2_chest_motion = sc2::ChestMotion(settings.chest_motion);
         sc2_chest_size = sc2::ChestSize(settings.chest_size);
         sc2::SkinShading(settings.skin_shading, recomp_d3d_skin);

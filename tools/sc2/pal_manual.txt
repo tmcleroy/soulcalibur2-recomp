@@ -111,3 +111,11 @@
 0x00398762 0x003aa3a2
 0x003e0508 0x003f21a8
 0x0004e150 0x0004f060   # title_pick: the one function that writes the pick (0x398762) in both
+# each fighter's voice (sc2_voices.c): the viewer a 0.83 shape match with the same uses of the player's fighter (0x398a08) and the viewers
+# (0x3982d4); 0xede70's only callers and return addresses, in the scene's start (0x52b40); 0xeecd0 by its one caller
+0x00080fa0 0x00083760
+0x00052c4c 0x00053e1c
+0x00052c64 0x00053e34
+0x000ede70 0x000f2290
+0x000eecd0 0x000f3100
+0x00180000 keep

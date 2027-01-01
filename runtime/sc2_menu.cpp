@@ -40,6 +40,7 @@ extern "C" {
 #include "program_manual.h"
 #include "sc2_hooks.h"
 #include "sc2_mesh.h"
+#include "sc2_voices.h"
 #include "stop_report.h"
 #include "runtime.h"
 }
@@ -163,6 +164,7 @@ int FeatureValue(const std::string &name)
     if (name == "contact_shadows") return contact_choice();
     if (name == "smooth_fighters") return sc2_mesh_smooth;
     if (name == "mono_sound") return recomp_audio_output_mono();
+    if (const int character = VoiceCharacter(name); character >= 0) return sc2_voice_choice[character];
     if (name == "hd_textures") return TexturesHd();
     if (name == "texture_dump") return TexturesDump();
     if (name == "shader") return shader_choice;
@@ -195,6 +197,7 @@ void SetFeatureValue(const std::string &name, int value)
     else if (name == "skin_shading") SkinShading(value, recomp_d3d_skin);
     else if (name == "contact_shadows") recomp_d3d_occlusion = ContactShadows(value);
     else if (name == "smooth_fighters") sc2_mesh_smooth = value;
+    else if (const int character = VoiceCharacter(name); character >= 0) sc2_voice_choice[character] = value;
     else if (name == "mono_sound") recomp_audio_output_set_mono(value != 0);
     else if (name == "hd_textures") ApplyTextures(settings_path, value != 0, TexturesDump());
     else if (name == "texture_dump") ApplyTextures(settings_path, TexturesHd(), value != 0);
@@ -363,6 +366,7 @@ void Configure()
         config.features.push_back({recomp::shaders::kParametersPage, row.title, row.description, row.steps.labels});
     config.pages.push_back({recomp::shaders::kParametersPage, layout::kDisplay,
         recomp::shaders::kParametersPageDescription, false});
+    config.pages.push_back({"Voices", layout::kSound, "Japanese or English for each fighter."});
     config.value = [](size_t feature) {
         if (feature >= menu_features.size()) {
             const size_t k = feature - menu_features.size();

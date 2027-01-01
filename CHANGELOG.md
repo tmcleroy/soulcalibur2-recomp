@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Voices** (Sound): Japanese or English for each fighter with both, apart from the game's own Voice option. Heard from
+  the next time the fighter loads; online matches use the game's option.
+- **Swimsuits speak the right language**: a fighter in one had the Japanese sounds loaded with the voices in English.
 - **Chest movement and Chest size** (Graphics) work for more fighters: Cassandra, Xianghua, Mina, Ivy, Astaroth and
   Berserker, beside Taki and Sophitia, in the costumes the game moves their chests in.
 - **Link's two outfits are in Castor's shop** (Weapon Master), as on the GameCube: New Costume1 and New Costume2, the

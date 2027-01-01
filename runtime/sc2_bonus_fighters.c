@@ -24,6 +24,7 @@
      Berserker are heard with a line of it. Lizardman's is silent too: he roars, as he does when he wins. */
 #include "sc2_hooks.h"
 #include "sc2_fighter.h"
+#include "sc2_voices.h"
 #include "kernel_abi.h"
 
 extern void sub_00037A00(void);
@@ -117,7 +118,9 @@ static void script_question(void)
         recomp_runtime.registers.esp += 4u;   /* the original's ret */
         return;
     }
+    const uint32_t language = sc2_voices_begin(fighter);   /* (a question may be which the voices are in) */
     sub_000DACA0();
+    sc2_voices_end(language);
 }
 
 /* 0x3ED00(fighter, count, arguments): a script goes to another state */
@@ -153,7 +156,9 @@ static void voices_load(void)
     const uint32_t esp = recomp_runtime.registers.esp;
     uint32_t *bank = recomp_memory_u32(esp + 8u);
     if (*bank == SCENE_VOICES && is_bonus(*recomp_memory_u32(esp + 4u))) *bank = WIN_VOICES;
+    const uint32_t language = sc2_voices_begin(*recomp_memory_u32(esp + 4u));
     sub_000EFF70();
+    sc2_voices_end(language);
 }
 
 /* 0x3B950(): the scene Inferno appears in, a frame of it */

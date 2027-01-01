@@ -66,10 +66,11 @@ void sc2_crt_swapped(void);
 extern uint32_t sc2_frame_thread;
 
 /* The host's side of what the game's run depends on, kept with a save state (sc2_state.h): the reads online (the
-   clocks follow them) and the sound's random numbers */
+   clocks follow them), the sound's random numbers and the fighters' voices (sc2_voices.h) */
 typedef struct Sc2HostState {
     uint64_t net_reads;
     uint32_t own_rand;
+    uint32_t voices;
 } Sc2HostState;
 void sc2_host_state_get(Sc2HostState *state);
 /* Training's hit boxes, taken as the frame's 2D layer begins (sc2_training.cpp) */

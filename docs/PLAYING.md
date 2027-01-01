@@ -118,6 +118,7 @@ Practice mode's own options (the dummy's guard and actions, its attack data) are
 | FPS counter | Frames shown each second, top right; also in the in-game menu |
 | Frame time graph | How long this machine works on each frame, as bars against the 16.7 ms it has, red where frames begin to drop; top right, also in the in-game menu |
 | Surround sound | 5.1 sound, as the Xbox gave it with its dashboard set to surround and Dolby Digital (sounds placed front or back); takes effect when the game starts |
+| Voices | Japanese or English for each fighter with both, whatever the game's Voice option says: in the in-game menu, under Sound. Heard from the next time the fighter loads; not in online matches |
 | Fill the screen's height | The picture without the Xbox's black bars at its top and bottom, over the whole height as on the GameCube and PS2 (a little taller); also in the in-game menu. Not on Windows yet |
 | Health refills, Infinite time, Input display, Combo readout, Hit boxes, Frame data | Training, as in the menu |
 | No damage (each player), One-hit knockouts | Cheats, as in the menu |

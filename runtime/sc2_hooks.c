@@ -8,6 +8,7 @@
 #include "program_manual.h"
 #include "sc2_guest.h"
 #include "sc2_suits.h"
+#include "sc2_voices.h"
 #include "sc2_straps.h"
 #include "sc2_fit.h"
 #include "sc2_mesh.h"
@@ -205,12 +206,14 @@ void sc2_host_state_get(Sc2HostState *state)
 {
     state->net_reads = sc2_net_reads;
     state->own_rand = own_rand_state;
+    state->voices = sc2_voices_state();
 }
 
 void sc2_host_state_set(const Sc2HostState *state)
 {
     sc2_net_reads = state->net_reads;
     own_rand_state = state->own_rand;
+    sc2_voices_state_set(state->voices);
 }
 
 /* 0x4E150(pick), as the title screen loads: with -1 it draws at random what the title and the character select load
@@ -971,6 +974,9 @@ RecompFunction sc2_guest_music_lookup(uint32_t address);
 /* ... and their rows in the Museum's weapon gallery (sc2_guest_gallery.c) */
 RecompFunction sc2_guest_gallery_lookup(uint32_t address);
 
+/* Each fighter's voice (sc2_voices.c) */
+RecompFunction sc2_voices_lookup(uint32_t address);
+
 /* Calls a guest routine (cdecl) with the registers kept; its EAX. */
 static uint32_t call_guest(uint32_t address, const uint32_t *args, unsigned count)
 {
@@ -1213,15 +1219,19 @@ static void final_scene(void)
     if (track != NULL) *track = kept;
 }
 
-/* 0x47440(character, outfit): the outfit's row of /4 */
+/* 0x47440(character, outfit; esi: the fighter being loaded): the outfit's row of /4 */
 extern void sub_00047440(void);
 static void outfit_row(void)
 {
     const uint32_t esp = recomp_runtime.registers.esp, character = *recomp_memory_u32(esp + 4u);
+    const uint32_t fighter = recomp_runtime.registers.esi;
+    (void)sc2_voices_take((fighter - SC2_FIGHTER_RECORD) / SC2_FIGHTER_STRIDE, character);
     uint32_t row = sc2_suits_row(character, recomp_memory_u32(esp + 8u));   /* (the wardrobe, sc2_suits.h) */
     if (row == 0u && !sc2_suits_character(character)) row = sc2_more_outfits_row(character, *recomp_memory_u32(esp + 8u));
     if (row == 0u) {
+        const uint32_t before = sc2_voices_begin(fighter);
         sub_00047440();
+        sc2_voices_end(before);
         return;
     }
     recomp_runtime.registers.eax = row;
@@ -1230,7 +1240,7 @@ static void outfit_row(void)
 
 /* 0x43AB0(model, player, character, outfit): whether the costume that player has loaded is that one. The fighters'
    loaders (0x4C8C0 on character select, each frame; 0x4D610) start again when it is not, giving up a load under way, so
-   a suit put on while the fighter is shown is worn a few frames later. */
+   a suit put on while the fighter is shown is worn a few frames later; a voice chosen there is loaded too. */
 extern void sub_00043AB0(void);
 static void costume_is(void)
 {
@@ -1239,7 +1249,8 @@ static void costume_is(void)
     const int changed = sc2_suits_changed(player, *recomp_memory_u32(esp + 12u), recomp_memory_u32(esp + 16u));
     if (player < 2u && *recomp_memory_u32(esp + 16u) != before)
         *recomp_memory_u16(SC2_FIGHTER_RECORD + player * SC2_FIGHTER_STRIDE + 0x64u) = 0u;
-    if (!changed) {
+    const int voice = sc2_voices_take(player, *recomp_memory_u32(esp + 12u));
+    if (!changed && !voice) {
         sub_00043AB0();
         return;
     }
@@ -1436,6 +1447,8 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x0004a090u: return fight_step;
     default: break;
     }
+    const RecompFunction voices = sc2_voices_lookup(address);
+    if (voices) return voices;
     const RecompFunction movie = sc2_movie_lookup(address);
     if (movie) return movie;
     const RecompFunction items = sc2_guest_items_lookup(address);

@@ -67,11 +67,32 @@ const char *const kShaderPresets[] = {
 constexpr int kPresetCount = static_cast<int>(sizeof kShaderPresets / sizeof kShaderPresets[0]);
 constexpr int kPlayers = 2;
 
+/* The fighters with both voices (the program's own list, 0x19F474), by character */
+const struct Voice {
+    int character;
+    const char *name, *title;
+} kVoices[] = {
+    {18, "voice_astaroth", "Astaroth"}, {23, "voice_cassandra", "Cassandra"}, {20, "voice_cervantes", "Cervantes"},
+    {11, "voice_ivy", "Ivy"}, {12, "voice_kilik", "Kilik"}, {4, "voice_maxi", "Maxi"}, {2, "voice_mina", "Mina"},
+    {1, "voice_mitsurugi", "Mitsurugi"}, {17, "voice_nightmare", "Nightmare"}, {21, "voice_raphael", "Raphael"},
+    {6, "voice_sophitia", "Sophitia"}, {29, "voice_spawn", "Spawn"}, {3, "voice_taki", "Taki"}, {22, "voice_talim", "Talim"},
+    {13, "voice_xianghua", "Xianghua"}, {15, "voice_yoshimitsu", "Yoshimitsu"}, {26, "voice_yunsung", "Yunsung"},
+};
+
+std::vector<recomp::FeatureInfo> WithVoices(std::vector<recomp::FeatureInfo> features)
+{
+    for (const Voice &voice : kVoices)
+        features.push_back({voice.name, "Voices", voice.title,
+            std::string(voice.title) + "'s voice. Changes the next time the fighter loads. Online matches use the game setting.",
+            0, {"Game setting", "Japanese", "English"}});
+    return features;
+}
+
 } // namespace
 
 const std::vector<recomp::FeatureInfo> &Features()
 {
-    static const std::vector<recomp::FeatureInfo> features = {
+    static const std::vector<recomp::FeatureInfo> features = WithVoices({
         {"resolution", "Graphics", "Resolution", "Draws the game at a multiple of the Xbox's 640x480. Above 4x needs a fast graphics card: 6x and 8x are "
             "for a 4K screen.",
             recomp::kFeatureEnhanced | recomp::kFeatureLauncher, {"Original (640x480)", "2x (1280x960)", "3x (1920x1440)", "4x (2560x1920)",
@@ -227,8 +248,15 @@ const std::vector<recomp::FeatureInfo> &Features()
             "During an online match, the two players' names (each gave theirs on the launcher's Online page) are at the "
             "bottom of the picture: this hides them.",
             recomp::kFeatureLauncher, {}},
-    };
+    });
     return features;
+}
+
+int VoiceCharacter(const std::string &feature)
+{
+    for (const Voice &voice : kVoices)
+        if (feature == voice.name) return voice.character;
+    return -1;
 }
 
 const recomp::BindTable &BindingTable()
@@ -311,6 +339,7 @@ Settings LoadSettings(const std::string &path)
     for (size_t i = 0; i < features.size(); ++i) {
         if (features[i].name == "health_refill") settings.health_refill = values[i] != 0;
         else if (features[i].name == "surround") settings.surround = values[i] != 0;
+        else if (const int character = VoiceCharacter(features[i].name); character >= 0) settings.voices[character] = values[i];
         else if (features[i].name == "mono_sound") settings.mono_sound = values[i] != 0;
         else if (features[i].name == "fps_counter") settings.fps_counter = values[i] != 0;
         else if (features[i].name == "chest_motion") settings.chest_motion = values[i];

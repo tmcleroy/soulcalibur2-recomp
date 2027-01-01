@@ -13,6 +13,7 @@
 #include "sc2_pictures.h"
 #include "sc2_guest.h"
 #include "sc2_jpeg.h"
+#include "sc2_voices.h"
 
 #include "disc_image.h"
 extern "C" {
@@ -246,3 +247,18 @@ void OpenFolder(const std::string &folder)
 }
 
 } // namespace sc2
+
+extern "C" size_t sc2_disc_part(uint32_t container, uint32_t entry, uint32_t part, void *to, size_t room)
+{
+    using namespace sc2;
+    Reader read;
+    std::string error;
+    uint64_t at = 0;
+    uint32_t size = 0;
+    uint8_t count[4], ends[8];
+    if (!OpenRootOlk(read, error) || !Entry(read, 0, container, at, size) || !Entry(read, at, entry, at, size) || size < 8u ||
+        !read(at, count, 4) || part >= Word(count) || 4u * (uint64_t(part) + 3u) > size || !read(at + 4u + 4u * part, ends, 8))
+        return 0;
+    const uint32_t from = Word(ends), end = Word(ends + 4);
+    return from < end && end <= size && end - from <= room && read(at + from, to, end - from) ? end - from : 0;
+}
