@@ -4,6 +4,8 @@
 
 - **Chest movement and Chest size** (Graphics) work for more fighters: Cassandra, Xianghua, Mina, Ivy, Astaroth and
   Berserker, beside Taki and Sophitia, in the costumes the game moves their chests in.
+- **Link wins to The Legend of Zelda's item jingle**, as on the GameCube, in place of the winner's music; not in Weapon
+  Master (issue #213). Build the guests again on the launcher's Guest page to get it. Online, both players need to.
 
 ## 1.5.0
 
