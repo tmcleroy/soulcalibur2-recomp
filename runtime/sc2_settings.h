@@ -46,6 +46,7 @@ struct Settings {
     int skin_shading = 0;   /* (SkinShading) */
     int contact_shadows = 0;   /* (ContactShadows) */
     int smooth_fighters = 0;   /* (sc2_mesh.h) */
+    int voices[33] = {};    /* (a character's, sc2_voices.h) */
     bool mono_sound = false; /* both sides of what is heard made one (audio_output.h) */
     bool full_height = false;   /* (d3d8_adapter.c, sc2_full_height) */
     bool hd_textures = false, texture_dump = false;   /* textures/ and textures-dump/ beside settings.ini */
@@ -53,6 +54,9 @@ struct Settings {
 };
 
 Settings LoadSettings(const std::string &path);
+
+/* The character of a Voices feature ("voice_taki"), or -1 */
+int VoiceCharacter(const std::string &feature);
 
 /* The Chest movement feature's choice as a multiple of the game's own swing (sc2_hooks.h, sc2_chest_motion). */
 float ChestMotion(int choice);

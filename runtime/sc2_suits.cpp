@@ -31,6 +31,7 @@ extern "C" {
 #include "sc2_fighter.h"
 #include "sc2_hooks.h"
 #include "sc2_training.h"
+#include "sc2_voices.h"
 
 extern "C" float recomp_d3d_cloth[16][4]; /* (d3d_draw_shader.h) */
 extern "C" int sc2_free_camera_flying(void); /* (free_camera_adapter.c) */
@@ -69,6 +70,7 @@ struct Place {
     uint32_t row = 0, size = 0;
     uint64_t at = 0;
     int holds = -1; /* (the suit written there by this run) */
+    bool english = false; /* (and whether with the English voice) */
     int cloth = -1; /* (its place among those told apart: worn_cloth) */
     ClothFacts facts;
 };
@@ -293,25 +295,60 @@ bool FindPlaces()
     return true;
 }
 
+/* The fighter's sounds in a costume: root.olk's /4 has an outfit's English ones in the row kEnglish after it (sc2_voices.c),
+   and suits.pack has the Japanese */
+constexpr uint32_t kCharacters = 4u, kRows = 0x0019f430u, kEnglish = 8u;
+constexpr uint32_t kSounds[] = {4u, 5u, 6u, 12u};
+
+/* `rest`, the parts after the model (each up to its `ends`), with the English sounds in place of the Japanese */
+bool EnglishSounds(const Fighter &fighter, std::vector<uint8_t> &rest, std::vector<uint32_t> &ends)
+{
+    const uint32_t row = static_cast<uint32_t>(Get<int16_t>(kRows + 2u * fighter.character)) + kEnglish;
+    std::vector<uint8_t> out, sound(rest.size());
+    std::vector<uint32_t> out_ends;
+    for (uint32_t i = 0; i < ends.size(); ++i) {
+        const uint32_t from = i == 0u ? 0u : ends[i - 1u], part = i + 1u;
+        if (from > ends[i] || ends[i] > rest.size()) return false;
+        if (std::find(std::begin(kSounds), std::end(kSounds), part) != std::end(kSounds)) {
+            const size_t size = sc2_disc_part(kCharacters, row, part, sound.data(), sound.size());
+            if (size == 0u) return false;
+            out.insert(out.end(), sound.begin(), sound.begin() + static_cast<std::ptrdiff_t>(size));
+            out.resize((out.size() + kPart - 1u) / kPart * kPart);
+        } else {
+            out.insert(out.end(), rest.begin() + from, rest.begin() + ends[i]);
+        }
+        out_ends.push_back(static_cast<uint32_t>(out.size()));
+    }
+    rest = std::move(out);
+    ends = std::move(out_ends);
+    return true;
+}
+
 /* The suit's costume put in the place */
 bool Fill(Fighter &fighter, Place &place, size_t suit)
 {
     if (place.row == 0u) return false;
     UseCloth(fighter, place);
-    if (place.holds == static_cast<int>(suit)) return true;
+    const bool english = sc2_voices_english(fighter.character) != 0;
+    if (place.holds == static_cast<int>(suit) && place.english == english) return true;
     const Suit &one = fighter.suits[suit];
-    const uint32_t model = (one.model_size + kPart - 1u) / kPart * kPart, size = kPart + model + fighter.rest_size;
+    std::vector<uint8_t> rest(fighter.rest_size);
+    std::vector<uint32_t> ends(fighter.parts), head(3u + fighter.parts); /* (parts: those after the model) */
+    File pack(pack_path, "rb");
+    if (!pack.Read(fighter.rest, ends.data(), 4u * ends.size()) ||
+        !pack.Read(fighter.rest + 4u * ends.size(), rest.data(), rest.size()))
+        return false;
+    if (english && !EnglishSounds(fighter, rest, ends))
+        std::fprintf(stderr, "recomp sc2: no English voice for %s's suits\n", fighter.name.c_str());
+    const uint32_t model = (one.model_size + kPart - 1u) / kPart * kPart;
+    const uint32_t size = kPart + model + static_cast<uint32_t>(rest.size());
     if (size > place.size) {
         std::fprintf(stderr, "recomp sc2: suit %d of %s is too large (%u of %u)\n", one.number, fighter.name.c_str(), size, place.size);
         return false;
     }
     std::vector<uint8_t> costume(size);
-    std::vector<uint32_t> ends(fighter.parts), head(3u + fighter.parts); /* (parts: those after the model) */
-    File pack(pack_path, "rb");
-    if (!pack.Read(fighter.rest, ends.data(), 4u * ends.size()) ||
-        !pack.Read(fighter.rest + 4u * ends.size(), &costume[kPart + model], fighter.rest_size) ||
-        !pack.Read(one.model, &costume[kPart], one.model_size))
-        return false;
+    if (!pack.Read(one.model, &costume[kPart], one.model_size)) return false;
+    std::copy(rest.begin(), rest.end(), costume.begin() + kPart + model);
     /* (the count, where each part starts, where the last ends) */
     head[0] = fighter.parts + 1u;
     head[1] = kPart;
@@ -324,6 +361,7 @@ bool Fill(Fighter &fighter, Place &place, size_t suit)
     File olk(olk_path, "r+b");
     if (!olk.Write(place.at, costume.data(), costume.size()) || std::fflush(olk.f) != 0) return false;
     place.holds = static_cast<int>(suit);
+    place.english = english;
     ShowColours(fighter, place);
     std::fprintf(stderr, "recomp sc2: %s's suit %d put in the game's file for outfit %d\n", fighter.name.c_str(), one.number,
         static_cast<int>(&place - fighter.places) + 1);

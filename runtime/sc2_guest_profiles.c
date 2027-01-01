@@ -13,6 +13,7 @@
    Japanese voices, then 33 for the English), which only the viewer reads. */
 #include "sc2_hooks.h"
 #include "sc2_guest.h"
+#include "sc2_voices.h"
 #include "kernel_abi.h"
 
 #include <stdbool.h>
@@ -96,8 +97,8 @@ static void add_lines(uint32_t viewer, unsigned english)
     *recomp_memory_u32(viewer + ORDER_COUNT) = shown + more;
 }
 
-/* 0x80FA0(): the profile viewer, a frame of it */
-static void profile_viewer(void)
+/* 0x80FA0(): the profile viewer, a frame of it, in the language the fighter shown speaks (sc2_voices.h) */
+static void viewer_frame(void)
 {
     const bool setup = *recomp_memory_u32(STEP_FRAME) == 0u;
     sub_00080FA0();
@@ -106,6 +107,13 @@ static void profile_viewer(void)
     if (*(const int16_t *)(const void *)recomp_memory(fighter + 0x58u, 2u) != RAPHAEL) return;
     const uint32_t viewer = *recomp_memory_u32(VIEWERS + 0x38u * (*recomp_memory(fighter, 1u) ^ 1u));
     add_lines(viewer, *recomp_memory_u32(ENGLISH) != 0u);
+}
+
+static void profile_viewer(void)
+{
+    const uint32_t before = sc2_voices_begin(*recomp_memory_u32(SHOWN_FIGHTER));
+    viewer_frame();
+    sc2_voices_end(before);
 }
 
 RecompFunction sc2_guest_profiles_lookup(uint32_t address)
