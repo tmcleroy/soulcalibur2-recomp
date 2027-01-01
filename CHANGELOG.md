@@ -4,6 +4,9 @@
 
 - **Chest movement and Chest size** (Graphics) work for more fighters: Cassandra, Xianghua, Mina, Ivy, Astaroth and
   Berserker, beside Taki and Sophitia, in the costumes the game moves their chests in.
+- **Link's two outfits are in Castor's shop** (Weapon Master), as on the GameCube: New Costume1 and New Costume2, the
+  second on sale once you have the first, at the GameCube's price. Link's and Heihachi's prices now go up the more you
+  play them, as everyone else's do.
 - **Link wins to The Legend of Zelda's item jingle**, as on the GameCube, in place of the winner's music; not in Weapon
   Master (issue #213). Build the guests again on the launcher's Guest page to get it. Online, both players need to.
 - **Character Profiles no longer all play the Zelda theme** after a fight with Link: only Link's does.

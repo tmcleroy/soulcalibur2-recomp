@@ -78,6 +78,8 @@ void sc2_guest_items_setup(void);
 /* The guests' entries in the Records (sc2_records.c): their room, once the guests are loaded; and in the save, after
    the items' bytes (SC2_RECORDS_SAVE_BYTES there) */
 void sc2_records_setup(void);
+/* A guest's share of all plays, 0 to 1 */
+float sc2_records_share(uint32_t character);
 enum { SC2_RECORDS_SAVE_BYTES = 1 + 2 * 0x1C };
 void sc2_records_save(uint8_t *at);
 void sc2_records_load(const uint8_t *at);
