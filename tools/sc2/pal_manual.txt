@@ -111,3 +111,4 @@
 0x00398762 0x003aa3a2
 0x003e0508 0x003f21a8
 0x0004e150 0x0004f060   # title_pick: the one function that writes the pick (0x398762) in both
+0x00080fa0 0x00083760   # the profile viewer (sc2_guest_profiles.c): a 0.83 shape match; the same uses of the viewers (0x3982d4), the voices' language (0x398a88) and +0x68 to +0x7c

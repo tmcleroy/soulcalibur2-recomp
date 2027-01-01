@@ -15,6 +15,8 @@
    - The seventh fight is a "destined battle" (0x52E70), with a scene before it. The scene's pack is named by the
      character; theirs is none, and they got the guest slot's (Spawn's, boss_form in sc2_hooks.c). For them the fight is
      an ordinary one, with an ordinary intro and one of their win poses.
+     The one who beats them there asks the same question before the win pose, and would speak from the bank of the scene's
+     voices, which isn't the one loaded after an ordinary fight (Talim, their rival, was silent): told no too.
    - Before Inferno their script, told that the opponent is someone else, picks one of their intros.
    - After Inferno (step 15, 0x37A00) they take the win pose below. From the step's frame 324 on the winner is shown
      again, in a state of its own that the pose does not lead to: it is started there. That state's script already
@@ -110,9 +112,11 @@ static void script_question(void)
     const uint32_t esp = recomp_runtime.registers.esp;
     const uint32_t fighter = *recomp_memory_u32(esp + 4u);
     const int16_t *asked = (const int16_t *)(const void *)recomp_memory(*recomp_memory_u32(esp + 12u), 4u);
-    if (is_bonus(fighter)
-        && ((asked[0] == ASK_FIGHT && asked[1] == DESTINED)
-            || (asked[0] == ASK_OPPONENT && asked[1] == INFERNO && *recomp_memory_u32(STEP) == BEFORE_INFERNO))) {
+    const int asks = is_bonus(fighter);
+    const int beats_one = !asks && *(const int16_t *)(const void *)recomp_memory(MODE, 2u) == 1
+        && is_bonus(*recomp_memory_u32(PLAYER));
+    if (((asks || beats_one) && asked[0] == ASK_FIGHT && asked[1] == DESTINED)
+        || (asks && asked[0] == ASK_OPPONENT && asked[1] == INFERNO && *recomp_memory_u32(STEP) == BEFORE_INFERNO)) {
         recomp_runtime.registers.eax = 0u;
         recomp_runtime.registers.esp += 4u;   /* the original's ret */
         return;

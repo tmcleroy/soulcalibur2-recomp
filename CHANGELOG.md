@@ -6,6 +6,9 @@
   Berserker, beside Taki and Sophitia, in the costumes the game moves their chests in.
 - **Link wins to The Legend of Zelda's item jingle**, as on the GameCube, in place of the winner's music; not in Weapon
   Master (issue #213). Build the guests again on the launcher's Guest page to get it. Online, both players need to.
+- **Character Profiles no longer all play the Zelda theme** after a fight with Link: only Link's does.
+- **Inferno appears to his own music** when you play as Link in Arcade, in place of the Zelda theme.
+- **Raphael's Character Profile has his lines against Link and Heihachi**, for the guests you have.
 
 ## 1.5.0
 
