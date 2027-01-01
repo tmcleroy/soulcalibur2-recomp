@@ -399,7 +399,10 @@ Still to do:
   102 s, ADX at 32 kHz with a loop); the Xbox's tracks from 65 on are the GameCube's from 67. The GameCube's music
   start (0x8007E660, the Xbox's 0xF0360) plays track 66 in Link's fights by mode (runtime/sc2_guest_music.c has the
   table); the guests' file carries the track (guest/build.h, LINK_THEME_TRACK) and the hook plays it from guest
-  memory with ADXT_StartMem2 (0x10C930) in place of ADXT_StartAfs.
+  memory with ADXT_StartMem2 (0x10C930) in place of ADXT_StartAfs. In the Exhibition Theater and Character Profiles it
+  asks whether a fighter's record is in use (+0x74) before whether it is Link (0x8007EAA0): the record not shown keeps
+  the last fight's character, so without that every profile seen after a fight of Link's had the theme. Inferno's
+  appearance (request 0x8026, its own track 0x26) is played before the choice is reached.
   Track 65 is the item jingle, played for the winner's music (track 6, 0x359E0 here) when Link wins: the GameCube's
   three copies of that choice (0x8008C4CC, 0x8008C5A4, 0x8008C770) test the winner for 27, then let Weapon Master's
   result choose over it. The guests' file carries it after the theme (LINK_WIN_TRACK, GUESTS_VERSION 11).
@@ -551,6 +554,11 @@ bank. `guest/profiles.cpp` puts in 27, 59 and 91 from the GameCube (cameras and 
 The pack has 0x12000 bytes of memory at the end of its region, and the largest European one is 0x11A00, so the parts are
 written without their padding to 128 bytes (on 16 instead): with both guests every pack is smaller than the disc's. The
 Python builder (`roster.py`) leaves the pack as it is.
+
+Raphael's list is the one that differs by disc, with his lines against that disc's own guest: kind 0x800D, lines 8-10
+(Spawn) on the Xbox, 4 and 5 (Heihachi) on the PS2. 6 and 7 are Link's. His sound table, the recordings and the texts
+(0x369510) of all of them are on the Xbox's disc, in both languages, so `runtime/sc2_guest_profiles.c` adds the loaded
+guests' lines as his profile opens, and the guests' file has nothing of it.
 
 
 ## The file's version (2026-11-02)
